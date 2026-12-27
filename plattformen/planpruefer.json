@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "begriff": {
+    "name": "Planprüfer",
+    "definition": "Prüfrolle, die jeden Planantrag nach einer Checkliste mit Regel-IDs prüft. Sie bekommt das Eingabepaket zum Plan-Hash und liefert ein Ergebnis zu genau diesem Paket.",
+    "quelle": "Z-38 A-k7 (Q-Begriff-Planpruefer)"
+  },
+  "eingabe": {
+    "felder": {"planung": "text", "plan_hash": "sha256", "planinhalt": "objekt"},
+    "quelle": "SV-12"
+  },
+  "ergebnis": {
+    "felder": {"planung": "text", "plan_hash": "sha256", "urteil": "urteil", "befunde": "liste"},
+    "urteile": ["bestanden", "nicht_bestanden"],
+    "quelle": "SV-12; Z-38 A-k7 (M-13)"
+  },
+  "befund": {
+    "felder": {"regel": "text", "kennung": "text", "text": "text", "zitat": "zitat"},
+    "quelle": "Z-38 A-k7 (Checkliste mit Regel-IDs); S-522 (zitat)"
+  },
+  "kalibrierung": {
+    "pruefer": "stub",
+    "laeufe": 2,
+    "zaehlfeld": {"liste": "befunde", "feld": "kennung"},
+    "quelle": "H-11 Teil; Z-38 A-k7"
+  }
+}

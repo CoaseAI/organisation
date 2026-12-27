@@ -1,0 +1,12 @@
+id: M2
+unit: M
+zweck: "Webauftritt der Firma im Produkt webauftritt: Marke, Gestaltung, englische Texte, Seitenplan und Belege; nach außen nur mit Gruenders Go je Seite (Vorschlag: bisher nur im Laufzeit-Register, Eintrag 067)"
+status: draft
+po_agent: m2-po
+teamcoach_agent: m2-teamcoach
+umsetzung: [m2-texte-1, m2-web-1]
+mandate: mandates/team-muster.md@0.1
+produkte: [webauftritt]
+risikoklassen: [R0, R1, R2]
+business_case:
+  kostenstelle: M2

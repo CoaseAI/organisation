@@ -1,0 +1,14 @@
+id: fehlerinjektion
+version: "0.1"
+typ: QS
+zweck: prüft die Prüfer mit markierten Fehlern – Kampagnen beweisen, Inline-Injektion überwacht (09 8, Mandat mandates/fehlerinjektion.md)
+chain_links: [INJ]
+autonom: [campaign.plan, campaign.run.sandbox, qa.injection.register.read, injection.register.write, canary.mark, detection_rate.report]
+freigabe: [inline.rate.change, campaign.run.production_line]
+tabu: [qa.canary.tamper, control.assess.self, write.line_artifact, finding.create.on_line_work]
+faehigkeiten: [cap.artifact.mutate_with_known_defect, cap.statistics.clopper_pearson]
+perspective_default: {style: idea, experience: experienced, orientation: inward, initiative: mandate_strict}
+model_family_default: anthropic
+impact_assessment: {risikoklasse_max: R1, betroffene: [Prüfzelle, alle Linien], rueckfall: Kampagne verworfen, Register unverändert}
+modell: claude-sonnet-5-6
+werkzeuge: pruefung_aussen

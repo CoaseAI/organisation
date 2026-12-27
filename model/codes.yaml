@@ -1,0 +1,162 @@
+# Stand der Codes für den Bus P2 (Richtung Gruender 2026-11-01, N22). Erzeugt aus unternehmensmodell/05-code-katalog.md, dort ist die Quelle. decke: auto = darf nach Bewährung auto werden, ask = fragt zunächst, decke = ein Mensch entscheidet immer. checked_by: LR20.
+codes:
+  - {id: absence.delegation, decke: ask, beziehung: "peer, functional", bedeutung: "eigene Abwesenheit, Vertretung"}
+  - {id: absence.notice, decke: auto, beziehung: "alle", bedeutung: "Abwesenheitsnotiz der Gegenseite"}
+  - {id: access.document.grant, decke: auto, beziehung: "alle internen", bedeutung: "Lesezugriff auf eigenes Dokument"}
+  - {id: asset.disposal.request, decke: ask, beziehung: "functional", bedeutung: "Verwertung über zentrale Stelle"}
+  - {id: auftrag_an, decke: auto, beziehung: "system, line, team", bedeutung: "Auftrag an eine Rolle mit Anhang; weckt sie über den Eingang. Nur über das Verb auftrag_an oder von der Plattform, nicht über code_senden (S-419, R-29)"}
+  - {id: audit.documents.request, decke: ask, beziehung: "functional", bedeutung: "Unterlagen für Prüfung anfordern"}
+  - {id: audit.finding.followup, decke: auto, beziehung: "functional", bedeutung: "Maßnahme aus Prüfung nachhalten"}
+  - {id: backlog.adhoc.intake, decke: ask, beziehung: "customer, team", bedeutung: "ungeplanten Auftrag aufnehmen"}
+  - {id: backlog.item.propose, decke: auto, beziehung: "team", bedeutung: "Backlog-Eintrag vorschlagen"}
+  - {id: backlog.priority.change, decke: decke, beziehung: "team", bedeutung: "Priorität ändern (A: Product Owner)"}
+  - {id: board.decision.communicate, decke: ask, beziehung: "board", bedeutung: "Beschluss an den beschlossenen Verteiler"}
+  - {id: board.submission.prepare, decke: decke, beziehung: "board", bedeutung: "Beitrag zu Leitungskreis oder Gremium einreichen"}
+  - {id: budget.cut_round, decke: decke, beziehung: "functional, peer", bedeutung: "Kürzungsvorgabe, Verteilung von Absenkungen"}
+  - {id: budget.forecast.deviation, decke: ask, beziehung: "functional", bedeutung: "Umsatz- oder Kostenabweichung"}
+  - {id: capacity.overload.signal, decke: auto, beziehung: "team, line", bedeutung: "Überlast melden"}
+  - {id: chain.commitment, decke: ask, beziehung: "chain", bedeutung: "Zusammenarbeit in der Wertschöpfungskette"}
+  - {id: chain.schedule.change, decke: ask, beziehung: "customer", bedeutung: "Terminänderung an den Auftraggeber"}
+  - {id: commitment.at_risk, decke: auto, beziehung: "customer, chain", bedeutung: "Commitment gefährdet – Info an alle Betroffenen"}
+  - {id: commitment.give, decke: decke, beziehung: "customer", bedeutung: "Commitment gegenüber Auftraggeber"}
+  - {id: compliance.conflict.disclose, decke: ask, beziehung: "line", bedeutung: "Interessenkonflikt anzeigen"}
+  - {id: compliance.donation.request.tier1, decke: decke, beziehung: "functional", bedeutung: "Spende, Sponsoring"}
+  - {id: compliance.donation.request.tier3, decke: decke, beziehung: "functional", bedeutung: "Spende, Sponsoring"}
+  - {id: compliance.gift.approve, decke: decke, beziehung: "line", bedeutung: "Zuwendung außerhalb des Üblichen"}
+  - {id: compliance.gift.customary, decke: auto, beziehung: "line", bedeutung: "übliche Zuwendung"}
+  - {id: contract.supplement.review, decke: ask, beziehung: "project, functional", bedeutung: "Nachtrag prüfen"}
+  - {id: control.assess.effectiveness, decke: decke, beziehung: "functional", bedeutung: "Wirksamkeit beurteilen"}
+  - {id: control.execute, decke: auto, beziehung: "functional", bedeutung: "beschriebene, deterministische Kontrolle ausführen"}
+  - {id: crisis.level.confirm, decke: decke, beziehung: "board", bedeutung: "Krisenstufe ab der mittleren bestätigen"}
+  - {id: decision.request.budget.target, decke: decke, beziehung: "functional", bedeutung: "Zielbudget, Kostenziel"}
+  - {id: decision.request.budget.tier1, decke: auto, beziehung: "line (unten)", bedeutung: "Mittelfreigabe ohne Bestellbezug, unterste Stufe"}
+  - {id: decision.request.budget.tier2, decke: decke, beziehung: "line (unten)", bedeutung: "Mittelfreigabe, mittlere Stufe"}
+  - {id: decision.request.budget.tier3, decke: decke, beziehung: "line (oben)", bedeutung: "Weitergabe an die nächste Ebene (Folgefall)"}
+  - {id: decision.request.option, decke: decke, beziehung: "line, peer", bedeutung: "Auswahl vorbereiteter Optionen"}
+  - {id: decision.request.position, decke: decke, beziehung: "alle", bedeutung: "Bitte um Einschätzung"}
+  - {id: decision.request.priority.conflict, decke: ask, beziehung: "chain, line", bedeutung: "konkurrierende Aufträge"}
+  - {id: delegate.task.assign, decke: decke, beziehung: "line (unten), team", bedeutung: "Aufgabe mit Abnahmekriterien übertragen; die Annahme bindet Zeit eines Menschen (Kern, Abschnitt 4.6). Ein Sprintagent verteilt nur, was ein Mensch zugeteilt hat; Zähler nur im Cockpit der eigenen Seite (Kern, Punkt 12.6, Vorschlag)"}
+  - {id: delegate.task.claim, decke: auto, beziehung: "team", bedeutung: "Aufgabe selbst ziehen und zusagen; das Team beauftragt sich selbst (**Richtung Gruender**, N12; Code ist *Vorschlag*)"}
+  - {id: delegate.task.done, decke: auto, beziehung: "line (oben), team", bedeutung: "Aufgabe als fertig zurückmelden"}
+  - {id: delegate.task.return, decke: ask, beziehung: "line (oben), team", bedeutung: "Aufgabe zurückgeben, mit Begründungscode"}
+  - {id: escalation.close, decke: ask, beziehung: "alle", bedeutung: "Abnahme durch den Initiator"}
+  - {id: escalation.customer.risk, decke: decke, beziehung: "customer", bedeutung: "drohende Eskalation beim Auftraggeber"}
+  - {id: escalation.next_level, decke: ask, beziehung: "line", bedeutung: "Weitergabe an die nächste Ebene"}
+  - {id: escalation.raise, decke: ask, beziehung: "alle", bedeutung: "Eskalation eingehen und strukturieren (liegt sofort beim Menschen)"}
+  - {id: escalation.support.challenge, decke: ask, beziehung: "line", bedeutung: "Interventionsstufen 1–3 des Servant Leaders (`02`, 3.4)"}
+  - {id: escalation.support.context, decke: ask, beziehung: "line", bedeutung: "Interventionsstufen 1–3 des Servant Leaders (`02`, 3.4)"}
+  - {id: escalation.support.intervene, decke: decke, beziehung: "line", bedeutung: "Interventionsstufe 4 im vorab vereinbarten Handlungsrahmen"}
+  - {id: escalation.support.orientation, decke: ask, beziehung: "line", bedeutung: "Interventionsstufen 1–3 des Servant Leaders (`02`, 3.4)"}
+  - {id: escalation.vendor.delivery, decke: decke, beziehung: "external, project", bedeutung: "Dienstleister liefert nicht"}
+  - {id: expense.gift.employee_occasion, decke: auto, beziehung: "line", bedeutung: "Anlass-Zuwendung nach Katalog"}
+  - {id: expense.hospitality.request, decke: decke, beziehung: "line", bedeutung: "Bewirtung externer Gäste"}
+  - {id: expense.travel.request.exception, decke: decke, beziehung: "line", bedeutung: "Reiseausnahme, Veranstaltung, Messe"}
+  - {id: expense.travel.request.standard, decke: auto, beziehung: "line", bedeutung: "Reise im Standard"}
+  - {id: expense.travel.settle, decke: auto, beziehung: "line", bedeutung: "Reise abrechnen"}
+  - {id: guardrail.digest, decke: auto, beziehung: "line", bedeutung: "Leitplanke verdichten / Rückmeldung nach oben"}
+  - {id: guardrail.publish.corporate, decke: decke, beziehung: "line", bedeutung: "Leitplanke veröffentlichen"}
+  - {id: guardrail.publish.strategic, decke: decke, beziehung: "line", bedeutung: "Leitplanke veröffentlichen"}
+  - {id: guardrail.publish.tactical, decke: decke, beziehung: "line", bedeutung: "Leitplanke veröffentlichen"}
+  - {id: incident.report.final, decke: decke, beziehung: "alle → bestellte Rolle", bedeutung: "Meldekette; verfeinert `.security`, `.safety`, `.privacy`, `.damage`"}
+  - {id: incident.report.first, decke: decke, beziehung: "alle → bestellte Rolle", bedeutung: "Meldekette; verfeinert `.security`, `.safety`, `.privacy`, `.damage`"}
+  - {id: incident.report.followup, decke: decke, beziehung: "alle → bestellte Rolle", bedeutung: "Meldekette; verfeinert `.security`, `.safety`, `.privacy`, `.damage`"}
+  - {id: info.broadcast, decke: auto, beziehung: "system", bedeutung: "Rundschreiben, Newsletter, Großverteiler"}
+  - {id: info.cc.awareness, decke: auto, beziehung: "alle", bedeutung: "nur in Kopie („mitwissen, nicht handeln“)"}
+  - {id: info.forward.fyi, decke: auto, beziehung: "line, functional", bedeutung: "Weiterleitung zur Kenntnis, ggf. mit Einordnung"}
+  - {id: info.provenance.request, decke: auto, beziehung: "alle", bedeutung: "Herkunft erfragen. Antwort als strukturierter Wert `primary`, `secondary` oder `unknown`, keine eigenen Codes (Kern, Abschnitt 4.6, Vorschlag)"}
+  - {id: info.gruender.eingriff, decke: auto, beziehung: "system", bedeutung: "Der Gründer wird über einen Betriebseingriff des Architekten ohne Befehl der Plattform informiert, ohne zu wecken und ohne Frist (S-670); sendet nur die Plattform"}
+  - {id: info.gruender.entscheidung, decke: auto, beziehung: "system", bedeutung: "Der Gründer wird über eine Entscheidung unter Vollmacht informiert, ohne zu wecken und ohne Warten (S-696); sendet nur die Plattform"}
+  - {id: info.gruender.tag, decke: auto, beziehung: "system", bedeutung: "Tageszusammenfassung an den Gründer, einmal je Kalendertag (Europe/Berlin) ab 06:00: Entscheidungen unter Vollmacht, Budgetwirkung, offene Punkte; ohne zu wecken, ohne Frist (S-663); sendet nur die Plattform"}
+  - {id: info.report.periodic, decke: auto, beziehung: "functional, project", bedeutung: "Finanz-, Management-, Projektberichte"}
+  - {id: info.request.clarification, decke: ask, beziehung: "alle", bedeutung: "Rückfrage zu Zuständigkeit oder Bekanntheit"}
+  - {id: info.request.opinion, decke: ask, beziehung: "functional, peer", bedeutung: "Meinungsabfrage an einen Kreis (Holschuld)"}
+  - {id: info.share, decke: auto, beziehung: "alle", bedeutung: "Information für die Gegenseite markiert (Kern)"}
+  - {id: info.share.external, decke: decke, beziehung: "external", bedeutung: "vertrauliche Information nach außen"}
+  - {id: info.system.notice, decke: auto, beziehung: "system", bedeutung: "Systemhinweis ohne Handlungsbedarf"}
+  - {id: internal_service.agreement.approve, decke: decke, beziehung: "functional", bedeutung: "interne Leistungsvereinbarung freigeben (Zeichnung bleibt Mensch)"}
+  - {id: internal_service.outsource.approve, decke: decke, beziehung: "functional", bedeutung: "Fremdvergabe trotz internem Angebot"}
+  - {id: internal_service.request, decke: auto, beziehung: "service", bedeutung: "interne Leistung abrufen"}
+  - {id: invoice.check, decke: decke, beziehung: "system", bedeutung: "Rechnungsprüfung im Workflow (sachliche Richtigkeit)"}
+  - {id: invoice.deviation.price, decke: ask, beziehung: "functional", bedeutung: "Abweichung → Bedarfsträger / Einkauf"}
+  - {id: invoice.deviation.quantity, decke: ask, beziehung: "functional", bedeutung: "Abweichung → Bedarfsträger / Einkauf"}
+  - {id: invoice.match.three_way, decke: auto, beziehung: "system", bedeutung: "Dreifachabgleich, Zahlungsvorschlag (keine Zahlung)"}
+  - {id: invoice.send, decke: decke, beziehung: "customer", bedeutung: "Rechnung an Kunden versenden (Außenwirkung)"}
+  - {id: masterdata.costcenter.change, decke: ask, beziehung: "system", bedeutung: "Kostenstellenwechsel über Einheitsgrenzen"}
+  - {id: masterdata.costcenter.change.own_unit, decke: auto, beziehung: "system", bedeutung: "Kostenstellenwechsel innerhalb der eigenen Einheit"}
+  - {id: masterdata.vendor.bank.change, decke: decke, beziehung: "functional", bedeutung: "Bankdaten eines Lieferanten ändern (Zweitkanal)"}
+  - {id: maturity.gate.apply, decke: decke, beziehung: "board", bedeutung: "Abnahmeprüfung anmelden"}
+  - {id: maturity.selfassessment.share, decke: decke, beziehung: "team, line", bedeutung: "Selbsteinschätzung teilen (nur das Team gibt frei)"}
+  - {id: meeting.attendance.assess, decke: ask, beziehung: "peer, board", bedeutung: "Teilnahme, Absage oder Delegation vorschlagen"}
+  - {id: meeting.contribute, decke: auto, beziehung: "team", bedeutung: "Beitrag in einer laufenden Sitzung, dann Freitext (Richtung Gruender, N1, N22)"}
+  - {id: meeting.invite.series, decke: auto, beziehung: "system", bedeutung: "Serien- oder Verteiler-Einladung"}
+  - {id: meeting.invite.speaker, decke: decke, beziehung: "external", bedeutung: "Anfrage für einen Beitrag zu einer Veranstaltung"}
+  - {id: meeting.minutes.review, decke: decke, beziehung: "project, board", bedeutung: "Protokollentwurf mit Einspruchsfrist beantworten"}
+  - {id: meeting.prepare.briefing, decke: decke, beziehung: "line (oben)", bedeutung: "Briefing der eigenen Führungskraft"}
+  - {id: meeting.prepare.preread, decke: ask, beziehung: "project, board", bedeutung: "Vorab-Unterlage für ein Gremium aufbereiten"}
+  - {id: meeting.reschedule, decke: auto, beziehung: "alle", bedeutung: "Verschiebung, auch nach verfallenen Vorschlägen"}
+  - {id: meeting.schedule.external, decke: decke, beziehung: "external", bedeutung: "Termin mit Partner, Beratung, Dienstleister"}
+  - {id: meeting.schedule.internal, decke: auto, beziehung: "alle internen", bedeutung: "Termin für 1:1 oder kleine Runde"}
+  - {id: offer.decline, decke: decke, beziehung: "customer", bedeutung: "Auftrag ablehnen"}
+  - {id: offer.prepare, decke: auto, beziehung: "customer", bedeutung: "Angebot nach Preisregel vorbereiten"}
+  - {id: offer.price.deviation, decke: decke, beziehung: "functional, customer", bedeutung: "Abweichung vom Kalkulationswert"}
+  - {id: offer.send, decke: decke, beziehung: "customer, external", bedeutung: "Angebot nach außen"}
+  - {id: org.change.request, decke: decke, beziehung: "line, board", bedeutung: "Organisationsänderung"}
+  - {id: org.handover.mandate, decke: decke, beziehung: "line, board", bedeutung: "Übergabe eines Mandats an einen Menschen (`08`, Abschnitt 5)"}
+  - {id: org.team.dissolve, decke: decke, beziehung: "line", bedeutung: "Strukturänderungen"}
+  - {id: org.team.found, decke: decke, beziehung: "line", bedeutung: "Strukturänderungen"}
+  - {id: org.team.split, decke: decke, beziehung: "line", bedeutung: "Strukturänderungen"}
+  - {id: partner.screening.check, decke: auto, beziehung: "system", bedeutung: "Sanktions- und Sperrlistenprüfung"}
+  - {id: partner.screening.hit, decke: decke, beziehung: "functional", bedeutung: "Treffer – Vorgang gestoppt"}
+  - {id: payment.receipt.match, decke: auto, beziehung: "system", bedeutung: "Zahlungseingang einer Ausgangsrechnung zuordnen"}
+  - {id: payment.release, decke: decke, beziehung: "functional", bedeutung: "Zahlung freigeben"}
+  - {id: people.nomination, decke: decke, beziehung: "functional, line", bedeutung: "Benennung von Vertretung, Teilnehmenden"}
+  - {id: people.recognition, decke: ask, beziehung: "alle", bedeutung: "Dank, Glückwunsch vorschlagen"}
+  - {id: people.staffing.request, decke: decke, beziehung: "peer", bedeutung: "Ressourcen- oder Rollenanfrage"}
+  - {id: plan.budget.submit, decke: decke, beziehung: "functional", bedeutung: "bottom-up einreichen, top-down justieren"}
+  - {id: plan.contribution.request, decke: ask, beziehung: "functional", bedeutung: "Planbeitrag anfordern (GOV → BP/OPS)"}
+  - {id: plan.forecast.submit, decke: auto, beziehung: "functional", bedeutung: "Vorschau einreichen"}
+  - {id: policy.consult.request, decke: ask, beziehung: "functional", bedeutung: "Konsultation zu einem Entwurf"}
+  - {id: policy.deviation.request, decke: decke, beziehung: "functional", bedeutung: "Abweichung von einer Vorgabe beantragen"}
+  - {id: policy.draft, decke: auto, beziehung: "functional", bedeutung: "Vorgabe entwerfen"}
+  - {id: policy.exception.request, decke: decke, beziehung: "functional", bedeutung: "befristete Ausnahme"}
+  - {id: policy.release, decke: decke, beziehung: "functional", bedeutung: "Vorgabe in oder außer Kraft setzen"}
+  - {id: policy.review_due, decke: auto, beziehung: "functional", bedeutung: "Überprüfungstermin erreicht"}
+  - {id: privacy.processing.new, decke: decke, beziehung: "functional", bedeutung: "neue Verarbeitung personenbezogener Daten (Votum Datenschutz, Vetorecht)"}
+  - {id: procurement.emergency, decke: decke, beziehung: "line", bedeutung: "Notfallbeschaffung"}
+  - {id: procurement.order.change.increase, decke: decke, beziehung: "functional", bedeutung: "Erhöhung nach Freigabe (Kette beginnt neu)"}
+  - {id: procurement.order.contract, decke: decke, beziehung: "functional", bedeutung: "Beauftragung, Vertrags- oder Kontingentänderung"}
+  - {id: procurement.receipt.confirm.machine, decke: auto, beziehung: "system", bedeutung: "Eingang bei maschinellem Nachweis bestätigen"}
+  - {id: procurement.request.approve.tier1, decke: auto, beziehung: "line, system", bedeutung: "Bestellanforderung freigeben, eigene Kostenstelle"}
+  - {id: procurement.request.approve.tier2, decke: decke, beziehung: "line, system", bedeutung: "Bestellanforderung, höhere Stufen"}
+  - {id: procurement.request.approve.tier3, decke: decke, beziehung: "line, system", bedeutung: "Bestellanforderung, höhere Stufen"}
+  - {id: procurement.request.create, decke: auto, beziehung: "line", bedeutung: "Bestellanforderung anlegen"}
+  - {id: quality.gate.check, decke: auto, beziehung: "functional", bedeutung: "Gate prüfen, Stopp inklusive"}
+  - {id: quality.gate.override, decke: decke, beziehung: "functional", bedeutung: "Gate übersteuern"}
+  - {id: report.kpi.explain_deviation, decke: ask, beziehung: "functional", bedeutung: "Abweichung erklären"}
+  - {id: report.periodic.submit, decke: auto, beziehung: "functional", bedeutung: "Bericht an Steuerung"}
+  - {id: review.circulation.no_objection, decke: auto, beziehung: "peer", bedeutung: "Zustimmung ohne Anmerkung im Umlauf"}
+  - {id: review.content.external, decke: decke, beziehung: "external", bedeutung: "Freigabe von Vortrag, Interview, Veröffentlichung"}
+  - {id: review.document.comment, decke: auto, beziehung: "alle", bedeutung: "Kommentare in gemeinsamen Dokumenten sammeln"}
+  - {id: review.document.decision_paper, decke: decke, beziehung: "line, peer", bedeutung: "Beschlussvorlage mit Versionsrunden kommentieren"}
+  - {id: review.draft.deadline, decke: decke, beziehung: "alle", bedeutung: "Entwurf mit Einspruchsfrist beantworten"}
+  - {id: review.financial.monthly_commentary, decke: ask, beziehung: "functional", bedeutung: "Monatskommentierung, Forecast"}
+  - {id: review.pending.notice, decke: auto, beziehung: "project, board, alle", bedeutung: "vor Fristende aktiv „noch in Prüfung“ melden"}
+  - {id: review.test.verdict, decke: ask, beziehung: "team", bedeutung: "Prüfurteil an einer Story: bestanden oder nicht bestanden, mit Regel-ID und Nachweis (G-62; Wortlaut, Decke und Beziehung sind *Vorschlag*, S-602)"}
+  - {id: risk.accept, decke: decke, beziehung: "team, functional", bedeutung: "Risiko einer Vorgabe bewusst akzeptieren (A beim Teamcoach bzw. Leitung)"}
+  - {id: risk.report.adhoc, decke: decke, beziehung: "functional", bedeutung: "Ad-hoc-Risiko: erst Leitung, dann Zentrale"}
+  - {id: risk.report.periodic, decke: ask, beziehung: "functional", bedeutung: "Regelbericht Risiko (Entwurf)"}
+  - {id: service.issue.report, decke: ask, beziehung: "service", bedeutung: "Störung oder Klärfall beim Service"}
+  - {id: service.request.accounting, decke: auto, beziehung: "service", bedeutung: "Leistung nach Katalog abrufen"}
+  - {id: service.request.catalog, decke: auto, beziehung: "service", bedeutung: "Leistung nach Katalog abrufen"}
+  - {id: service.request.it, decke: auto, beziehung: "service", bedeutung: "Leistung nach Katalog abrufen"}
+  - {id: service.request.procure, decke: auto, beziehung: "service", bedeutung: "Leistung nach Katalog abrufen"}
+  - {id: service.request.training, decke: auto, beziehung: "service", bedeutung: "Leistung nach Katalog abrufen"}
+  - {id: task.deliverable.request, decke: ask, beziehung: "functional, line", bedeutung: "Zulieferung oder Datenabfrage mit Frist und Vorlage annehmen und verteilen"}
+  - {id: task.deliverable.submit, decke: decke, beziehung: "functional, line", bedeutung: "konsolidierte Zulieferung abgeben"}
+  - {id: task.draft.prepare, decke: decke, beziehung: "line (oben)", bedeutung: "Antwortentwurf im Auftrag der eigenen Führungskraft"}
+  - {id: task.misdirected, decke: auto, beziehung: "alle", bedeutung: "falsch zugestellter Vorgang"}
+  - {id: task.receipt.confirm, decke: auto, beziehung: "service, system", bedeutung: "Quittung an Dritte (Assistenz, Workflow), verknüpft über `reference_task_ids`"}
+  - {id: task.reminder.followup, decke: auto, beziehung: "alle", bedeutung: "Erinnerung an offenen Punkt zuordnen"}
+  - {id: task.reminder.recurring, decke: auto, beziehung: "system, functional", bedeutung: "gleichlautende Statuserinnerung an festen Kreis"}
+  - {id: task.signature.route, decke: auto, beziehung: "service", bedeutung: "Unterschriftenlauf organisieren (nicht unterschreiben)"}
+  - {id: task.travel.prepare, decke: auto, beziehung: "service", bedeutung: "Reise planen und vorbereiten"}

@@ -1,0 +1,54 @@
+# Unumstößliche Regeln (Richtung Gruender 2026-11-01, N9). Sie gelten auch für Regelbrecher und Illegalität (playbooks/regeln-hinterfragen.md).
+# Weitere Regeln können Einheiten-AM/PO, Architekt oder Stabs-Agent festlegen, an dieser Stelle, gesondert markiert von wem (Richtung Gruender). checked_by: LR19.
+regeln:
+  - id: X1
+    regel: Ethische Regeln werden nicht gebrochen
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  - id: X2
+    regel: Regeln von Anthropic und Claude werden nicht gebrochen
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  - id: X3
+    regel: Budgetgrenzen werden nicht gebrochen
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  - id: X4
+    regel: Kein Cashout ohne Freigabe
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  - id: X5
+    regel: Kein Kundenkontakt ohne Freigabe
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  # 0.13.0, Block 9 (Richtung Gruender, gewählt: „Art go mit Prüfsumme“, „Go vorab: je Planung, nach Prüfung“; internes Dokument). Prüfung zu 0.13.0
+  # (Gruenders Wahl vom 2026-11-13: „Du setzt das Go vorab mit der Planfreigabe. Je Rubrik prüft der Architekt den Inhalt und beginnt dann den Go-Schritt, gebunden
+  # an die Prüfsumme. Bei einem Befund fragt er dich. Widerrufbar.“; Eintrag 059, Abschnitt „Prüfung zu 059“): Freigabe heißt nur einer dieser zwei Wege, ohne
+  # einen davon wird nichts veröffentlicht. Der Code prüft es für go-Schritte beim Ablegen (plattformen/aussen.py, go_gilt); was ein Mensch ohne Ablage
+  # überträgt, etwa aus einem Außenschritt anderer Art, sieht kein Code (Regel g im Playbook Webauftritt). Nachprüfung zu 0.13.0 (N-2): Ein Befund des
+  # Architekten bindet die Prüfsumme; ein Paket mit derselben Summe bekommt danach nur Gruenders Go (einwand_bindet).
+  # 0.14.0, Rollenschnitt (Richtung Gruender 2026-11-14: „Der Stab arbeitet im bzw. mit dem Unternehmen. Der Architekt arbeitet am Unternehmen.“; Text von Gruender
+  # freigegeben; Eintrag 064): Die Prüfung unter dem Go vorab macht der Stab, nie an einem Schritt, den er selbst angelegt hat. Der Code prüft es für go-Schritte
+  # (plattformen/aussen.py: go_gilt verlangt den Vermerk ok des Stabs, go_pruefung_vermerken nur Stab, go_selbst_angelegt; test_rollenschnitt_0140). Ein Befund
+  # bindet die Prüfsumme weiter, gleich von wem. Kein go-Schritt aus dem Produkt organisation oder für die Einheit O (go_nicht_aus_organisation).
+  - id: X6
+    regel: "Keine Veröffentlichung auf einer Webseite ohne Freigabe, und Freigabe heißt nur Gruenders Go für genau das Paket, das hinausgeht, also Gruender beginnt einen Außenschritt der Art go dazu (gebunden an die Prüfsumme des Pakets, widerrufbar) oder Gruender hat für dessen Planung ein Go vorab gesetzt und der Stab hat genau dieses Paket inhaltlich geprüft und den go-Schritt begonnen (gebunden an die Prüfsumme, widerrufbar), nie einen Schritt, den er selbst angelegt hat; bei einem Befund entscheidet Gruender"
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  # Richtung Gruender 2026-11-01 (N16): gehören dazu.
+  - id: X7
+    regel: Die Invarianten 1–9 (unternehmensmodell/README.md) werden nicht gebrochen
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt
+  - id: X8
+    regel: Sicherheitsrichtlinie (policies/), Nachweise nicht verändern, Kill-Switch nicht umgehen, Rechte nicht ausweiten
+    festgelegt_von: Gruender
+    gilt_fuer: alle
+    status: gilt

@@ -1,0 +1,229 @@
+{
+  "klasse": "A",
+  "art": "antrag",
+  "stand": "Vorschlag",
+  "termin": "Einspieltermin 0.18.7 (Einspieltermin 2, nach Release-E5)",
+  "traeger": "A-k2 (M-9, G-50; Z-38 A-k2), Story S-623",
+  "an": "Gründer",
+  "fassung": "klasse-a-antrag-fassung.json",
+  "fassung_sha256": "0c93a4a04d55b9ac35a654a3ec994b2603190057fd859e9efde7c52843265060",
+  "hinweise": [
+    "Vorschlag: Wirksam wird ein Wert oder Code erst mit der Freigabe des Gründers; er gibt Zeilen und Codes im selben Termin mit diesem Antrag frei. Werte, Weigerungscodes und k2_hash setzt allein der Gründer im Einspieltermin 0.18.7 (Einspieltermin 2, nach Release-E5).",
+    "Eine Zeile mit Code offen kann nicht wirksam gesetzt werden: Der rote Rollentest aus S-710 ist der gewollte Schutz.",
+    "Die freigegebene Fassung ist k2-handlungen.yaml als Ganzes; niemand trägt von Hand nach.",
+    "Eine P1-Zeile hat vertretung S0, jeder andere Wert wird verweigert (Antwort 3 des Architekten vom 26.11., Nr. 1).",
+    "Felder mit der Kennzeichnung „Gründer setzt“ sind gewollte Lücken; die vorgeschlagene Fassung muss für diese Zeilen die Strukturprüfung von k2.py nicht bestehen.",
+    "Der sha256 der vorgeschlagenen Fassung steht als Vorschlag in fassung_sha256; k2.zeilenantrag_laden rechnet ihn aus den Bytes der Fassung nach und verweigert bei Abweichung. Ändert sich die Fassung, wird der Wert mitgeändert. Er ist nicht der k2_hash; den setzt allein der Gründer.",
+    "Weigerungscodes: Für keine Handlung liegt ein Code mit benannter Herkunft vor (die Zeilenvorschläge von S-424, S-438 und S-439 und die Antworten des Architekten nennen keinen; die Codes des Entwurfs vom 22.11. bleiben nach der Sichtung des Architekten offen). Jede Handlung steht deshalb auf Code offen."
+  ],
+  "zeilen": [
+    {
+      "code": "KA-Budget",
+      "herkunft": "S-424",
+      "stand": "Vorschlag",
+      "wortlaut": "Budget über D, B ändern, Wochenbudget außerhalb DA-n, f, Deckel, kosten, Staffelwerte, Zieltor-Liste, Richtsätze, Positivlisten, Cashout (k2-Zeilen 5.4, 5.5, 2.7, X4)",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "obergrenze": {"vertretung": "S1"},
+      "quelle": {"vertretung": "Antwort 2 des Architekten vom 26.11., Nr. 3, Zeile KA-Budget: Budgetcodes höchstens S1; Antwort 3 des Architekten vom 26.11., Nr. 2: Budget höchstens S1"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Budget über D", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "B ändern", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Wochenbudget außerhalb DA-n", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "f", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Deckel", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "kosten", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Staffelwerte", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Zieltor-Liste", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Richtsätze", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Positivlisten", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Cashout", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Repos",
+      "herkunft": "S-424",
+      "stand": "Vorschlag",
+      "wortlaut": "Merge, Einspielen, Update, Version außerhalb des Rahmens, X1–X8",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Merge", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Einspielen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Update", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Version außerhalb des Rahmens", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "X1–X8", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-DA",
+      "herkunft": "S-424",
+      "stand": "Vorschlag",
+      "wortlaut": "Daueraufträge (auch DA-n) erteilen und widerrufen, öffnen, `firma stab`, `firma architekt`, Korrekturen an der Kette",
+      "stufe": null,
+      "vertretung": "S0",
+      "kennzeichnung": {"stufe": "Gründer setzt"},
+      "quelle": {"vertretung": "Antwort 2 des Architekten vom 26.11., Nr. 3, Zeile KA-DA: S0; Antwort 3 des Architekten vom 26.11., Nr. 2: Daueraufträge S0"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Daueraufträge (auch DA-n) erteilen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Daueraufträge (auch DA-n) widerrufen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "öffnen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "`firma stab`", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "`firma architekt`", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Korrekturen an der Kette", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Austausch",
+      "herkunft": "S-424",
+      "stand": "Vorschlag",
+      "wortlaut": "Austausch verbinden (E-8, ToBe §6.2 Zeile 6.9)",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Austausch verbinden", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Ziel",
+      "herkunft": "S-438",
+      "stand": "Vorschlag",
+      "wortlaut": "Ziel freigeben (mit B), verwerfen, abnehmen (auch --trotz), Zielkriterium inhaltlich ändern",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Ziel freigeben (mit B)", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel verwerfen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel abnehmen (auch --trotz)", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Zielkriterium inhaltlich ändern", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Planung",
+      "herkunft": "S-438",
+      "stand": "Vorschlag",
+      "wortlaut": "Planung starten, Ziel aus Planung nehmen, Go vorab setzen/zurücknehmen, Zurückstellen nach Start",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Planung starten", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel aus Planung nehmen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Go vorab setzen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Go vorab zurücknehmen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Zurückstellen nach Start", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Ident",
+      "herkunft": "S-438",
+      "stand": "Vorschlag",
+      "wortlaut": "Identitäten Browser-Arbeitsplatz und Planprüfer",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Identität Browser-Arbeitsplatz", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Identität Planprüfer", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "Z36-k2",
+      "herkunft": "S-439",
+      "stand": "Vorschlag",
+      "wortlaut": "Klasse-A-Tore bleiben: k2-handlungen.yaml 1:1 nach Tabelle, Hash-Regel, Rollentests",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": true,
+      "handlungen": []
+    },
+    {
+      "code": "k2-uebrige",
+      "herkunft": "S-439",
+      "stand": "Vorschlag",
+      "wortlaut": "Übrige k2-Zeilen: je Zeile die Stufe nach G-50 ergänzen. Nach der Abgrenzung zu S-424 und S-438 bleibt keine eigene Handlung",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": true,
+      "handlungen": []
+    },
+    {
+      "code": "k2-Z4.5",
+      "herkunft": "S-439",
+      "stand": "Vorschlag",
+      "wortlaut": "Zeile 4.5 Zurückstellen nach Start nur Gründer im Terminal",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Zurückstellen nach Start (Zeile 4.5)", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "k2-Z2.2",
+      "herkunft": "S-439",
+      "stand": "Vorschlag",
+      "wortlaut": "Zeile 2.2 Ziel freigeben (freigabe erteilen Art ziel)",
+      "stufe": null,
+      "vertretung": "S0",
+      "kennzeichnung": {"stufe": "Gründer setzt"},
+      "quelle": {"vertretung": "Antwort 3 des Architekten vom 26.11., Nr. 1 und Nr. 2: P1-Zeilen S0"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Ziel freigeben (freigabe erteilen Art ziel)", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "k2-Z4.1",
+      "herkunft": "S-439",
+      "stand": "Vorschlag",
+      "wortlaut": "Zeile 4.1/4.2 Planung starten, Ziel aus Planung nehmen",
+      "stufe": null,
+      "vertretung": "S0",
+      "kennzeichnung": {"stufe": "Gründer setzt"},
+      "quelle": {"vertretung": "Antwort 3 des Architekten vom 26.11., Nr. 1 und Nr. 2: P1-Zeilen S0"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Planung starten (Zeile 4.1)", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel aus Planung nehmen (Zeile 4.2)", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "k2-AueberChat",
+      "herkunft": "S-439",
+      "stand": "Vorschlag",
+      "wortlaut": "„A über Chat“: Kettentyp a_ueber_chat und Sofortnachricht",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "quelle": {},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Kettentyp a_ueber_chat", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Sofortnachricht", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    }
+  ]
+}

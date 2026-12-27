@@ -1,0 +1,11 @@
+id: Q2
+unit: Q
+zweck: "Governance-Team (Richtung Gruender); Owner P4, P9 und P13 (Vorschlag)"
+status: draft
+po_agent: q2-po
+teamcoach_agent: q2-teamcoach
+umsetzung: [q2-governance-referent-1]
+mandate: mandates/governance-team.md@0.1
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: Q2

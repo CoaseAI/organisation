@@ -1,0 +1,11 @@
+id: Q3
+unit: Q
+zweck: "Plattform und Sicherheit, Owner P2, P3, P5, P6, P8, P10, P11"
+status: draft
+po_agent: q3-po
+teamcoach_agent: q3-teamcoach
+umsetzung: [q3-plattform-entwickler-1]
+mandate: mandates/q3-plattform.md@0.2
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: Q3

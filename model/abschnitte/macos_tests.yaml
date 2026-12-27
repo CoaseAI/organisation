@@ -1,0 +1,140 @@
+# S-738 (F-213, Z-42): Liste der macOS-gebundenen Tests. Je Test genau eine Behandlung: laeuft_gleich (im Container wie auf dem Mac), linux_variante (nur mit
+# Entscheidungseintrag zur Lockerung, Muster 075) oder bleibt_auf_dem_mac (läuft im Mac-Rest-Lauf org-mac-rest). Die Tests bleiben in den vier Suiten
+# aus vor_zustimmung; plattformen/tests/test_mac_liste.py prüft, dass jeder genannte Test dort existiert, dass org-mac-rest genau die Tests mit bleibt_auf_dem_mac
+# sammelt und dass kein zeitlimit_s einer Prüfung gelockert ist. Keine Prüfung ist mit dieser Liste gelockert; eine Linux-Variante braucht erst den Entscheidungseintrag.
+# S-769 (F-213:k3): Jedes Element nennt im Feld entscheidung den Eintrag unter decisions/, der Test und Behandlung in einer Tabellenzeile nennt; sonst ist test_mac_liste rot.
+# U14c (U14b, Eintrag 108): Jeder Eintrag mit bleibt_auf_dem_mac trägt seine Linux-Einstufung für org-linux-voll (plattformen/linux_voll/linux_voll_lauf.py):
+# linux_lauf `mit` (läuft unter Linux, abzüglich linux_ohne) oder `ohne` (ohne tests die ganze Datei nicht, mit tests nur diese nicht), linux_entscheidung nennt
+# den Eintrag mit der Zeile `| <id> | linux_lauf: <wert> | lockert: <ja|nein> |`. `ohne` für alles, was eine Sandbox des Prüflaufs in der Sandbox bräuchte
+# (unter bwrap gibt es keine zweite, U6ba) oder nur macOS prüft; ein solcher Test wäre unter Linux übersprungen, also nie Grün.
+# U14ba (Umzug WSL): Seit der Messung M2 (Architekt, an d85d8594) gilt die Einstufung aus internes Dokument, nicht mehr 108.
+# Die drei Felder stehen nur bei bleibt_auf_dem_mac und gelten für die Prüfung org-linux-voll (Sammler plattformen/linux_voll/linux_voll_lauf.py): linux_lauf
+# (mit oder ohne), linux_ohne (nur bei mit, Klasse.methode, die unter Linux übersprungen, rot oder still endend sind) und linux_entscheidung (dieser Eintrag);
+# „lockert“ dort nach dem Endstand ohne Mac (jeder Ausschluss lockert, Gruender 10.12.).
+# U3bb (Eintrag 112): vierte Behandlung bleibt_auf_linux (U2). Ein solcher Eintrag nennt eine ganze Datei plattformen/linux_tests/test_<id>.py (id gleich Dateiname,
+# kein Feld tests, keine Linux-Felder), die in keiner Suite aus vor_zustimmung, im Container und im Mac-Rest nie gesammelt wird, sondern nur im Linux-Rest-Lauf
+# org-linux (plattformen/linux_rest/linux_rest_lauf.py) auf der Testinstanz aus linux_pruefort; entscheidung nennt den Eintrag mit der Zeile `| <id> | bleibt_auf_linux |`.
+# O169 (OPL-169, Eintrag 119): Ein Eintrag mit laeuft_gleich kann im Feld nur_referenzort (Klasse.methode) Tests nennen, die nur am Referenzort gelten.
+# O169r (k2, Nachtrag an Eintrag 119): Referenzort ist Main (laufzeit/konfiguration.json `rechner: main`, Linux, nicht im Container); ein Firmenrechner unter
+# macos ist kein Referenzort. Der Sammler im Mess-Container (plattformen/container_lauf.py, auch Fernlauf auf MR1 und MR2) sammelt sie nicht; Mac-Rest,
+# Linux-Einstufung (org-linux-voll, Läufe auf Main) und die Suiten auf Main kennen das Feld nicht, dort zählen sie mit ihrer Grenze. entscheidung nennt
+# den Eintrag mit der Zeile `| <id> | laeuft_gleich |` und je Name `| <id> | nur_referenzort: <Klasse.methode> |`. O169r (k3): Jeder Name ist eine Methode
+# test… einer Klasse der Datei des Eintrags (id gleich Dateiname); ein Tippfehler bricht den Container-Lauf ab (nur_referenzort_unbekannt), nie still.
+# O169r (k4), warum nicht die vorhandene Linux-Einstufung (linux_lauf, linux_ohne, Eintrag 111): linux_ohne gilt nur bei bleibt_auf_dem_mac und schlösse den
+# Test gerade in org-linux-voll auf Main aus, wo er zählen soll. bleibt_auf_dem_mac mit tests und linux_lauf mit nähme ihn zwar aus dem Container, ließe ihn aber
+# im Mac-Rest auf dem Mac laufen (kein Referenzort), verlangte eine neue Zeile im append-only Eintrag 111 und änderte die feste Zahl von 16 Mac-Einträgen
+# (test_mac_liste). Die vorhandene Einstufung passt also nicht; nur_referenzort ist die kleinste Form, die genau den Container ausnimmt.
+macos_tests:
+  - {id: test_prueflauf, datei: plattformen/tests/test_prueflauf.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "echte Sandbox des Prüflaufs (sandbox-exec); der Container ist eine andere Sandbox, die Prüfwirkung wäre nicht gleich", linux_lauf: mit, linux_ohne: [Lauf.test_netz_in_der_sandbox_gesperrt, Lauf.test_signal_nach_draussen_gesperrt_eigene_session_beendet, Lauf.test_probe_scheitert_ohne_signalsperre_oder_suche, Lauf.test_schreiben_und_lesen_ausserhalb_gesperrt, Lauf.test_altes_python_ohne_P_nie_gruen], linux_entscheidung: internes Dokument}
+  - {id: test_lauffaehigkeit, datei: plattformen/tests/test_lauffaehigkeit.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "Lauffähigkeit des Dienstes unter launchctl und Prozessliste des Mac", linux_lauf: mit, linux_entscheidung: internes Dokument}
+  - {id: test_notweg, datei: plattformen/tests/test_notweg.py, behandlung: laeuft_gleich, entscheidung: internes Dokument, grund: "launchctl nur als Naht und als Aussage (kein Aufruf); kein Mac-Aufruf im Test"}
+  - {id: test_einspielen, datei: plattformen/tests/test_einspielen.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "Einspielen mit launchctl bootout und bootstrap, Prozessliste des Mac", linux_lauf: mit, linux_entscheidung: internes Dokument}
+  - {id: test_launcher, datei: plattformen/tests/test_launcher.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "Fälle nur auf macOS (Prozess eines anderen Benutzers, Umgebung des Mac)", linux_lauf: mit, linux_ohne: [Stop.test_prozess_eines_anderen_benutzers_gilt_als_wiederverwendet], linux_entscheidung: internes Dokument}
+  - {id: test_launcher_sitzung, datei: plattformen/tests/test_launcher_sitzung.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "Pseudo-Terminal, Takt und launchctl der Sitzung", linux_lauf: mit, linux_ohne: [PseudoTerminalImPrueflauf.test_in_der_sandbox_kein_pseudo_terminal_und_kein_fremdes_terminal], linux_entscheidung: internes Dokument}
+  - {id: test_cli, datei: plattformen/tests/test_cli.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "launchctl bootout schickt SIGTERM an den Takt (Block 5 von 0.13.0)", linux_lauf: mit, linux_entscheidung: internes Dokument}
+  - {id: test_zustimmung_ausserhalb, datei: plattformen/tests/test_zustimmung_ausserhalb.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "Zustimmung außerhalb der Sandbox, Fälle nur auf macOS", linux_lauf: mit, linux_entscheidung: internes Dokument}
+  - {id: test_nachweis_detaildaten, datei: plattformen/tests/test_nachweis_detaildaten.py, behandlung: laeuft_gleich, entscheidung: internes Dokument, grund: "launchctl nur im Text des Falls (SIGTERM-Weg), kein Mac-Aufruf"}
+  - {id: test_spawn, datei: bootstrap/tests/test_spawn.py, behandlung: bleibt_auf_dem_mac, entscheidung: internes Dokument, grund: "prüft die launchd-Vorlage de.coaseai.firma.takt.plist und den Start unter launchctl", linux_lauf: mit, linux_entscheidung: internes Dokument}
+  # S-773: Mit `tests` (Klasse.methode) bleiben nur diese Tests auf dem Mac, der Rest der Datei läuft im Container. Es sind die dort übersprungenen Tests.
+  - id: test_aussen
+    datei: plattformen/tests/test_aussen.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "braucht ein Dateisystem ohne Unterscheidung von Groß- und Kleinschreibung (macOS); im Container übersprungen"
+    tests: [Menschen.test_firma_in_anderer_schreibung]
+    linux_lauf: mit
+    linux_ohne: [Menschen.test_firma_in_anderer_schreibung]
+    linux_entscheidung: internes Dokument
+  - id: test_parallel_isolation
+    datei: plattformen/tests/test_parallel_isolation.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "braucht die Sandbox des Prüflaufs (mit_sandbox); im Container übersprungen"
+    tests:
+      - AbdeckungUeberProzesse.test_zuletzt_sieht_alle_prozesse_wie_seriell
+      - AbdeckungUeberProzesse.test_eingebauter_fehler_eine_beobachtung_fehlt
+      - AbdeckungUeberProzesse.test_eingebauter_fehler_uebergabe_geht_verloren
+      - AbdeckungUeberProzesse.test_jedes_ueberspringen_wird_gemeldet
+      - AbdeckungUeberProzesse.test_unbekannte_kennzeichnung_startet_nichts
+      - Isolation.test_jeder_prozess_hat_eigenes_temp_und_coase_home
+      - Isolation.test_negativ_gemeinsame_ordner_fallen_in_einem_prozess_auf
+      - GeaenderteReihenfolge.test_negativtest_gleiches_ergebnis_bei_geaenderter_reihenfolge
+      - GeaenderteReihenfolge.test_isolierte_dateien_bleiben_gruen_in_jeder_reihenfolge
+      - GeaenderteReihenfolge.test_eingebauter_fehler_abhaengigkeit_von_der_reihenfolge_faellt_auf
+      - Wanduhrzeit.test_parallel_unter_dem_limit_ist_gruen_obwohl_die_summe_darueber_liegt
+      - Wanduhrzeit.test_negativ_phasen_zusammen_ueber_dem_limit
+      - Wanduhrzeit.test_negativ_ein_paralleler_prozess_ueber_dem_limit
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  - id: test_parallel_suite
+    datei: plattformen/tests/test_parallel_suite.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "braucht die Sandbox des Prüflaufs (mit_sandbox); im Container übersprungen"
+    tests:
+      - GleichWieSeriell.test_gleiche_testzahl_und_gleiche_namen
+      - GleichWieSeriell.test_ein_roter_test_in_einem_prozess_macht_das_ergebnis_rot
+      - GleichWieSeriell.test_prozess_ohne_summe_ist_nie_gruen
+      - GleichWieSeriell.test_uebersprungen_zaehlt_wie_seriell
+      - GleichWieSeriell.test_importfehler_zaehlt_wie_seriell
+      - GleichWieSeriell.test_dateien_im_unterordner_laufen_seriell_und_vollstaendig
+      - GleichWieSeriell.test_s849_bf444_serieller_vollauf_mit_einer_testdatei_schreibt_echte_junit
+      - GleichWieSeriell.test_s849_bf444_auswahl_laeuft_weiter_ohne_junit_der_suite
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  - id: test_pruefumgebung
+    datei: plattformen/tests/test_pruefumgebung.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "braucht eine Sandbox (sandbox-exec oder bwrap); im Container übersprungen"
+    tests: [ImPrueflauf.test_ohne_umgebung_kein_gruen, ImPrueflauf.test_mit_umgebung_gruen_und_nur_lesbar]
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  - id: test_zaehlbar
+    datei: plattformen/tests/test_zaehlbar.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "echter Prüflauf in der Sandbox (mit_sandbox); im Container übersprungen"
+    tests: [Zaehlung.test_echter_prueflauf_zaehlt_aus_der_gespeicherten_ausgabe]
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  - id: test_produkt_ci
+    datei: plattformen/tests/test_produkt_ci.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "braucht python3.12 auf dem festen PATH (Mess-Image hat nur 3.14) oder die Sandbox des Prüflaufs (S-788)"
+    tests:
+      - Umgebung.test_bauen_mit_python_312_ohne_netz
+      - Pflicht.test_ohne_kriterium_laeuft_die_pflicht_und_zaehlt_fuer_das_tor
+      - Pflicht.test_rote_pflicht_gibt_zurueck
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  # S-788 (U4, Entscheidung 096): echter Prüflauf; im Container gibt es keine Sandbox (sandbox_fehlt).
+  - id: test_produkt_firma
+    datei: plattformen/tests/test_produkt_firma.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "echter Prüflauf, braucht die Sandbox des Prüflaufs; der Container hat keine"
+    tests: [PflichtAusDemRegister.test_pflichtpruefung_aus_dem_register_ohne_origin]
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  - id: test_ende_zu_ende_lauf
+    datei: bootstrap/tests/test_ende_zu_ende_lauf.py
+    behandlung: bleibt_auf_dem_mac
+    entscheidung: internes Dokument
+    grund: "der Durchlauf verlangt einen grünen Prüflauf in der Sandbox; der Container hat keine"
+    tests: [Durchlauf.test_ganzer_durchlauf_mit_falschem_claude]
+    linux_lauf: mit
+    linux_entscheidung: internes Dokument
+  # U3bb (Eintrag 112): Behandlung bleibt_auf_linux. Ganze Dateien unter plattformen/linux_tests/, nur im Linux-Rest-Lauf org-linux (plattformen/linux_rest/linux_rest_lauf.py).
+  - {id: test_linux_sandbox_bwrap, datei: plattformen/linux_tests/test_linux_sandbox_bwrap.py, behandlung: bleibt_auf_linux, entscheidung: internes Dokument, grund: "echter Lauf von prueflauf.sandbox_pruefen mit bwrap; auf dem Mac und im Container gibt es kein bwrap"}
+  - {id: test_linux_betriebsumgebung, datei: plattformen/linux_tests/test_linux_betriebsumgebung.py, behandlung: bleibt_auf_linux, entscheidung: internes Dokument, grund: "U1-Probe betriebsumgebung.pruefen am echten Linux, je Grund ein Befund; unter macOS prüft sie nichts"}
+  # S-858: test_linux_takt_systemd (U11b, Nachtrag U11b an Eintrag 112) steht nicht mehr in dieser Liste und nicht mehr in org-linux. Er liegt unter
+  # plattformen/linux_systemd_tests/ und gehört der Prüfung org-linux-systemd (nur Außenschritt probe, Eintrag 120); der Benutzerbus erreichte den echten Takt.
+  # O169 (OPL-169, Eintrag 119): Zeit-Test S-655 (d) mit fester Grenze 1,5; er gilt nur am Referenzort. ML-3204 (MR2, Container): Faktor 1,58.
+  - id: test_arbeitsbaum_fsck
+    datei: plattformen/tests/test_arbeitsbaum_fsck.py
+    behandlung: laeuft_gleich
+    entscheidung: internes Dokument
+    grund: "Zeitvergleich mit fester Grenze 1,5 gilt nur am Referenzort Main (rechner=main, Linux, nicht im Container); im Mess-Container auf MR1 und MR2 hängt der Faktor vom Rechner ab (ML-3204: 1,58). Der Rest der Datei läuft im Container"
+    nur_referenzort: [Fsck.test_d_150_arbeitsbaeume_hoechstens_anderthalbfache_laufzeit]

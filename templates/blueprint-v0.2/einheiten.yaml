@@ -1,0 +1,9 @@
+# Blueprint v0.2, Register Einheiten (S-272). Quelle: model/units/*.yaml. name = Feld name wörtlich; version = Modellversion des Abgleichs (org-v0.19.9).
+# Abgleich: bootstrap/tests/test_blueprint_v02.py. Das Register ändert kein Modell.
+art: einheiten
+einheiten:
+  - {id: A, quelle: model/units/A.yaml, version: "0.19.32", zweck: "coaseAI, der Kern (A2A-Extension)"}
+  - {id: B, quelle: model/units/B.yaml, version: "0.19.32", zweck: "mdOffice (Produkt mdOffice)"}
+  - {id: M, quelle: model/units/M.yaml, version: "0.19.32", zweck: "Vertrieb (Markt und Vertrieb)"}
+  - {id: O, quelle: model/units/O.yaml, version: "0.19.32", zweck: "Organisation (agentenbasierte Organisation als Produkt)"}
+  - {id: Q, quelle: model/units/Q.yaml, version: "0.19.32", zweck: "Querschnitt (Q1 Controlling und Finanzen, Q2 Governance-Team, Q3 Plattform und Sicherheit; Abnahmegremium; Chaos-Team)"}

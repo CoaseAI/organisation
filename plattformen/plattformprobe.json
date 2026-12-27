@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "hinweis": "S-577 (Z-40 k13, P3.8): Schalter der Plattformprobe der Prüfbefehle. false heißt ausgeschaltet: Der Takt führt keine Probe aus, und der Abgleich verlangt keine. Einschalten setzt der Gründer; eine Probe belegt den Takt, solange der Prüfbefehl läuft. abstand_min ist der Abstand in Minuten, nach dem eine nicht gelungene Probe auf demselben Stand wiederholt wird; null heißt nicht gesetzt, dann lässt sich die Probe nicht einschalten. Auch ihn setzt der Gründer.",
+  "eingeschaltet": true,
+  "abstand_min": 60
+}

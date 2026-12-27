@@ -1,0 +1,11 @@
+id: @@TEAM@@
+unit: @@EINHEIT@@
+zweck: "Zweck festlegen (Gründungsvorlage)"
+status: draft
+po_agent: @@TEAM_KLEIN@@-po
+teamcoach_agent: @@TEAM_KLEIN@@-teamcoach
+umsetzung: [@@TEAM_KLEIN@@-umsetzung-1]
+mandate: mandates/team-muster.md@0.1
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: @@TEAM@@

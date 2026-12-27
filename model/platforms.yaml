@@ -1,0 +1,624 @@
+# Plattformkatalog P1–P13 (Quelle: unternehmensmodell/10, Abschnitt 2). Phase: 0 = lokal (MCP-Server oder Python-Skript), 1 = AWS-Pilot, 2 = Betrieb.
+# Richtung Gruender 2026-11-01: Der Grundstock bringt Basisplattformen von Grund auf mit (bootstrap/README.md).
+model_families_pinned:          # P8: nur gepinnte Familien dürfen in agents/*.yaml stehen (LR16)
+  - id: anthropic
+    hinweis: einzige Familie in Phase 0 (Sicherheitsrichtlinie Nr. 9); zweite Familie ist Entscheidung 5
+modelle_gepinnt:                # Richtung Gruender 2026-11-01 (N22): Agenten mit unterschiedlichen Modellen; Vorschlag: Modell je Rolle in blueprints/ (LR16)
+  - claude-fable-5-1
+  - claude-opus-5-6
+  - claude-sonnet-5-6
+  - claude-haiku-5-5
+# Entscheidung 123: abgelöste Modelle und ihr Nachfolger. `kern.modell_von` setzt den Nachfolger für jeden Agenten ein, dessen Datei oder Overlay noch das alte
+# Modell nennt. Der Schlüssel steht nicht in `modelle_gepinnt`, der Wert schon; gleiche Familie, keine Ketten (LR27).
+modell_nachfolger:
+  claude-opus-5-5: claude-opus-5-6
+  claude-sonnet-5-5: claude-sonnet-5-6
+# 0.15.0, Baustein a (Richtung Gruender 2026-11-14: Mechanisches als Code, Sonnet hinter einem Tor, Opus für die letzten Tore und Entscheidungen weit oben; Lesart A).
+# Einzige Quelle für das Modell je Art der Arbeit. Der Launcher wendet sie an (plattformen/launcher.py, `_modell_waehlen`), die Art kommt vom Takt, von der Sitzung
+# oder der CLI, nie aus dem Auftragstext. regel: code (kein Modell, kein Lauf), hoechstens (das Modell der Rolle, aber nie teurer als modell), fest (immer modell,
+# auch über dem Modell der Rolle), rolle (das Modell am Agenten oder Blueprint). COASE_MODELL_ERSATZ schlägt weiter alles und steht in der Kette (modell_grund ersatz).
+# Eine Art, die hier fehlt, verweigert der Launcher mit art_unbekannt. LR27 prüft die Tabelle gegen die Arten, die Takt, Sitzung und CLI erzeugen.
+# S-402 (Entscheidungsprotokoll 2, N-4 Teil Entscheidungspflicht): Schritte, an denen die Plattform einen Eintrag des Agenten verlangt (entscheidung_fehlt);
+# fehlt der Schlüssel, gilt keine Pflicht. Schritte: weg, commit, messlauf_rot, bericht (plattformen/entscheidungspflicht.py).
+# S-643: wieder auf allen vier Schritten eingeschaltet (Notfallpatch 0.18.3-2 hatte die Liste geleert, weil T-UT kein Buchungswerkzeug hatten). Es bucht der
+# Claim-Inhaber mit `schritt_entscheidung_buchen` (Plattform backlog, in jedem Profil); plattformen/SCHNITTSTELLEN.md.
+entscheidungspflicht: [weg, commit, messlauf_rot, bericht]
+# S-656 (E7-c): Höchstzahl der Teilkriterien im k1 einer Story, darüber verweigert die Plattform story_zu_gross (plattformen/backlog.py, `_umfang_pruefen`).
+# Fehlt der Schlüssel, gilt 5.
+story_max_teilkriterien: 5
+# U7ba, U7bb (Umzug WSL; Gruender 10.12. „Eintrag + Startprobe, ohne macOS lauffähig“): Eintrag der Agentensandbox je Rechner und Claude-Code-Version. Unter
+# linux und wsl startet claude nur, wenn für diesen Rechner und die Version von `claude --version` eine Zeile steht und bwrap (/usr/bin/bwrap) und socat
+# auf dem PATH des Laufs liegen (plattformen/launcher.py, `agentensandbox_pruefen`, `agentensandbox_start`; sonst agentensandbox_fehlt). Je Zeile genau:
+# rechner (32 Zeichen 0-9a-f: SHA-256 über „coaseai-agentensandbox\n“ und /etc/machine-id, `launcher.rechner_kennung`, nie die rohe machine-id),
+# claude_version (x.y.z), entscheidung (decisions/… mit Datum und Verweis auf die Messung). Bis 0.19.13 leer; ab 0.19.14 coase-firma (114). Eine Zeile setzt der Architekt nach der
+# Messung (OFFEN.md U7a-M1 bis M3, U7ba-M1 bis M3) mit einem Entscheidungseintrag, nur per Pull Request, merged Gruender; keine Plattform schreibt hier.
+agentensandbox:
+  - rechner: a0000000000000000000000000000001
+    claude_version: 2.1.346
+    entscheidung: decisions/2026-12-24-001-entscheidungen-der-liefernden-firma.md
+  - rechner: a0000000000000000000000000000001
+    claude_version: 2.1.354
+    entscheidung: decisions/2026-12-24-001-entscheidungen-der-liefernden-firma.md
+# S-527 (ON-k5, R-7, R-8; Nachbesserung): Schalter der Messregeln (`kern.messregeln_ein`). Ein: Ein Messschritt entsteht nur mit Kriterium
+# (`kriterium_fehlt`), ein Muss, das der Architekt misst, wird ein Messschritt an der Story und sperrt deren Abnahme bis zum Ergebnis, und ein schon gemessenes
+# und erfülltes Kriterium bekommt in einer späteren Planung keinen neuen Messschritt. Eine Einschränkung, keine Befugnis. Wirkt nur für Planungen, die danach
+# starten (`planungen.messregeln` pflicht); ältere bleiben alt. Fehlt der Schlüssel oder ist ein false, gilt alt.
+messregeln:
+  ein: true
+# S-672: Zeitgrenze in Sekunden für `git fsck` vor dem Einarbeiten und Vorspulen (integration.objekte_pruefen). fsck läuft außerhalb der Datenbank-Transaktion;
+# ein Zeitlimit ist ein Befund über die Infrastruktur, kein objekte_unecht. Befund Architekt 27.11.: nach dem Räumen unter Last 19 bis 27 s.
+fsck_zeit_s: 180
+# S-611 (G-30): Frist in Minuten, in der ein Ziel mit offenem Muss nach seiner Planung einen Ausgang bekommt (plattformen/ziel_ausgang.py). Den Wert setzt der
+# Gründer; ohne Wert läuft keine Frist und keine Eskalation.
+ziel_ausgang_frist_min: 1440
+# Z-44 (S-869): gleiche Frist für ein Feature mit offenem Muss (plattformen/ziel_ausgang.py), Wert aus dem Werte-Termin vom 19.12.2026 (Annahme, 1440 min).
+feature_ausgang_frist_min: 1440
+# S-704: Merge-Queue (plattformen/mergequeue.py). Frist in Sekunden, die eine Story die Hauptzweige ihrer Produkte reserviert hält; danach reiht sie sich
+# hinten ein. Fehlt der Wert, reserviert die Plattform nichts. Vorschlag Team O1 (4 Stunden, Annahme: reicht für Prüflauf, Team- und Außenprüfung und
+# Abnahme im Takt, nicht gemessen); den Wert setzt der Architekt.
+merge_queue:
+  reservierung_frist_s: 14400
+  # S-1397 (ADR 161): So lange behält eine Story ihre Reservierung nach einer automatischen Rückgabe der Art hauptzweig (60 Minuten). Fehlt der Wert, gar nicht.
+  reservierung_kurz_s: 3600
+# Z-44 (S-865): Schwelle des Lastnachweises, 1-Minuten-Last in `laufzeit/last/last.db` (plattformen/lastschreiber.py `ls_gilt`). Ein LS-n gilt nur, wenn
+# last1 über dieser Schwelle liegt. Ausgeliefert ohne Wert: dann gilt kein LS-n (fail-closed). Den Wert setzt der Gründer.
+lastnachweis_schwelle_last1: 30
+arbeit:
+  - {id: sitzung, regel: code, grund: "Sitzung führt die Plattform, die Beiträge laufen als sitzung_beitrag"}
+  - {id: prueflauf, regel: code, grund: "Prüflauf in der Sandbox ohne Modell (Eintrag 039)"}
+  - {id: integration, regel: code, grund: "Rückgabe wegen des Hauptzweigs ohne Modell (Eintrag 040)"}
+  - {id: einarbeiten, regel: code, grund: "Einarbeiten des Hauptzweigs ohne Modell (Eintrag 060)"}
+  - {id: zustimmungslauf, regel: code, grund: "Testsuiten vor der Zustimmung ohne Modell (Eintrag 052, Teil D)"}
+  - {id: messlauf, regel: code, grund: "Messlauf ohne Modell (Eintrag 054)"}
+  - {id: eingang, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Eingang ohne den Stab: hinter einem Tor, Eskalationen wecken ohnehin nicht"}
+  - {id: sitzung_beitrag, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Beitrag zur Sitzung, hinter der Planfreigabe"}
+  - {id: team_pruefung, regel: hoechstens, modell: claude-sonnet-5-6, grund: "T-AM, hinter der Außenprüfung"}
+  - {id: abnahme, regel: hoechstens, modell: claude-sonnet-5-6, grund: "T-PO-Abnahme je Story, hinter der Feature-Abnahme"}
+  - {id: planung_team, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Planung des Teams, hinter der Planfreigabe"}
+  - {id: planung_nachplanen, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Nachplanen des Teams, hinter der Planfreigabe"}
+  - {id: nachbestellung, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Stories nach Bestellung des E-PO, hinter der Feature-Abnahme"}
+  - {id: feature_leer_tpo, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Wache über ein leeres Feature, Stufe T-PO, hinter der Feature-Abnahme"}
+  - {id: systemblick, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Systemblick des E-AM nach der Planung (0.16.0, Baustein 2): nur lesen und höchstens drei Punkte melden, umgesetzt wird anderswo"}
+  - {id: retro, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Beitrag zur Team-Retro (0.16.0, Baustein 3), Lehren nur mit Artefakt, kein Tor"}
+  - {id: stichtag, regel: hoechstens, modell: claude-sonnet-5-6, grund: "Erwartung einer eigenen Entscheidung am Stichtag prüfen (0.16.0, Baustein 3), kein Tor"}
+  - {id: aussen_pruefung, regel: fest, modell: claude-opus-5-6, grund: "letztes unabhängiges Tor (K5)"}
+  - {id: fachreview, regel: fest, modell: claude-opus-5-6, grund: "letztes Tor seiner Frage (Eintrag 040)"}
+  - {id: feature_abnahme, regel: fest, modell: claude-opus-5-6, grund: "letztes Tor vor Gruender (E-PO)"}
+  - {id: go_pruefung, regel: fest, modell: claude-opus-5-6, grund: "letztes Tor vor Gruenders Go, gleich takt.GO_PRUEFUNG_MODELL (0.14.0)"}
+  - {id: umsetzung, regel: bau, grund: "Bau mittel, stark nur mit Datenzeile in modellwahl (S-420, Z-38 A-k17, E-6, R-9)"}
+  - {id: eingang_stab, regel: rolle, grund: "Der Stab handelt im Eingang auf Meldungen des Takts, Entscheidung weit oben"}
+  - {id: planung_einheit, regel: rolle, grund: "Planung der Einheit durch den E-PO, Entscheidung weit oben"}
+  - {id: planung_korrektur, regel: rolle, grund: "Korrektur-Feature des E-PO, wie planung_einheit"}
+  - {id: planung_vorlage, regel: rolle, grund: "Vorlage des Stabs vor Gruenders Planfreigabe"}
+  - {id: feature_leer_epo, regel: rolle, grund: "Wache über ein leeres Feature, Stufe E-PO: bestellen oder Verwerfen erbitten"}
+  - {id: zielblick, regel: rolle, grund: "Zielblick des E-PO am Etappenende (0.16.6, OPL-51): Lücken der Zielkette nachplanen, Entscheidung weit oben"}
+  - {id: adhoc, regel: rolle, grund: "Adhoc an seinen Empfänger (S-592), jede Rolle kann Eigner sein"}
+  - {id: p2_beitrag, regel: rolle, grund: "Rollenbeitrag zu P2 (S-864, Z-44), das Modell der Rolle des Beitragenden; ohne Schalter beitraege und P2 an kein Lauf"}
+  - {id: planpruefer_bericht, regel: rolle, grund: "Bericht des Planprüfers zum Prüfauftrag (S-485), das Modell seiner Rolle; ohne Schalter des Gründers kein Lauf"}
+  - {id: auftrag, regel: rolle, grund: "Lauf von Hand (./firma lauf), der Mensch wählt mit --modell"}
+# S-418 (G-12 Teil, H-42 Teil, Z-38 A-k17): die Weck-Tabelle, wer wann geweckt wird. Der Takt wendet sie an (plattformen/weckregeln.py), eine Änderung wirkt ohne
+# Codeänderung. wer: ein Empfänger, den der Code für die Regel kann (weckregeln.REGELN; wählbar bei team_pruefung und abnahme: t_am oder t_po). weckt: false
+# schaltet die Regel ab. ab_durchgang (feature_leer_*): ab so vielen Durchgängen der Wache. decken (eingang*): für offene Nachrichten welcher Decke der Eingang
+# weckt (auto, ask). wann ist der Anlass im Klartext; die Bedingung selbst steht im Code. Ohne gültige Zeile weckt der Takt niemanden. LR30 prüft die Tabelle.
+# S-461 (G-11, GC-Z05): bremse an jeder Zeile, die an einer Story weckt: höchstens `hoechstens` Weckrufe je `fenster_minuten` Minuten je Story und Agent ohne
+# neuen Commit oder Bericht. Startwerte 3 und 30. Sie gilt zusätzlich zum Halt nach takt.MAX_VERSUCHE.
+wecken:
+  - {id: sitzung, wer: teilnehmer, weckt: true, wann: "Ein angefragter Termin ist fällig; die Teilnehmer geben Beiträge ab (auch Schätzrunde und Retro)"}
+  - {id: planung_einheit, wer: e_po, weckt: true, wann: "Die Planung wartet auf die Einheit"}
+  - {id: planung_korrektur, wer: e_po, weckt: true, wann: "Ein Befund eines Außenschritts erlaubt ein Korrektur-Feature"}
+  - {id: planung_team, wer: t_po, weckt: true, wann: "Die Planung wartet auf das Team"}
+  - {id: planung_nachplanen, wer: t_po, weckt: true, wann: "Ein Team muss nach Phase C nachplanen"}
+  - {id: planung_vorlage, wer: stab, weckt: true, wann: "Die Planung wartet auf die Vorlage"}
+  - {id: nachbestellung, wer: bestellter_t_po, weckt: true, wann: "Der E-PO hat Stories bestellt, und der Eingang weckt für die Nachricht nicht"}
+  - {id: feature_abnahme, wer: e_po, weckt: true, wann: "Alle Stories des Features sind am Ende, mindestens eine abgenommen"}
+  - {id: umsetzung, wer: freier_t_ut, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Eine Story ist ziehbar: bereit, zurück oder mit abgelaufenem Claim"}
+  - {id: umsetzung_weiter, wer: claim_inhaber, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Ein Lauf endete ohne fertigen Bericht und ohne Rückgabe, der Claim gilt noch"}
+  - {id: fachreview, wer: fachpruefer, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Nach grünem Prüflauf ist ein Fachreview offen"}
+  - {id: team_pruefung, wer: t_am, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Prüflauf grün, kein Fachreview offen"}
+  - {id: aussen_pruefung, wer: pruefzelle, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Die Teamprüfung ist bestanden"}
+  - {id: abnahme, wer: t_po, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Die Außenprüfung ist bestanden"}
+  - {id: feature_leer_tpo, wer: t_po, weckt: true, ab_durchgang: 1, wann: "Ein bereites Feature hat keine offene und keine abgenommene Story (Stufe T-PO)"}
+  - {id: feature_leer_epo, wer: e_po, weckt: true, ab_durchgang: 3, wann: "Das Feature ist weiter leer (Stufe E-PO)"}
+  - {id: stichtag, wer: entscheider, weckt: true, wann: "Der Stichtag einer eigenen Entscheidung ist erreicht"}
+  # O165c (k4): auftrag_von_oben ist die Ausnahme „Auftrags-Code von oben weckt den Eingang“ (plattformen/weckregeln.py, `auftrag_von_oben`): Für eine offene
+  # Nachricht mit einem Auftrags-Code task.* (Decke auto oder ask im Katalog) weckt der Eingang auch, wenn decken oben ihre Decke nicht nennt, sofern ihre Decke
+  # in auftrag_von_oben.decken steht und Absender und Empfänger einen der wege bilden: e_po_an_t_po (E-PO an einen T-PO seiner Einheit), t_po_an_t_ut (T-PO an
+  # einen T-UT seines Teams). Die Weckbremse hält jede solche Nachricht einer hier genannten Decke an der Story des Vorgangs. Fehlt das Feld oder ist es
+  # ungültig, weckt nur decken (fail-closed).
+  # O165g: Grenze der Ausnahme. Sie greift nicht für eine Nachricht, für die eine andere Arbeit desselben Agenten im selben Durchgang schon weckt (takt.DECKT,
+  # heute planung_team für die Rückfragen mit Decke ask zur Planung, RS-19b; dazu wie seit O165b die Nachbestellung): ein Weckruf je Nachricht. decken oben
+  # bleibt davon unberührt.
+  - {id: eingang, wer: empfaenger, weckt: true, decken: [auto], auftrag_von_oben: {decken: [auto, ask], wege: [e_po_an_t_po, t_po_an_t_ut]}, wann: "Offene Nachricht an einen Agenten außer Stab und Architekt; Menschen und Architekt weckt der Takt nie"}
+  - {id: eingang_stab, wer: empfaenger, weckt: true, decken: [auto], wann: "Offene Nachricht an den Stab"}
+  - {id: go_pruefung, wer: stab, weckt: true, wann: "Ein go-Schritt wartet unter einem Go vorab auf die Inhaltsprüfung"}
+  - {id: systemblick, wer: e_am, weckt: true, wann: "Nach der Planung ist der Systemblick einer Einheit fällig"}
+  - {id: zielblick, wer: e_po, weckt: true, wann: "Am Etappenende hat die Zielkette Lücken"}
+  - {id: retry, wer: lauf_agent, weckt: true, bremse: {hoechstens: 3, fenster_minuten: 30}, wann: "Ein offenes Verb retry verlangt, den letzten Lauf zu wiederholen"}
+  # S-592: ausgeschaltet, bis der Gründer das Recht zum Schließen samt Werkzeug bestätigt; bis dahin könnte ein geweckter Empfänger nur ergebnislos enden.
+  - {id: adhoc, wer: empfaenger, weckt: true, wann: "Ein Adhoc ist offen und seine Story nicht am Ende; Menschen und Architekt weckt der Takt nie"}
+  # S-485 (Nachbesserung Befund 1): Weckweg des Planprüfers. Arbeit entsteht nur, wenn der Gründer im Terminal `./firma planpruefer werkzeug-einschalten`
+  # gesetzt hat (planpruefung.werkzeug_an); ausgeliefert ist der Schalter aus, die Zeile weckt dann niemanden. weckt: false hält auch eingeschaltet an.
+  # S-864 (Z-44 P2): Weckweg der Beitragenden. Arbeit entsteht nur bei Schalter beitraege an und P2 an (p2_werkzeuge.wecken); je fehlendem Beitrag wird genau der Beitragende geweckt.
+  - {id: p2_beitrag, wer: beitragender, weckt: true, wann: "Ein Pflichtbeitrag von P2 fehlt zum heutigen Stand eines Eintrags; geweckt wird genau der Beitragende"}
+  - {id: planpruefer_bericht, wer: planpruefer, weckt: true, wann: "Eine beantragte Planung hat einen laufenden Prüfauftrag und keinen gültigen Bericht; geweckt wird jede erteilte, unabhängige Identität des Planprüfers"}
+# S-420 (Z-38 A-k17, E-6, R-9): Tabelle zur Regel `bau`. Ein Bau-Lauf bekommt das Modell der Rolle, aber nie teurer als `mittel`. Teurer, höchstens `stark`, nur
+# mit Datenzeile: eine Zeile in `ausnahmen` ({agent, mandat, grund}; das Mandat trägt die Zeile `Modellausnahme (E-6): <agent>`), oder der committete Stand
+# der Story ändert Pfade einer Regel aus `fachreviews`, die `vertrauensbasis` nennt. Die Regel hebt nie ein Modell an. Prüfer laufen in den Zeilen `fest` oben.
+# Ohne diesen Abschnitt verweigert der Launcher einen Bau-Lauf (modellwahl_ohne_datenzeile). Geprüft: LR27, plattformen/tests/test_modellwahl.py.
+# `ausnahmen` ist leer: Eine Ausnahme erteilt nie, wen sie betrifft.
+modellwahl:
+  mittel: claude-sonnet-5-6
+  stark: claude-opus-5-6
+  vertrauensbasis: [security, security-org]
+  ausnahmen: []
+# S-420 (R-30): Typen, die ein Agent als Subagent starten darf; ein Typ ohne Zeile startet nicht (subagent_ohne_datenzeile). Die Liste im Code
+# (profile.SUBAGENT_TYPEN) ist die Obergrenze, eine Zeile hier erweitert sie nie. Das Modell ist höchstens das des Laufs (Guard). Jeder Subagent eines Laufs
+# bekommt eine Zeile in `subagent_laeufe`, gebucht mit dem Lauf; ohne Zeile sperrt der Guard seine Werkzeuge (subagent_ohne_lauf).
+subagenten:
+  - {typ: general-purpose, grund: "Teilaufgabe mit den Werkzeugen des Profils"}
+  - {typ: Explore, grund: "Suche, nur lesend"}
+  - {typ: Plan, grund: "Planung, nur lesend"}
+# S-445 (Z-38 A-k5): Wer misst, mit welchem Werkzeug. `wer` ist ein Wert für `misst` an einem Kriterium, `ort` der Ort der Messung, `werkzeuge` die
+# Positivliste dessen, womit diese Rolle ihre Messung festhält. Ohne Zeile verweigert `kriterium_setzen` (messakteur_ohne_datenzeile). Die Liste im Code
+# (backlog.MESSORTE) ist die Obergrenze, eine Zeile hier erweitert sie nie. Der Stab hat keine Zeile: Er misst nie. Beim Außenschritt verweigert
+# die Plattform dem Architekten ein Werkzeug ohne Eintrag (messwerkzeug_ausserhalb).
+messakteure:
+  - {wer: T-UT, ort: bericht, werkzeuge: [bericht_abgeben]}
+  - {wer: T-AM, ort: team_notiz, werkzeuge: [team_pruefung]}
+  - {wer: "Prüfzelle", ort: aussen_notiz, werkzeuge: [aussen_pruefung]}
+  - {wer: T-PO, ort: abnahmenotiz, werkzeuge: [abnehmen]}
+  - {wer: Plattform, ort: prueflauf, werkzeuge: [prueflauf]}
+  - {wer: "Gruender", ort: aussenschritt, werkzeuge: [aussen.abschliessen]}
+  # S-445: `werkzeuge` ist je Zeile die Bedingung auf jedem Weg, der ein Ergebnis schreibt.
+  # kriterium.ergebnis (`./firma kriterium ergebnis --als architekt`): nur zu Kriterien, deren Messakteur laut Feld der Architekt ist oder offen (leer).
+  - {wer: Architekt, ort: aussenschritt, werkzeuge: [aussen.abschliessen, kriterium.ergebnis]}
+# S-696 (E-16 Variante B, Richtung des Gründers 26.11.): die Vollmacht des Architekten als Daten. `fassung` ist der sha256 des Blocks ohne `fassung`
+# (plattformen/vollmacht.py, `fassung_von`). Sie wirkt auf keiner Zeile von E-16, `--als architekt --vollmacht` endet immer in einer Weigerung.
+vollmacht_architekt:
+  aktiv: true
+  seit: "2026-11-26T00:00:00+00:00"
+  grundlage: "bitte plane ein, dass Du alle Terminalbefehle selbst ausführen kannst."
+  fassung: "2a4538b6a211192be50ca75695ae1d5b984da5d5216b9da7d6971cab807c411d"
+  ausnahmen:
+    - {id: a, art: regel, ziel: vollmacht_architekt, probe: "vollmacht_architekt ändern, ausweiten oder eine Ausnahme entfernen, auch über eine Freigabe, die Rechte des Architekten erweitert"}
+    - {id: b, art: regel, ziel: model/policies/unumstoesslich.yaml, probe: "einspielen eines Stands, der eine Regel X1 bis X8 ändert"}
+    - {id: c, art: zeile, ziel: E16-12, probe: "planung go-vorab setzen oder einen Außenschritt der Art go beginnen"}
+    - {id: d, art: regel, ziel: [X4, X5], probe: "eine Handlung mit der Wirkung zahlung (Cashout) oder kundenkontakt"}
+    - {id: e, art: schwelle, ziel: X3, probe: "Budget oder Kosten über dem Doppelten des letzten Werts, den der Gründer selbst ohne Vollmacht für dieselbe Größe gesetzt hat"}
+# S-665 (E7-f1, Entscheidung des Gründers 03.12.): die weitreichenden Handlungen unter Vollmacht, die einzige Quelle für die `klasse` in `info.gruender.entscheidung`
+# (plattformen/vollmacht.py, `weitreichend`, `klasse`); alle anderen Handlungen unter Vollmacht sind Routine. Die Liste steht neben dem Block
+# `vollmacht_architekt`, dessen Inhalt und `fassung` bleiben. Die Vorgabe nennt für eine Änderung der Liste Ausnahme (a): Die Wirkung entsteht hier über
+# `vollmacht.STAND_SCHLUESSEL`. `einspielen` und `update` unter Vollmacht verweigern jeden Stand, der diesen Schlüssel ändert (vollmacht_schluessel_geschuetzt);
+# ändern kann ihn nur der Gründer ohne Vollmacht. Fehlt der Schlüssel oder ist er ungültig, ist jede Handlung weitreichend. Die Liste verlangt noch keinen Beleg.
+vollmacht_weitreichend:
+  - {handlung: ziel.abnehmen, bedingung: trotz}
+  - {handlung: verwerfen, bedingung: ziel_freigegeben}
+  - {handlung: einspielen, bedingung: immer}
+  - {handlung: update, bedingung: immer}
+  - {handlung: freigabe.erteilen, bedingung: "art:rahmen"}
+  - {handlung: freigabe.erteilen, bedingung: "art:regel"}
+  - {handlung: budget, bedingung: plan_je_ziel_wochenbudget_oder_kosten_ueber_letztem_wert}
+# E7-b1 (S-659): Ursache automatischer Rückgaben, Code der Rückgabe zu Ursache (infrastruktur, kriterium, bau, umfang). Die Plattform setzt sie selbst
+# (`ergebnisse.ursache_aus_codes`); bei mehreren Codes gilt der Vorrang umfang, kriterium, bau, infrastruktur, ein Code ohne Zeile ergibt allein `ohne`.
+# Ein neuer Code ohne Zeile macht plattformen/tests/test_rueckgabe_ursache.py rot. Vorgegeben sind nur zeitlimit, objekte_unecht und der Abbruch eines Laufs
+# (infrastruktur); die übrigen Zuordnungen sind *Abgeleitet*: infrastruktur, was der T-UT nicht verursacht (Werkzeug, Umgebung, Modell, Hauptzweig weiter),
+# bau, was an seinem Stand liegt.
+rueckgabe_ursachen:
+  # Abbruch und Zeit
+  - {code: zeitlimit, ursache: infrastruktur}
+  - {code: lauf_abgebrochen, ursache: infrastruktur}  # auch ein Lauf, den ein Signal beendet hat (negativer Exit)
+  - {code: abgebrochen, ursache: infrastruktur}
+  - {code: lauf_ohne_wirkung, ursache: infrastruktur}
+  - {code: einstufung_ungueltig, ursache: infrastruktur}  # U13bd: Einstufung zwischen Auswahl und Lauf ungültig, kein Urteil über den Commit (prueflauf.SUITE_INFRA)
+  - {code: abgeloest, ursache: infrastruktur}  # S-702 (d): ein neuer Messlauf hat den veralteten ersetzt; *Abgeleitet*: nicht vom T-UT verursacht
+  # Prüflauf: Umgebung, Werkzeug, Modell
+  - {code: sandbox_fehlt, ursache: infrastruktur}
+  - {code: pruefumgebung_fehlt, ursache: infrastruktur}
+  - {code: pruefumgebung_veraltet, ursache: infrastruktur}
+  - {code: pruefumgebung_falsches_python, ursache: infrastruktur}
+  - {code: keine_sperrdatei, ursache: infrastruktur}
+  - {code: umgebung_unbekannt, ursache: infrastruktur}
+  - {code: konfiguration_fehlt, ursache: infrastruktur}
+  - {code: kein_hauptzweig, ursache: infrastruktur}
+  - {code: produkt_nicht_sauber, ursache: infrastruktur}
+  - {code: befehl_fehlt, ursache: infrastruktur}
+  - {code: pruefung_unbekannt, ursache: infrastruktur}
+  - {code: pruefung_falsche_art, ursache: infrastruktur}
+  - {code: auswahl_ungueltig, ursache: infrastruktur}  # S-826: die Auswahl im Kriterium (name@datei) ist ungültig; *Abgeleitet*: Fehler der Kriterienfassung, nicht des Stands
+  - {code: export_fehlgeschlagen, ursache: infrastruktur}
+  - {code: start_fehlgeschlagen, ursache: infrastruktur}
+  - {code: git_fehlt, ursache: infrastruktur}
+  # Prüflauf: Stand des T-UT
+  - {code: exit, ursache: bau}  # der Befehl der Prüfung endet mit einem Exit ungleich 0
+  - {code: ausgabe_zu_gross, ursache: bau}
+  - {code: prozess_ueberlebt, ursache: bau}
+  - {code: export_unvollstaendig, ursache: bau}
+  - {code: kein_arbeitsbaum, ursache: bau}
+  - {code: fremder_arbeitsbaum, ursache: bau}
+  - {code: falscher_zweig, ursache: bau}
+  - {code: kein_commit, ursache: bau}
+  - {code: parallel_kennzeichnung, ursache: bau}
+  - {code: keine_tests, ursache: bau}
+  - {code: tests_ohne_summe, ursache: bau}
+  - {code: junit_fehlt, ursache: bau}
+  - {code: junit_abweichung, ursache: bau}
+  - {code: uebergabe_fehlt, ursache: bau}
+  # Einarbeiten des Hauptzweigs durch den Takt
+  - {code: objekte_unecht, ursache: infrastruktur}
+  - {code: hauptzweig, ursache: infrastruktur}
+  - {code: keine_merge_basis, ursache: infrastruktur}
+  - {code: mehrere_merge_basen, ursache: infrastruktur}
+  - {code: git_steuerdatei, ursache: infrastruktur}
+  - {code: untermodul, ursache: infrastruktur}
+  - {code: sperrliste, ursache: infrastruktur}
+  - {code: dateien_ueberlappen, ursache: infrastruktur}
+  - {code: konflikt, ursache: infrastruktur}
+  - {code: deckel, ursache: infrastruktur}
+  - {code: git_fehler, ursache: infrastruktur}
+  - {code: git_identitaet_ungueltig, ursache: infrastruktur}
+  - {code: einarbeiten_fehlgeschlagen, ursache: infrastruktur}
+  - {code: merge_baum_falsch, ursache: infrastruktur}
+  - {code: zuruecksetzen_fehlgeschlagen, ursache: infrastruktur}
+  - {code: festpruefung_nicht_moeglich, ursache: infrastruktur}
+  - {code: festpruefung_rot, ursache: bau}
+  - {code: vorgang_offen, ursache: bau}
+  - {code: arbeitsbaum_nicht_sauber, ursache: bau}
+  - {code: ignorierte_datei, ursache: bau}
+  - {code: pruefstand_veraltet, ursache: infrastruktur}  # S-537: nach dem Einarbeiten fehlt ein Pflicht-Review am neuen Stand
+  # Takt und Zählung
+  - {code: stand_geaendert, ursache: bau}
+  - {code: pruefauftrag_ohne_baum, ursache: bau}
+  - {code: zaehlung, ursache: kriterium}  # ein Zählergebnis erfüllt sein Kriterium nicht
+  # S-660: Rückgabe durch den Einwand eines Fachreviews (fachreview_abgeben); *Abgeleitet*: Der Einwand trifft den Stand der Story
+  - {code: fachreview_einwand, ursache: bau}
+# S-780 (Entscheidung 095): `macos_tests`, `messimage` und `messrechner` stehen je in model/abschnitte/<schluessel>.yaml; geladen werden sie zusammen mit dieser
+# Datei (plattformen/modell_abschnitte.py).
+# S-743 (F-215:k4): Pacht und Herzschlag. Der Rechner meldet alle 15 s ein Lebenszeichen über die vom Mac geöffnete Sitzung; bleibt es länger als herzschlag_s
+# aus (45 bis 300, sonst keine Pacht), endet der Lauf als fehler messrechner_weg und die Anforderung läuft neu auf dem Firmen-Mac.
+messpacht:
+  herzschlag_s: 120
+# U3bb (Umzug WSL; Gruender 11.12. „starte, bitte“, 12.12. „mit beiden loslegen“; Eintrag 112): der Linux-Prüfort, die eigene Linux-Testinstanz auf Main
+# (plattformen/linux_pruefort/linux_pruefort.py, Seite des Macs plattformen/fern_lauf.py `linux_pruefen`, `linux_nachweis`). Kommt nur zusammen mit der
+# Prüfung org-linux ins Modell. Je Eintrag kennung (der Name, den die Instanz meldet; Messung U3ba-M2: „rechner-beispiel-1“, der Windows-Hostname), betriebssystem,
+# host_schluessel und host_fingerprint (wie bei messrechner), adresse (konto@rechner), port (nur hier, nicht bei messrechner; ganze Zahl 1 bis 65535, ohne
+# Feld 22; die Instanz lauscht auf 2201 hinter einer Weiterleitung von Windows) und schluesseldatei (privater Schlüssel auf dem Firmenrechner, nie im Repo).
+# Die adresse ist eine IP aus dem lokalen Netz (DHCP); ändert sie sich, verbindet der Mac nicht, bis sie hier nachgezogen ist (Betriebsrisiko, Eintrag 112).
+# Ausgeliefert aus: Ohne den Schalter des Gründers linux_pruefort_verbinden (plattformen/plattformschalter.json, nur genau {"ein": true}) baut der Mac keine
+# Sitzung auf (linux_schalter_aus); kein Code ruft den Weg im Betrieb auf (keine Anbindung an messlauf, U3bc); org-linux steht nicht in vor_zustimmung.
+# O170 (OPL-170, Gruender 16.12.): stillgelegt, keine Pflicht mehr. Die Instanz ist seit 13.12. abgebaut; kein Lauf, keine Kopplung und keine Prüfung hängt an
+# diesem Eintrag. Er bleibt stehen, solange Tests von fern_lauf `linux_pruefen` und `linux_nachweis` ihn lesen (Ausbau später, plattformen/OFFEN.md).
+linux_pruefort:
+  - kennung: rechner-beispiel-1
+    betriebssystem: linux-wsl2
+    host_schluessel: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBIAvp77xq8uLsN7cIjRx4fsKM6OgllNJp6f2JA96b8k"
+    host_fingerprint: "SHA256:/enWL4nArPH/9MlzGTnV2ZSbl/rahZppwlG1x8pi9lk"
+    adresse: "konto-beispiel-1@192.0.2.1"
+    port: 2201
+    schluesseldatei: "~/.ssh/beispiel1_ed25519"
+# Eintrag 039 (Richtung Gruender 2026-11-04, „3. ja“, „Wie Bash, fail-closed“): benannte Prüfungen für Kriterien mit Prüfart test, linter oder schema.
+# Ein Kriterium nennt die id, nie einen Befehl. P11 führt sie in einer Sandbox ohne Netz auf dem HEAD-Commit jedes Arbeitsbaums der Story aus (plattformen/prueflauf.py).
+# befehl beginnt mit einem Präfix aus der festen Liste je art (LR22), zeitlimit_s 1 bis 3600.
+# S-425 (Z-38, A-k25): `prozesse: N` (damals 1 bis 16, Vorgabe laut A-k25: 4, seit U17o ohne Festwert; nur unittest discover) verteilt die Testdateien nach gemessener Laufzeit, längste zuerst,
+# auf N parallele Prozesse in der Sandbox und führt die Ergebnisse zusammen (plattformen/parallel_suite.py). Ohne `prozesse` läuft die Prüfung seriell.
+# S-426 (T-102, T-103): Jeder Prozess hat eigenes TMPDIR und COASE_HOME; Dateien mit `PARALLEL = "seriell"` oder `"zuletzt"` laufen danach je in einem eigenen
+# Prozess, `zuletzt` mit den Beobachtungen aller anderen (Abdeckung, test_zz_*). Das Zeitlimit gilt als Wanduhrzeit über alle Phasen.
+# U17o (Gruender 14.12., im Chat des Architekten: „bitte mehr als nur 4 Kerne? Warum nur vier Kerne? wir haben deutlich mehr...“; Wunsch seit 10.12.: mehrere
+# Prozesse parallel, den Rechner auslasten): org-plattform und org-plattform-2 haben keinen Festwert `prozesse` mehr (vorher die Vorgabe 4 aus S-425/A-k25).
+# Unter linux und wsl gilt für sie der Standard aus U14c unten, auf Main (24 Kerne, kein kern_budget) also 20 Prozesse (S-1323: Budget 22 minus 2); unter macos laufen sie seriell.
+# Die Schwelle 3 × Wanduhrzeit ≤ Zeitlimit misst der Architekt am Commit (Z-38 A-k25; OFFEN.md U17o-M1).
+# U14c (Antwort des Architekten 11.12., 3 und 4): `prozesse` ist ein Festwert von 1 bis 32 (parallel_suite.PROZESSE_MAX, LR22). Ohne Festwert läuft eine Pflicht-Suite
+# (Kennung org-*, Nachbesserung 11.12.) `unittest discover` unter linux und wsl mit so vielen Prozessen, wie der Rechner Kerne hat (os.cpu_count), höchstens
+# `prozesse_max` und höchstens das Kern-Budget (kern_budget, sonst Kerne minus 2), ab einem Budget von 8 höchstens das Budget minus 2 (S-1323: die zwei Plätze
+# bleiben Läufen mit einem Prozess); jede andere Prüfung und unter macos seriell wie bisher. Fehlt `prozesse_max`
+# oder ist er ungültig, gibt es keinen Standard (seriell). Ein Sammler (Zeile `SAMMLER = "module"`) liefert die Testdateien.
+prozesse_max: 32
+pruefungen:
+  - id: unittest
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, tests]
+    zeitlimit_s: 600
+  # Mit umgebung: das Python der Prüfumgebung aus model/pruefumgebung.txt, gebaut mit ./firma pruefumgebung bauen, im Lauf nur lesbar (Richtung Gruender 2026-11-04).
+  - id: pytest
+    art: test
+    befehl: [python3, -m, pytest, -q]
+    zeitlimit_s: 600
+    umgebung: pruefumgebung
+  - id: ruff
+    art: linter
+    befehl: [python3, -m, ruff, check, --isolated, .]   # --isolated: Konfigurationsdateien im Repo schalten keine Regel ab.
+    zeitlimit_s: 300
+    umgebung: pruefumgebung
+  # Eintrag 042: genau die Befehle der CI von coaseAI (deren Workflow ci.yml, Job unit-contract), mit Python 3.12 wie dort.
+  - id: coaseai-ruff
+    art: linter
+    befehl: [python3, -m, ruff, check, src, tests]
+    konfiguration_hauptzweig: pyproject.toml   # aus dem Hauptzweig des Produkts, nicht aus dem Story-Commit (Ruff liest dann nur diese Datei)
+    zeitlimit_s: 300
+    umgebung: pruefumgebung-3.12
+  - id: coaseai-pytest
+    art: test
+    befehl: [python3, -m, pytest, tests/unit, -q]
+    zeitlimit_s: 600
+    umgebung: pruefumgebung-3.12
+  # Eintrag 044: dieselben Tests mit Python 3.14, der zweiten Version der Matrix in der CI von coaseAI.
+  - id: coaseai-pytest-3.14
+    art: test
+    befehl: [python3, -m, pytest, tests/unit, -q]
+    zeitlimit_s: 600
+    umgebung: pruefumgebung-3.14
+  # Eintrag 052 (Richtung Gruender 2026-11-11, E3): Pflichtprüfung des Produkts organisation, der Kopie des Gerüsts. Der Test ruft den Linter auf dem Stand der Story auf
+  # und ist ohne PyYAML rot, nicht übersprungen; PyYAML steht deshalb in model/pruefumgebung.txt. Plattform- und Bootstrap-Tests sind keine Pflicht je Story
+  # (OFFEN.md, e052-1), sie laufen vor jeder Zustimmung des Architekten (vor_zustimmung, Teil D). Messen lassen sie sich mit einem Messlauf (Eintrag 054).
+  - id: org-modell
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, operator/uebergabe/linter, -p, "test_*.py"]
+    zeitlimit_s: 300
+    umgebung: pruefumgebung
+  # Eintrag 052, Teil D (Gruender 2026-11-11: „Natürlich sollten alle Tests grün sein, bevor der Architekt zustimmen darf.“): die Testsuiten des Release-Nachweises,
+  # nur vor der Zustimmung, nie als Kriterium oder Pflicht je Story (nur_vor_zustimmung, LR22, LR25); messen lassen sie sich mit einem Messlauf (Eintrag 054,
+  # plattformen/messlauf.py); für zustimmen zählt er nur als grüner voller Lauf am identischen Commit (S-702 e). bootstrap/tests führt auch bootstrap/test_ende_zu_ende.py aus.
+  # S-378 (VZ-4, Weg b): zwei Suiten nach Dateiname; die Abdeckung greift je Suite (plattformen/tests/abdeckung_zuordnung.json, test_jz_abdeckung.py, test_zz_abdeckung*.py).
+  - id: org-plattform
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, plattformen/tests, -t, plattformen/tests, -p, "test_[a-j]*.py"]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  - id: org-plattform-2
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, plattformen/tests, -t, plattformen/tests, -p, "test_[k-z]*.py"]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  # S-378 (ka v3, BF-193): pytest-Prüfung für organisation, damit Messläufe mit Auswahl möglich sind (plattformen/messlauf.py lässt auswahl nur bei python3 -m pytest zu).
+  - id: org-plattform-pytest
+    art: test
+    befehl: [python3, -m, pytest, plattformen/tests, -q]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  # S-1027 (Z-44, PL-40), S-1437 (OPL-407, BR-347): Pflichtprüfung des Produkts mdoffice im gehärteten Prüflauf (pruefumgebung), Testordner tests. Der Befehl nennt
+  # test_pages_build.py (Ordner pages unter .github) ausdrücklich: Die Datei liegt außerhalb von tests, und pytest übergeht beim Sammeln Punktordner. Fehlt sie auf einem
+  # Zweig, ist der Lauf rot. Neue Kriterien nennen `mdoffice-pytest` ohne Auswahl (`mdoffice-pytest@tests/<datei>.py` verweigert pruefung_unbekannt, ein
+  # bestehendes läuft als ganze Suite); ein Messlauf mit Auswahl geht weiter. Test: plattformen/tests/test_s1027_mdoffice_pytest.py.
+  - id: mdoffice-pytest
+    art: test
+    befehl: [python3, -m, pytest, tests, .github/pages/test_pages_build.py, -q]  # paket-wirkwert: Pflichtbefehl, die Datei liegt im Produkt mdoffice
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+  # S-738 (F-213:k3): Mac-Rest-Lauf, genau die Tests aus macos_tests mit bleibt_auf_dem_mac (plattformen/mac_rest/mac_rest_lauf.py liest sie von dort).
+  # zeitlimit_s 3600 wie im Entscheidungseintrag 088 (Container als Sandbox des Prüflaufs); keine andere Prüfung ist gelockert.
+  - id: org-mac-rest
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, plattformen/mac_rest, -t, plattformen/mac_rest, -p, "mac_rest_lauf.py"]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  # U3bb (Eintrag 112; Folgehinweis U2/U3a): Linux-Rest, genau die Testdateien aus macos_tests mit bleibt_auf_linux (plattformen/linux_rest/linux_rest_lauf.py
+  # liest sie von dort; sie liegen unter plattformen/linux_tests/). Läuft nur unter Linux (sonst rot). Nicht in vor_zustimmung. zeitlimit_s 3600 wie org-mac-rest.
+  # O170 (OPL-170): Ort ist die Firma selbst. Unter linux und wsl misst die Plattform die Suite nativ auf Main (lokal über prueflauf.commit_pruefen, im
+  # Prüflauf in der bwrap-Hülle wie die anderen Suiten), nie im Container und nie über die Fernvergabe; sie ist Partner der Kopplung (messlauf.kopplung).
+  - id: org-linux
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, plattformen/linux_rest, -t, plattformen/linux_rest, -p, "linux_rest_lauf.py"]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  # U14c (U14b angelegt, Antwort des Architekten 11.12., 1): Linux-Vollauf, die Suiten aus vor_zustimmung samt der Mac-Liste nach ihrer Linux-Einstufung
+  # (plattformen/linux_voll/linux_voll_lauf.py, Eintrag 108). Werte wie org-plattform; läuft nur unter Linux (sonst rot), dort ohne Festwert parallel bis
+  # prozesse_max. Nicht in vor_zustimmung (der Sammler liest sie selbst). org-linux (Linux-Rest) steht seit U3bb darüber.
+  # U14ba (Umzug WSL, Eintrag 111): Einstufung nach Messung M2. Gruender 10.12.: lief bis O170 nur auf der Testinstanz, ohne äußere Sandbox, bis bwrap gemessen war (Anbindung U14bb).
+  # U14ba (Runde 2, F1): seriell 4423 s über dem Zeitlimit (M3), parallel 375 s; darum nur parallel, kein Festwert prozesse (OFFEN.md, U14ba-9).
+  # O170 (OPL-170): Ort ist die Firma selbst, wie bei org-linux: nativ auf Main (lokal über prueflauf.commit_pruefen, im Prüflauf in der bwrap-Hülle), nie im
+  # Container und nie über die Fernvergabe; Partner der Kopplung unter linux und wsl („org-linux voll grün“).
+  - id: org-linux-voll
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, plattformen/linux_voll, -t, plattformen/linux_voll, -p, "linux_voll_lauf.py"]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  # S-858 (F-231): die Tests von einspielen.DienstSystemd mit echtem systemctl --user (vorher in org-linux). Sie erreichen über den Benutzerbus den echten Takt-Dienst
+  # und die Sicherungs-Units; das verträgt die gehärtete bwrap-Hülle (U5/U6) nicht, und der Benutzerbus wird nicht durchgereicht. Darum misst diese Prüfung nur als
+  # Außenschritt probe am echten System mit eigenem Beleg: nicht in vor_zustimmung, nicht in einem Kriterium einer Story, nicht Partner der Kopplung (messlauf.LINUX_PARTNER).
+  # Ein Übersprung zählt nie als grün, es gibt keine Lockerung.
+  - id: org-linux-systemd
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, plattformen/linux_systemd, -t, plattformen/linux_systemd, -p, "linux_systemd_lauf.py"]
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+  - id: org-bootstrap
+    art: test
+    befehl: [python3, -m, unittest, discover, -s, bootstrap/tests, -t, bootstrap/tests]
+    # Notfallpatch 0.18.4-1 (Richtung Gruender 2026-11-27): 2400 auf 3600 s (Obergrenze ZEITLIMIT_MAX), weil Läufe unter Last ins Limit liefen.
+    zeitlimit_s: 3600
+    umgebung: pruefumgebung
+    nur_vor_zustimmung: true
+# Eintrag 042 (Architektenbericht 2026-11-05, Vorschlag 3; Gruender: „gerne weitermachen“): Pflichtprüfungen je Produkt, ohne Kriterium.
+# Sie laufen im Prüflauf jeder Story mit Arbeitsbaum im Produkt und zählen für das Tor wie Kriterien (plattformen/prueflauf.py, LR25).
+produkt_pruefungen:
+  - produkt: coaseAI
+    pruefungen: [coaseai-ruff, coaseai-pytest, coaseai-pytest-3.14]
+    quelle: "coaseAI, Workflow ci.yml, Job unit-contract: ruff check src tests; python -m pytest tests/unit -q; Python 3.12 und 3.14 (Matrix, Eintrag 044)"
+    # Patch 0.16.3, OPL-53 (Richtung Gruender 2026-11-16: „Ich folge dem Vorschlag“): Im Lauf eines T-UT gibt es kein pytest (System-Python), pytest gibt es nur in
+    # der Prüfumgebung. Diese Liste macht die beiden Pflichtprüfungen messbar (`messlauf_anfordern`, Eintrag 054), sonst verweigerte der Messlauf mit
+    # ohne_messpruefungen. S-652: Die Liste wirkt auch beim fertigen Bericht. Hat die Story einen Arbeitsbaum in coaseAI, verlangt `bericht_abgeben` mit
+    # fertig=true an dessen Commit eine volle grüne Messung jeder Prüfung der Liste; eine fehlende fordert die Plattform selbst an. `zustimmen` liest
+    # `vor_zustimmung` nur für das Produkt organisation (zustimmung.ORG_PRODUKT), für coaseAI entsteht also kein Zustimmungslauf. Die Prüfungen bleiben
+    # Pflicht je Story (ohne nur_vor_zustimmung).
+    vor_zustimmung: [coaseai-pytest, coaseai-pytest-3.14]
+  # Eintrag 052: herkunft geruest heißt, das Repo entsteht als Kopie des laufenden Gerüsts (./firma produkt anlegen organisation --aus-geruest), ohne Remote.
+  - produkt: organisation
+    herkunft: geruest
+    pruefungen: [org-modell]
+    quelle: "Eintrag 052 (Richtung Gruender 2026-11-11, E3): Modell-Linter wie im Nachweis der Releases (Einträge 050, 051); organisation hat keine CI"
+    # Eintrag 052, Teil D (Wortlaut Gruender 2026-11-11: „Natürlich sollten alle Tests grün sein, bevor der Architekt zustimmen darf.“): Diese Prüfungen müssen für
+    # genau den Commit einer Version grün sein, gelaufen vom Takt in der Sandbox des Prüflaufs, bevor `zustimmen` sie einordnet (plattformen/zustimmung.py).
+    vor_zustimmung: [org-modell, org-plattform, org-plattform-2, org-bootstrap]
+    # S-707, Nachmessen nach Wirkung: je Pflicht-Suite die Pfade (Glob wie in der Testkarte, `*` bleibt im Ordner), deren Änderung sie neu verlangt. Berührt der
+    # Diff gegen den letzten ganz grünen Commit derselben Story eine Suite nicht, übernimmt der Messlauf deren grünen Lauf mit Verweis (plattformen/messlauf.py).
+    # Fail-closed: Ein Pfad, den keine Suite nennt, misst alles; das Modell, Python-Code außer Testdateien und alles andere in einem Ordner tests misst immer
+    # alles (fest im Code, ein Eintrag hier ändert daran nichts). Wer einen Pfad aufnimmt, belegt, dass keine andere Suite ihn liest. Geltend ist nur das
+    # laufende Modell. Plattform-Doku und Testdateien liest org-plattform-2 und packt das Paket (org-bootstrap); org-modell steht vorsichtshalber dabei.
+    # org-plattform braucht neben test_[a-j]* die Testmodule aus [k-z], die seine Tests direkt oder mittelbar importieren (Checked by:
+    # plattformen/tests/test_nachmessen.py).
+    suiten_pfade:
+      org-modell: ["plattformen/*.md", "plattformen/tests/test_*.py", "bootstrap/tests/test_*.py"]
+      org-plattform: ["plattformen/tests/test_[a-j]*.py", plattformen/tests/test_kern.py, plattformen/tests/test_kriterien.py, plattformen/tests/test_launcher.py, plattformen/tests/test_mcp.py, plattformen/tests/test_menschwarten.py, plattformen/tests/test_merge_queue.py, plattformen/tests/test_merge_queue_menschwarten.py, plattformen/tests/test_messlauf.py, plattformen/tests/test_messlauf_herkunft.py, plattformen/tests/test_messpacht.py, plattformen/tests/test_messlauf_vergleich.py, plattformen/tests/test_modell_echt.py,
+                      plattformen/tests/test_p1_probefirma.py, plattformen/tests/test_planfreigabe.py, plattformen/tests/test_planpruefung.py, plattformen/tests/test_planung.py, plattformen/tests/test_prueflauf.py, plattformen/tests/test_s485_rechte.py, plattformen/tests/test_s487_option_b.py, plattformen/tests/test_s822_eskalation_ende.py, plattformen/tests/test_sicherung.py, plattformen/tests/test_stab_sitzung.py, plattformen/tests/test_staffel.py, plattformen/tests/test_suiten_pfade.py, plattformen/tests/test_takt_wecken.py, plattformen/tests/test_testkarte.py, plattformen/tests/test_vollmacht.py, plattformen/tests/test_vollmacht_weg.py, plattformen/tests/test_zielmittelregel.py, plattformen/tests/test_zustimmung.py]
+      org-plattform-2: ["plattformen/*.md", "plattformen/tests/test_*.py", "bootstrap/tests/test_*.py"]
+      org-bootstrap: ["plattformen/*.md", "plattformen/tests/test_*.py", "bootstrap/tests/test_*.py"]
+    # S-676 (S-653a, Testprüfbericht Abschnitt 5, Variante 1): org-plattform-pytest führt dieselben Fälle wie org-plattform und org-plattform-2 aus und ist
+    # keine Pflicht-Suite mehr. Ein Messlauf nimmt sie nur genannt und mit auswahl an (plattformen/messlauf.py); zustimmen und Messplan lesen sie nicht.
+    messlauf_nur_mit_auswahl: [org-plattform-pytest]
+  # S-1437 (OPL-407, Anlass BR-347): mdOffice-Stories wurden ohne Testlauf auf der Plattform abgenommen. Die Suite ist Pflicht je Story (Prüflauf); vor_zustimmung
+  # macht sie messbar (`messlauf_anfordern`) und verlangt beim fertigen Bericht eine volle grüne Messung. `zustimmen` liest die Liste nur für organisation.
+  # `ort: firma`: mdoffice lebt in der Firma und hat dort sein Register. Ohne die Angabe meldet das Modell den Konflikt produkt_im_modell:mdoffice.
+  - produkt: mdoffice
+    ort: firma
+    pruefungen: [mdoffice-pytest]
+    quelle: "OPL-407, Anlass BR-347 (S-1437): python -m pytest über den Ordner tests und test_pages_build.py"
+    vor_zustimmung: [mdoffice-pytest]
+# Eintrag 040 (Richtung Gruender 2026-11-04: Security-Experte im Team, „um beim bauen schon ausgewogenere Ergebnisse zu bekommen“): Pflicht-Reviews je Produkt.
+# Ändert eine Story einen dieser Pfade (fnmatch, `*` auch über `/`), prüft nach dem grünen Prüflauf ein Teammitglied mit der Fähigkeit, nie wer berichtet hat (plattformen/fachreview.py, LR24).
+fachreviews:
+  - id: security
+    produkt: coaseAI
+    faehigkeit: security_review
+    pfade: ["src/core/receipts/*", "src/core/mandates/*", "src/core/a2a/*", "src/adapters/*"]  # 0.19.0-1: vorher src/adapters/*/signer*; traf keine Datei (Signer noch nicht gebaut, LR24 seit S-514). Breiter, nie enger: jede Adapter-Änderung bekommt Security-Review (Entscheidung 086)
+    quelle: "coaseAI, Claude-Regeln trust-chain.md und security.md (Security-Review, CODEOWNERS); bewusst breiter als die Quelle bei src/adapters/* bis ein Signer existiert (Entscheidung 086, OFFEN)"
+  # 0.15.0, Rahmen R2: Sicherheitsreview nach Pfad für das Produkt organisation (Kopie des Gerüsts), damit Z-22 auf 0.15.0 eines bekommt. Die Pfade tragen
+  # Prüflauf und Sandbox, Guard, Werkzeugprofile und deren Tests. Den Prüfer mit security_review in O1 stellt Gruender ein (Entscheidung für PL-18).
+  - id: security-org
+    produkt: organisation
+    faehigkeit: security_review
+    pfade: ["plattformen/prueflauf.py", "plattformen/guard.py", "plattformen/profile.py", "plattformen/tests/test_prueflauf.py", "plattformen/tests/hilfe.py",
+            "plattformen/tests/test_pruefumgebung.py", "plattformen/werkstatt.py", "bootstrap/erzeugen.py",
+            "plattformen/kern.py", "plattformen/dauerauftrag.py", "plattformen/freigabe.py", "plattformen/cli.py", "plattformen/zustimmung.py",
+            "plattformen/einspielen.py", "plattformen/sicherung.py", "plattformen/hr.py", "plattformen/bus.py", "plattformen/launcher.py",
+            "plattformen/aussen.py", "plattformen/parallel_suite.py", "model/platforms.yaml", "model/abschnitte/*", "plattformen/modell_abschnitte.py", "model/codes.yaml",
+            "plattformen/plattformschalter.json",
+            # S-1469 (BR-363): Einarbeiten, Festprüfung, Merge-Queue und Handlungswege
+            "plattformen/integration.py", "plattformen/festpruefung.py", "plattformen/mergequeue.py", "plattformen/handlung_weg.py",
+            # S-1554: Ticketaufnahme (Weg herein und hinaus)
+            "plattformen/anfrage_*.py", "plattformen/antwort_tor.py", "plattformen/tickets.py", "plattformen/zielfilter.py"]
+    quelle: "Spec 0.15.0, Rahmen R2 (Architekt, von Gruender freigegeben 2026-11-15): Sandbox des Prüflaufs, Guard und Werkzeugprofile sind die Sicherheitsgrenze der Firma"
+# Eintrag 049 (Richtung Gruender 2026-11-09: nur die grundlegenden Sachen zum Webauftritt ins Repo): allgemeine Fähigkeiten für Fachreviews, ohne Produkt.
+# Eine Firma nennt sie in den Regeln ihrer eigenen Produkte (./firma produkt regeln, Register unter laufzeit/overlay/produkte/), nie hier mit Produktzeile.
+# Der Hinweis steht im Auftrag an das fähige Mitglied (plattformen/fachreview.py, LR26).
+review_faehigkeiten:
+  - id: aussagen_pruefen
+    hinweis: "Prüfe jede Aussage nach außen gegen einen Beleg im Arbeitsbaum (Quelle, Entscheidung, Datei); eine Aussage ohne Beleg ist ein Befund. Keine Daten Dritter, Personen nur mit Zustimmung, Rechtstexte nur als Platzhalter für einen Menschen."
+    quelle: playbooks/webauftritt.md
+platforms:
+  - id: P1
+    name: Controlling
+    owner: Q1
+    pruefer: pruefzelle
+    phase: 0
+    phase0: lokaler MCP-Server oder Python-Skript; Planung, Forecasting, Soll/Ist mit Maßnahmen und Tracking, Abrechnung (Richtung Gruender 2026-11-01)
+    anker: [Rechnung, Buchungslogik, Plan-Ist, Fristen, Freigabestufen]
+    probabilistisch_erlaubt: [Kommentarentwurf, Auffälligkeit als Signal]
+  - id: P2
+    name: Übergabe-Bus
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 0
+    phase0: lokal im Laufzeit-Ordner (Vorschlag, bootstrap/repo-inhalt-und-sicherung.md); trägt Codes und Inhalte, bis die Extension läuft (Frage N22)
+    anker: [Eingangsreihenfolge bleibt erhalten, erneutes Zustellen ändert nichts, gleiche Nachricht zählt einmal, Auftrag gehört nur dem mit gültiger Besitzmarke, Fristen, Zustände, Nachfassen bei Offenem, Abbruch bei wiederholtem Kreislauf]
+    probabilistisch_erlaubt: [Einordnen in geschlossene Liste, Ähnlichkeitshinweis]
+  - id: P3
+    name: Wissen
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 1
+    phase0: Dateisuche im Repo
+    anker: [Index, Versionen, Rechte, Herkunft, Zitatprüfung]
+    probabilistisch_erlaubt: [Suche, Zusammenfassung mit Zitatpflicht]
+  - id: P4
+    name: Governance und Vorgaben
+    owner: Q2
+    pruefer: pruefzelle
+    phase: 0
+    phase0: lokal; alle Vorgaben des Unternehmens (Datenschutz, Security, Compliance, Architektur, Normungen, Richtung Gruender 2026-11-01); Website-Pflichten als Checkliste; exceptions.yaml
+    anker: [Ampel, Risiko je Vorgabe, Fristen, Eskalation, Risikostufen ohne Aufschub, Abweichungen nur verzeichnet und mit Enddatum]
+    probabilistisch_erlaubt: [Maßnahmenentwurf, Übersetzung für Prüfende]
+  - id: P5
+    name: Identität und Policy
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 0
+    phase0: GitHub-Maschinenkonten (ADR-0003), Rechte von Hand, Linter LR2–LR4
+    anker: [Policy-Prüfung vor Rechtevergabe, Policies aus dem SPOT abgeleitet]
+    probabilistisch_erlaubt: []
+  - id: P6
+    name: Nachweis
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 0
+    phase0: Git mit Branch-Schutz, decisions/, Run-Records als Dateien
+    anker: [append-only, Zeugen, Zeitstempel, Run-Records]
+    probabilistisch_erlaubt: []
+  - id: P7
+    name: Prüfung
+    owner: pruefzelle
+    pruefer: fehlerinjektion
+    phase: 0
+    phase0: lokal; Prüfer je Identität mit eigenem Speicher für verdeckte Anker; das Injektionsregister liegt getrennt, die Prüfzelle hat darauf keinen Zugriff (mandates/fehlerinjektion.md)
+    anker: [getrennter Speicher, Schlüssel bei der Prüfzelle, bewertendes Modell ohne Werkzeuge, ohne Ergebnis gilt nicht bestanden, Prüfsätze für Prüfserien]
+    probabilistisch_erlaubt: [Prüfer, Bewertung durch Modelle]
+  - id: P8
+    name: Laufzeit und Modellzugang
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 0
+    phase0: Subscription; Pin je Rolle im Launcher-Skript
+    anker: [Grenzen je Agent, Kostenbuchung, Protokoll, Modell-Pin, Canary]
+    probabilistisch_erlaubt: []
+  - id: P9
+    name: Blueprint- und Agentenregister (HR)
+    owner: Q2
+    pruefer: pruefzelle
+    phase: 0
+    phase0: Soll im Ordner model/; lokal pflegt die Plattform die Agentenliste mit neuen und archivierten Agenten, Fähigkeiten, geleisteten Arbeitsstunden gesamt und Verortung (Richtung Gruender 2026-11-01; Ist-Werte nicht in model/, LR13)
+    anker: [Pflichtfelder, Versionen, Freigabestatus]
+    probabilistisch_erlaubt: [Vorschläge des Architekten]
+  - id: P10
+    name: Launcher
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 0
+    phase0: Skript, das Claude Code oder ein anderes Agentenwerkzeug mit Mandat, Pin, Perspektivenprofil, Budget und Ergebnisschema startet und den Run-Record nach Git schreibt
+    anker: [einziger Startpfad, Run-Ordner, Sperre je (Agent, Job, Gegenstand), Identität setzt der Launcher, Ergebnisschema, Run-Record]
+    probabilistisch_erlaubt: []
+  - id: P11
+    name: Ziele und Backlog
+    owner: Q3
+    pruefer: pruefzelle
+    phase: 0
+    phase0: lokal; Unternehmensziele, Features, User Stories mit Abnahmekriterien und Status, deterministisch; Epics erst mit Clustern (Richtung Gruender 2026-11-01, N18)
+    anker: [Status, Versionen, gleiches Format auf jeder Ebene, Abnahmekriterien vor Arbeitsbeginn, Bezug zur Ebene darüber, keine Abnahme bei offenen Kindern (N18)]
+    probabilistisch_erlaubt: [Entwurf von Stories, Ähnlichkeitshinweis]
+  - id: P12
+    name: Aufwandsbuchung
+    owner: Q1
+    pruefer: pruefzelle
+    phase: 0
+    phase0: lokal; bucht Tokens je Agent und Aufgabe, später Kosten je Ergebnis (Richtung Gruender 2026-11-01); Eingabe für P1
+    anker: [Buchung aus dem Run-Record, Aufgaben-ID, Ketten-ID, keine Buchung von Hand]
+    probabilistisch_erlaubt: []
+  - id: P13
+    name: Prozesse und Wertschöpfungsketten
+    owner: Q2
+    pruefer: pruefzelle
+    phase: 0
+    phase0: lokal; Geschäfts- und Qualitätsprozesse erstellen, festlegen, ändern, Durchläufe und Tokenkosten messen (Richtung Gruender 2026-11-01); Ketten als getrennte Einträge (Vorschlag, playbooks/wertschoepfungsketten.md)
+    anker: [Abfolgen, Vier-Augen-Regeln, Qualitätskontrollen, Dokumentationsarten, Durchlaufmessung]
+    probabilistisch_erlaubt: [Analyse von Durchläufen, Vorschläge]
+# Richtung Gruender 2026-11-01: technische Plattformen nicht unbedingt als MCP, sondern als API-Endpunkt; bewusst erstmal die nativen Dienste des Cloud-Anbieters, bevor eigene Betriebsteams oder eine Betriebseinheit entstehen.
+technische_plattformen:
+  - id: T1
+    name: Cloud-Anbieter (Beispiel AWS)
+    zugang: API
+    owner: Q3
+    hinweis: wird erst mit dem Verlassen des Rechners nötig (bootstrap/README.md)

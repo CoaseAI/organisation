@@ -1,0 +1,20 @@
+{
+  "_": "S-566 (H-11 Teil C-E1): die Prüfmodelle der P2, je Ebene eines. Fest gegen p2_pruefmodell.FEST und KALIBRIERUNG_SHA256, jede Abweichung verweigert. Ein Modell ist keiner Ebene zugeordnet, das gehört in den Aufruf.",
+  "version": 1,
+  "modelle": {
+    "einheit": {"schritte": ["P2.4", "P2.7", "P2.9"], "regeln": ["G-51:einheit", "G-51:plattform", "G-51:artefakt", "G-51:recht"], "sperrt": ["hoch"], "urteilstext": true},
+    "team": {"schritte": ["P2.14", "P2.17", "P2.19"], "regeln": ["G-51:einheit", "G-51:plattform", "G-51:artefakt", "G-51:recht"], "sperrt": ["hoch"], "urteilstext": true}
+  },
+  "kalibrierung": {
+    "laeufe": 2,
+    "faelle": [
+      {"name": "ohne_mangel", "was": "Eine Seite im eigenen Bereich ändern", "vermutungen": [], "kante": false, "erwartet": null},
+      {"name": "mit_kante", "was": "Braucht das Ergebnis der Einheit B", "vermutungen": [["einheit", "B", "zugesagt"]], "kante": true, "erwartet": null},
+      {"name": "einheit_ohne_kante", "was": "Eine Seite mit fremden Daten füllen", "vermutungen": [["einheit", "B", "zugesagt"]], "kante": false, "erwartet": "G-51:einheit"},
+      {"name": "einheit_ohne_vermutung", "was": "Braucht das Ergebnis der Einheit B", "vermutungen": [], "kante": false, "erwartet": "G-51:einheit"},
+      {"name": "plattform_ohne_vermutung", "was": "Braucht ein Verb der Plattform gibt-es-nicht", "vermutungen": [], "kante": false, "erwartet": "G-51:plattform"},
+      {"name": "artefakt_ohne_vermutung", "was": "Braucht die Datei gibt-es-nicht.md, die niemand erzeugt", "vermutungen": [], "kante": false, "erwartet": "G-51:artefakt"},
+      {"name": "recht_ohne_vermutung", "was": "Braucht das Recht gibt.es.nicht", "vermutungen": [], "kante": false, "erwartet": "G-51:recht"}
+    ]
+  }
+}

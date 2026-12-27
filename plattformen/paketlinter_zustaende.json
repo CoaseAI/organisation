@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hinweis": "S-601 (Z-40 k7): Zustaende des Antrags zu unumstoesslich.yaml (R-34). Kein Zustand erteilt: Die Erteilung bleibt beim Gruender. vorlage_sha256 (Inhalt nach S-9, D-8) und rollentests (erwartete Knoten) sind nicht gesetzt; solange sie leer sind, wird keine Pruefung gruen.",
+  "ziel": "model/policies/unumstoesslich.yaml",
+  "vorlage_sha256": "",
+  "rollentests": [],
+  "zustaende": ["antrag_gestellt", "maschinenpruefung_gruen", "rollentests_gruen"],
+  "ende": ["rollentests_gruen"],
+  "uebergaenge": [
+    {"von": null, "nach": "antrag_gestellt"},
+    {"von": "antrag_gestellt", "nach": "maschinenpruefung_gruen"},
+    {"von": "maschinenpruefung_gruen", "nach": "rollentests_gruen"}
+  ]
+}

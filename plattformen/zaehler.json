@@ -1,0 +1,362 @@
+{
+  "version": 1,
+  "hinweis": "S-651 (H-19; Z-38 A-k21): je Zaehler Einheit, Ruecksetzen und Vererbung, abgeleitet aus dem Code. Ein Zaehler ist ein gefuehrter oder je Abfrage neu gezaehlter Stand von Ereignissen oder Verbrauch, mit dem die Plattform begrenzt, eine Reaktion ausloest oder eine Nummer vergibt, auch ohne eigene Spalte (dazu meinungen, weil das Werkzeug befund sie als gezaehlt zusagt). Keine Zaehler sind: Obergrenzen fuer Groessen und Laengen eines einzelnen Gegenstands (Dateien, Bytes, Zeichen, Kriterien je Story, Punkte je Bericht, Planfreigabe bis Betrag je Planung), Obergrenzen am gerade Offenen oder am Bestand (offene Aussenschritte je Rolle, offene Einwaende, T-UT je Team, nicht aufgeloeste Teams aus dem Laufbetrieb, parallele Laeufe, reservierte Betraege laufender Laeufe, Schwellen an Warteschlangen), Zeitgrenzen und reine Berichtszahlen (Dashboard, Tagesblatt, Systemblick, Abrechnung). Vererbung: ob der Stand auf einen anderen Gegenstand uebergeht (Nachfolger, neue Runde, Korrektur, Unterlauf). Die Tabelle beschreibt den Code, sie steuert ihn nicht.",
+  "zaehler": [
+    {
+      "id": "story_runde",
+      "spalten": ["eintraege.runde"],
+      "einheit": "Runden je Eintrag, Anfang 1; jede Rueckgabe zaehlt 1, auch eine, die nicht als Runde gegen die Grenze zaehlt",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Ein neuer Eintrag, auch eine Nachbesserung oder Korrektur, beginnt bei 1",
+      "quelle": [{"datei": "backlog.py", "symbol": "rueckgabe_buchen"}, {"datei": "prueflauf.py", "symbol": "_zurueckgeben"}]
+    },
+    {
+      "id": "gezaehlte_runden",
+      "spalten": [],
+      "einheit": "Runden je Story: runde ohne auto_rueckgaben und warte_rueckgaben, verglichen mit der Rundengrenze (MAX_RUNDEN)",
+      "ruecksetzen": "nie; je Abfrage neu gerechnet, eine Fortsetzung hebt nur die Grenze",
+      "vererbung": "keine: je Story",
+      "quelle": [{"datei": "backlog.py", "symbol": "gezaehlte_runden"}, {"datei": "backlog.py", "symbol": "MAX_RUNDEN"}]
+    },
+    {
+      "id": "auto_rueckgaben",
+      "spalten": ["eintraege.auto_rueckgaben"],
+      "einheit": "Rueckgaben durch den Takt ohne Modell je Story, ohne die mit dem Code prueflauf_grenze (S-584), dazu zurueckgeben mit art hauptzweig vor dem Bericht bei nachweislich fehlendem Hauptzweig (S-1276)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Ein neuer Eintrag beginnt bei 0",
+      "quelle": [{"datei": "prueflauf.py", "symbol": "_zurueckgeben"}, {"datei": "backlog.py", "symbol": "rueckgabe_buchen"}]
+    },
+    {
+      "id": "warte_rueckgaben",
+      "spalten": ["eintraege.warte_rueckgaben"],
+      "einheit": "Rueckgaben je Story, waehrend ein Aussenschritt oder eine Vorgaengerin offen war; seit S-468 (H-37) zaehlen sie als Runde, die Spalte waechst nicht mehr und haelt nur den Bestand davor (backlog.WARTE_BESTAND, weiter nicht gezaehlt)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Ein neuer Eintrag beginnt bei 0",
+      "quelle": [{"datei": "backlog.py", "symbol": "rueckgabe_buchen"}, {"datei": "prueflauf.py", "symbol": "_zurueckgeben"}]
+    },
+    {
+      "id": "rote_folge",
+      "spalten": ["eintraege.rote_folge"],
+      "einheit": "nicht gruene Pruefergebnisse in Folge je Story (ein Prueflauf-Durchgang zaehlt 1); nur Infrastrukturfehler zaehlen nicht",
+      "ruecksetzen": "auf 0 bei einem gruenen Durchgang und bei zurueckgeben (ausser der zaehlfreien hauptzweig-Rueckgabe, S-1276) oder Fachreview-Einwand, mit eingeschaltetem Konsequenzautomaten auch beim ROT_MAX-ten roten Lauf; jede andere Rueckgabe durch den Takt laesst den Stand",
+      "vererbung": "in die naechste Runde nur ueber die Rueckgabe durch den Takt; nicht auf andere Eintraege",
+      "quelle": [{"datei": "prueflauf.py", "symbol": "ROT_MAX"}, {"datei": "backlog.py", "symbol": "rueckgabe_buchen"}]
+    },
+    {
+      "id": "deckel_laeufe",
+      "spalten": [],
+      "einheit": "Laeufe je Story, gestartet nach deckel_seit",
+      "ruecksetzen": "beginnt neu bei einer gezaehlten Rueckgabe oder einem gezaehlten Einwand und bei einer Fortsetzung am Deckel; ohne deckel_seit zaehlt er seit Anlage",
+      "vererbung": "bleibt ueber Rueckgaben, die nicht als Runde zaehlen; nicht auf andere Eintraege",
+      "quelle": [{"datei": "backlog.py", "symbol": "deckel_stand"}, {"datei": "backlog.py", "symbol": "DECKEL_LAEUFE"}]
+    },
+    {
+      "id": "deckel_usd",
+      "spalten": [],
+      "einheit": "USD Listenpreis je Story, Summe der Laeufe nach deckel_seit",
+      "ruecksetzen": "beginnt neu bei einer gezaehlten Rueckgabe oder einem gezaehlten Einwand und bei einer Fortsetzung am Deckel; ohne deckel_seit zaehlt er seit Anlage",
+      "vererbung": "bleibt ueber Rueckgaben, die nicht als Runde zaehlen; nicht auf andere Eintraege",
+      "quelle": [{"datei": "backlog.py", "symbol": "deckel_stand"}, {"datei": "backlog.py", "symbol": "DECKEL_USD"}]
+    },
+    {
+      "id": "fortsetzungsgrenze",
+      "spalten": ["fortsetzungen.grenze"],
+      "einheit": "gezaehlte Runden: hoechste Grenze je Story, mindestens MAX_RUNDEN",
+      "ruecksetzen": "nie; jede Fortsetzung schreibt eine Grenze, die nicht unter der alten liegt",
+      "vererbung": "gilt fuer alle spaeteren Runden derselben Story; nicht auf andere Eintraege",
+      "quelle": [{"datei": "backlog.py", "symbol": "runden_grenze"}, {"datei": "backlog.py", "symbol": "_fortsetzen"}]
+    },
+    {
+      "id": "po_fortsetzungen",
+      "spalten": [],
+      "einheit": "gezaehlte Fortsetzungen mit Entscheidung des T-PO je Story (FORTSETZEN_MAX)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: je Story",
+      "quelle": [{"datei": "backlog.py", "symbol": "fortsetzungen_rest"}, {"datei": "backlog.py", "symbol": "FORTSETZEN_MAX"}]
+    },
+    {
+      "id": "claim_fence",
+      "spalten": ["eintraege.fence"],
+      "einheit": "Claims je Story, Anfang 0; jedes Ziehen zaehlt 1",
+      "ruecksetzen": "nie, auch nicht bei Rueckgabe oder abgelaufenem Claim",
+      "vererbung": "keine: Ein neuer Claim bekommt den naechsten Wert, ein alter Wert gilt nicht weiter",
+      "quelle": [{"datei": "backlog.py", "symbol": "ziehen"}]
+    },
+    {
+      "id": "takt_versuche",
+      "spalten": ["takt_versuche.anzahl"],
+      "einheit": "gezaehlte Laeufe je faelliger Arbeit und Zustand (MAX_VERSUCHE); Verweigerung, Kontingent, Lauf ohne Kosten und Infrastrukturursache zaehlen nicht. Dieselbe Spalte traegt auch Marken ohne Zaehlung",
+      "ruecksetzen": "ein neuer Zustand beginnt bei 1; die Zeile faellt, wenn die Arbeit nicht mehr faellig ist (ausser den Praefixen in BLEIBEN), bei einer Fortsetzung (Umsetzung) und bei firma start (ausser den dort ausgenommenen Marken)",
+      "vererbung": "keine: je Schluessel aus Arbeit und Gegenstand",
+      "quelle": [{"datei": "takt.py", "symbol": "MAX_VERSUCHE"}, {"datei": "takt.py", "symbol": "_zaehlen"}, {"datei": "takt.py", "symbol": "_alte_versuche_entfernen"}]
+    },
+    {
+      "id": "notbremse",
+      "spalten": [],
+      "einheit": "Fehllaeufe in Folge mit derselben Ursache, firmenweit (Schwellen in NOTBREMSE)",
+      "ruecksetzen": "auf 0 bei einem Erfolg, einer Ursache ohne Schwelle und bei firma start; eine andere Ursache mit Schwelle beginnt bei 1; ein neutraler Schritt aendert nichts",
+      "vererbung": "ueber Agenten, Stories und Takt-Durchgaenge hinweg derselbe Stand; keine Uebertragung zwischen Ursachen",
+      "quelle": [{"datei": "takt.py", "symbol": "NOTBREMSE"}, {"datei": "takt.py", "symbol": "_notbremse_zaehlen"}]
+    },
+    {
+      "id": "fsck_versuche",
+      "spalten": [],
+      "einheit": "Befunde der Infrastruktur von git fsck (zeitlimit oder git) in Folge je Produkt (FSCK_VERSUCHE), gefuehrt in takt_versuche.anzahl; ab der Grenze einmal je Folge eine Nachricht an den Architekten, der Takt wiederholt nicht mehr von sich aus, der Abstand zum naechsten Versuch steigt von FSCK_ABSTAND_S auf FSCK_RUHE_S. Waehrend des Abstands startet kein fsck und nichts zaehlt",
+      "ruecksetzen": "ein vollstaendiger fsck, sauber oder mit Befund, loescht die Zeile; ebenso firma start und der Takt, wenn er den Produktordner nicht mehr findet. Danach beginnt es bei 1",
+      "vererbung": "ueber Stories, Takt, Einarbeiten und Abnahme desselben Produkts hinweg derselbe Stand; ein anderes Produkt zaehlt fuer sich",
+      "quelle": [{"datei": "integration.py", "symbol": "FSCK_VERSUCHE"}, {"datei": "integration.py", "symbol": "_zeit_buchen"}, {"datei": "takt.py", "symbol": "_fsck_wiederholen"}]
+    },
+    {
+      "id": "bus_schleife",
+      "spalten": [],
+      "einheit": "Nachrichten je Vorgang zwischen zwei Beteiligten, beide Richtungen, offene und erledigte (bus_schleife_max); dazu je Paar und Sache alle Nachrichten der letzten 24 Stunden (bus_schleife_tag_max)",
+      "ruecksetzen": "bus_schleife_max zaehlt seit dem letzten belegten Fortschritt an der Sache (bus_fortschritt, ADR 171); bus_schleife_tag_max nie durch Fortschritt, nur gleitend nach 24 Stunden",
+      "vererbung": "keine: Ein anderer Vorgang oder ein anderes Paar zaehlt fuer sich; zusaetzlich zaehlen je Paar alle Vorgaenge derselben Sache zusammen, etwa eine Story, ihre Adhoc, ihre Termine und Nachrichten (bus.gegenstand)",
+      "quelle": [{"datei": "bus.py", "symbol": "code_senden"}, {"datei": "kern.py", "symbol": "bus_schleife_max"}]
+    },
+    {
+      "id": "termin_verschiebungen",
+      "spalten": ["termine.verschiebungen"],
+      "einheit": "Verschiebungen je Termin (MAX_VERSCHIEBUNGEN)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Ein neuer Termin beginnt bei 0",
+      "quelle": [{"datei": "bus.py", "symbol": "MAX_VERSCHIEBUNGEN"}, {"datei": "bus.py", "symbol": "termin_verschieben"}]
+    },
+    {
+      "id": "schaetzrunden",
+      "spalten": ["planungen.impuls_termin", "schaetz_zaehlbeginn.ab_termin"],
+      "einheit": "Schaetztermine je Planung und anfragendem T-PO ab dem Zaehlbeginn (SCHAETZRUNDEN_MAX); die beiden Spalten halten den Zaehlbeginn",
+      "ruecksetzen": "ein Impuls beginnt fuer alle T-PO neu, ein nachgeplanter Sprint nach der Freigabe nur fuer diesen T-PO",
+      "vererbung": "keine: je Planung und T-PO",
+      "quelle": [{"datei": "planung.py", "symbol": "SCHAETZRUNDEN_MAX"}, {"datei": "planung.py", "symbol": "_seit_impuls"}]
+    },
+    {
+      "id": "korrektur_features",
+      "spalten": [],
+      "einheit": "Korrektur-Features je Einheit und Planung, auch verworfene (korrektur_kontingent)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Eine andere Einheit oder Planung zaehlt fuer sich",
+      "quelle": [{"datei": "planung.py", "symbol": "korrektur_kontingent"}, {"datei": "planung.py", "symbol": "korrekturen"}]
+    },
+    {
+      "id": "sprints_je_etappe",
+      "spalten": ["sprints.nummer"],
+      "einheit": "Sprints je Planung, Team und Etappe, auch abgeschlossene und nachgeplante (SPRINTS_MAX); die Nummer eines neuen Sprints ist die Zahl der vorhandenen plus 1",
+      "ruecksetzen": "nie, auch nicht, wenn ein Sprint abgeschlossen ist",
+      "vererbung": "keine: Eine andere Planung, Etappe oder ein anderes Team zaehlt fuer sich",
+      "quelle": [{"datei": "planung.py", "symbol": "SPRINTS_MAX"}, {"datei": "planung.py", "symbol": "_sprint_einfuegen"}]
+    },
+    {
+      "id": "lehren_je_retro",
+      "spalten": [],
+      "einheit": "gebuchte Lehren je Retro-Termin fuer das ganze Team, jeder Status der Massnahme (LEHREN_MAX)",
+      "ruecksetzen": "nie, auch nicht bei erledigter Massnahme",
+      "vererbung": "keine: Eine andere Retro zaehlt fuer sich",
+      "quelle": [{"datei": "retro.py", "symbol": "LEHREN_MAX"}, {"datei": "retro.py", "symbol": "lehre_buchen"}]
+    },
+    {
+      "id": "sitzung_runden",
+      "spalten": [],
+      "einheit": "Runden je Durchfuehrung einer Sitzung, Anfang 1, hoechstens das Rundenlimit des Termins",
+      "ruecksetzen": "jede neue Durchfuehrung beginnt bei 1, auch die Fortsetzung einer durch stop unterbrochenen Sitzung",
+      "vererbung": "keine: nur das Protokoll geht in die Fortsetzung, nicht die Rundenzahl",
+      "quelle": [{"datei": "sitzung.py", "symbol": "durchfuehren"}, {"datei": "bus.py", "symbol": "MAX_RUNDEN"}]
+    },
+    {
+      "id": "rueckgaben_wiederholt",
+      "spalten": [],
+      "einheit": "Rueckgaben je Team, Art und Kriterium in den letzten RUECKGABE_TAGE Tagen; ab WIEDERHOLT_AB Signal an den T-PO",
+      "ruecksetzen": "gleitendes Fenster: Aeltere Rueckgaben fallen heraus; die Systemnachricht geht je Kombination nur einmal, solange eine zu ihr gespeichert ist",
+      "vererbung": "ueber Stories und Runden desselben Teams mit gleicher Art und gleichem Kriteriumschluessel; eine andere Kombination zaehlt fuer sich",
+      "quelle": [{"datei": "dashboard.py", "symbol": "WIEDERHOLT_AB"}, {"datei": "dashboard.py", "symbol": "rueckgaben_lage"}, {"datei": "tagesblatt.py", "symbol": "wiederholungen_melden"}]
+    },
+    {
+      "id": "meinungen",
+      "spalten": [],
+      "einheit": "Befunde der Art meinung je Eintrag, ueber alle Runden",
+      "ruecksetzen": "nie, auch nicht bei einer Rueckgabe",
+      "vererbung": "in die naechste Runde desselben Eintrags; nicht auf andere Eintraege",
+      "quelle": [{"datei": "backlog.py", "symbol": "meinungen"}]
+    },
+    {
+      "id": "budget_verbrauch",
+      "spalten": [],
+      "einheit": "USD der Buchungen je Einheit und Topf ueber die ganze Zeit, in EUR gegen den Plan gerechnet; Rest 0 sperrt Laeufe, ueber 80 und 100 Prozent warnt der Launcher",
+      "ruecksetzen": "nie; ein neuer Plan aendert die Grenze, nicht den Verbrauch",
+      "vererbung": "keine: Eine andere Einheit oder ein anderer Topf zaehlt fuer sich",
+      "quelle": [{"datei": "controlling.py", "symbol": "_ist_usd"}, {"datei": "controlling.py", "symbol": "rest_im_topf"}]
+    },
+    {
+      "id": "zielbudget_verbrauch",
+      "spalten": [],
+      "einheit": "USD der Buchungen je Ziel, Planung und Topf, in EUR gegen das Zielbudget dieser Planung",
+      "ruecksetzen": "eine andere Planung des Ziels zaehlt nur, was ihr zugeordnet ist; innerhalb der Planung nie",
+      "vererbung": "Kosten aller Eintraege unter dem Ziel zaehlen beim Ziel; Buchungen ohne Stempel einer Planung zaehlen bei der Planung, in der das Ziel gerade steht; Kosten einer frueheren Planung gehen nicht ueber",
+      "quelle": [{"datei": "controlling.py", "symbol": "ziel_ist_usd"}, {"datei": "controlling.py", "symbol": "rest_im_ziel"}]
+    },
+    {
+      "id": "wochenbudget_verbrauch",
+      "spalten": [],
+      "einheit": "USD der Laeufe je Einheit und ISO-Woche (UTC), nach Ende des Laufs, ohne Ende nach Start",
+      "ruecksetzen": "beginnt jeden Montag 00:00 UTC bei 0; eine Erhoehung gilt nur fuer ihre Woche und aendert den Verbrauch nicht",
+      "vererbung": "keine: weder Rest noch Verbrauch gehen in die naechste Woche",
+      "quelle": [{"datei": "controlling.py", "symbol": "wochenbudget_ist_usd"}, {"datei": "controlling.py", "symbol": "wochenbudget_stand"}]
+    },
+    {
+      "id": "steuerung_tagesverbrauch",
+      "spalten": [],
+      "einheit": "USD der Buchungen im Topf steuerung je UTC-Tag, firmenweit (steuerung_deckel_usd_tag)",
+      "ruecksetzen": "beginnt je UTC-Tag bei 0",
+      "vererbung": "keine: weder Rest noch Verbrauch gehen in den naechsten Tag",
+      "quelle": [{"datei": "controlling.py", "symbol": "steuerung_rest_usd"}, {"datei": "kern.py", "symbol": "steuerung_deckel_usd_tag"}]
+    },
+    {
+      "id": "takt_einarbeitungen",
+      "spalten": [],
+      "einheit": "Einarbeitungen des Takts je Story und Runde (EINARBEITEN_MAX)",
+      "ruecksetzen": "eine neue Runde beginnt bei 0",
+      "vererbung": "keine: nicht in die naechste Runde",
+      "quelle": [{"datei": "integration.py", "symbol": "EINARBEITEN_MAX"}, {"datei": "integration.py", "symbol": "einarbeitungen_zahl"}]
+    },
+    {
+      "id": "zaehlung_rueckgaben",
+      "spalten": [],
+      "einheit": "automatische Rueckgaben der Art zaehlung je Story (RUECKGABEN_MAX)",
+      "ruecksetzen": "nie",
+      "vererbung": "ueber alle Runden derselben Story; nicht auf andere Eintraege",
+      "quelle": [{"datei": "zaehlung.py", "symbol": "RUECKGABEN_MAX"}]
+    },
+    {
+      "id": "verb_retry",
+      "spalten": [],
+      "einheit": "Verben retry je Auftragskette, jeder Status (Grenze aus dem Rahmen)",
+      "ruecksetzen": "nie",
+      "vererbung": "gilt fuer jeden Gegenstand derselben Kette; eine andere Kette zaehlt fuer sich",
+      "quelle": [{"datei": "rahmen.py", "symbol": "_retry"}, {"datei": "rahmen.py", "symbol": "_anzahl"}]
+    },
+    {
+      "id": "verb_defer",
+      "spalten": [],
+      "einheit": "Verben defer je Auftragskette, jeder Status (Grenze aus dem Rahmen)",
+      "ruecksetzen": "nie",
+      "vererbung": "gilt fuer jeden Gegenstand derselben Kette; eine andere Kette zaehlt fuer sich",
+      "quelle": [{"datei": "rahmen.py", "symbol": "_defer"}, {"datei": "rahmen.py", "symbol": "_anzahl"}]
+    },
+    {
+      "id": "verb_repair",
+      "spalten": [],
+      "einheit": "Verben repair.request je Lauf, jeder Status (Grenze aus dem Rahmen)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Ein anderer Lauf zaehlt fuer sich",
+      "quelle": [{"datei": "rahmen.py", "symbol": "_repair_request"}, {"datei": "rahmen.py", "symbol": "_anzahl"}]
+    },
+    {
+      "id": "architekt_laeufe",
+      "spalten": [],
+      "einheit": "Laeufe des Architekten je Auftragsreferenz (ARCHITEKT_LAEUFE_JE_AUFTRAG, geprueft auf dem Weg ueber den Stab)",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: Eine andere Referenz zaehlt fuer sich",
+      "quelle": [{"datei": "launcher.py", "symbol": "ARCHITEKT_LAEUFE_JE_AUFTRAG"}, {"datei": "launcher.py", "symbol": "_referenz_laeufe"}]
+    },
+    {
+      "id": "lauf_tiefe",
+      "spalten": [],
+      "einheit": "Ebenen verschachtelter Laeufe (MAX_TIEFE), uebergeben in COASE_TIEFE",
+      "ruecksetzen": "ein Start ohne COASE_TIEFE beginnt bei 1",
+      "vererbung": "ein von einem Lauf gestarteter Lauf erbt dessen Tiefe plus 1",
+      "quelle": [{"datei": "launcher.py", "symbol": "MAX_TIEFE"}, {"datei": "launcher.py", "symbol": "_tiefe_pruefen"}]
+    },
+    {
+      "id": "feature_wache",
+      "spalten": ["feature_wache.durchgaenge"],
+      "einheit": "Takt-Durchgaenge je leerem Feature, Anfang 0",
+      "ruecksetzen": "die Zeile faellt, sobald das Feature nicht mehr als leer gilt; danach beginnt es bei 0",
+      "vererbung": "keine: je Feature",
+      "quelle": [{"datei": "takt.py", "symbol": "_feature_wache_fuehren"}]
+    },
+    {
+      "id": "takt_durchgang",
+      "spalten": ["takt_durchgang.nummer", "wartezeiten.von_durchgang", "wartezeiten.bis_durchgang"],
+      "einheit": "Takt-Durchgaenge der Firma; wartezeiten halten Anfang und Ende als Durchgangsnummer",
+      "ruecksetzen": "nie",
+      "vererbung": "ein Stand fuer die ganze Firma; keine Uebertragung",
+      "quelle": [{"datei": "planung.py", "symbol": "takt_durchgang"}]
+    },
+    {
+      "id": "isalive_neustart",
+      "spalten": [],
+      "einheit": "Neustarts haengender Laeufe je Story, Status und Runde (reaktionen.neustarts)",
+      "ruecksetzen": "ein anderer Status oder eine andere Runde beginnt bei 0; die Marke faellt, wenn Is-alive die Story nicht mehr prueft",
+      "vererbung": "keine: weder in den naechsten Status noch in die naechste Runde",
+      "quelle": [{"datei": "is_alive_wecken.py", "symbol": "_beenden"}]
+    },
+    {
+      "id": "isalive_steht",
+      "spalten": [],
+      "einheit": "negative Pruefungen je stehender Story, Status und Runde (reaktionen.negativ_bis_eskalation)",
+      "ruecksetzen": "ein anderer Status oder eine andere Runde beginnt bei 0; ebenso, wenn die Story laeuft oder auf einen Fakt wartet oder Is-alive sie nicht mehr prueft; auch beim Warten auf die Staffel, auf gueltige Werte der Staffel oder auf einen T-UT, der einen offenen Claim haelt",
+      "vererbung": "keine: weder in den naechsten Status noch in die naechste Runde",
+      "quelle": [{"datei": "is_alive_wecken.py", "symbol": "_bei_steht"}, {"datei": "takt.py", "symbol": "_is_alive_vorbereiten"}]
+    },
+    {
+      "id": "staffel_ziehungen",
+      "spalten": [],
+      "einheit": "Ziehungen der ganzen Firma im gleitenden Fenster (staffel_stories je staffel_fenster_min), auch Ziehungen nach einer Rueckgabe",
+      "ruecksetzen": "nie; je Abfrage neu gezaehlt, eine Ziehung zaehlt, bis sie aelter als das Fenster ist",
+      "vererbung": "ein Stand ueber alle Planungen und Teams",
+      "quelle": [{"datei": "vergabe.py", "symbol": "rest"}, {"datei": "vergabe.py", "symbol": "buchen"}]
+    },
+    {
+      "id": "kennungen",
+      "spalten": ["zaehler.wert"],
+      "einheit": "vergebene Kennungen je Praefix. Dieselbe Tabelle traegt auch Marken ohne Zaehlung",
+      "ruecksetzen": "nie",
+      "vererbung": "keine: jedes Praefix zaehlt fuer sich",
+      "quelle": [{"datei": "kern.py", "symbol": "neue_id"}]
+    },
+    {
+      "id": "arbeitsplatz_kennungen",
+      "spalten": [],
+      "einheit": "erteilte Schluessel des Browser-Arbeitsplatzes im Register arbeitsplatz.json, Kennung AP-n aus der Laenge des Registers",
+      "ruecksetzen": "nie ueber die Plattform; ein Widerruf laesst den Eintrag stehen",
+      "vererbung": "keine: Ein neuer Schluessel bekommt die naechste Kennung, vom alten geht nichts ueber",
+      "quelle": [{"datei": "aussen.py", "symbol": "arbeitsplatz_erteilen_mensch"}]
+    },
+    {
+      "id": "nachweis_folge",
+      "spalten": ["nachweis_kopf.seq"],
+      "einheit": "Eintraege der Nachweiskette, Nummer des letzten",
+      "ruecksetzen": "nie",
+      "vererbung": "ein Stand fuer die ganze Firma; jeder Eintrag setzt auf Nummer und Hash des vorigen auf",
+      "quelle": [{"datei": "kern.py", "symbol": "nachweis_kopf"}]
+    },
+    {
+      "id": "zielrunden",
+      "spalten": ["ziel_runden.runde"],
+      "einheit": "Runden je Ziel vor der Zielfreigabe, Anfang 1, hoechstens letzte_runde aus zielrunden.json; eine ueberholte Runde zaehlt nicht",
+      "ruecksetzen": "nach einer Zielfreigabe und nach einer passenden letzten Runde beginnt die naechste Runde bei 1",
+      "vererbung": "keine: je Ziel",
+      "quelle": [{"datei": "zielrunden.py", "symbol": "_naechste_runde"}, {"datei": "zielrunden.py", "symbol": "verbrauchen"}]
+    },
+    {
+      "id": "zielvorgang_stufe",
+      "spalten": ["ziel_vorgaenge.stufe"],
+      "einheit": "Stufen der Staffel je Zielvorgang, ueber die die Eskalation des ausbleibenden Entwurfs hinaus ist, Anfang 0; waehlt die laufende Frist und den naechsten Empfaenger, am Ende der Staffel eskaliert nichts mehr. Steht die Staffel in eskalationen hoeher, springt der Stand dorthin; uebersprungene Stufen haben hier keine Nachricht",
+      "ruecksetzen": "nie; sobald der Entwurf gemeldet ist, wirkt er nicht mehr",
+      "vererbung": "keine: Ein neuer Zielvorgang beginnt bei 0",
+      "quelle": [{"datei": "zielphase.py", "symbol": "frist_pruefen"}, {"datei": "zielphase.py", "symbol": "_stufen"}]
+    }
+  ],
+  "keine_zaehler": {
+    "Schluessel, kein Stand": ["nachweis_kopf.id", "takt_durchgang.id", "nachrichten_journal.lfd", "ziehungen.nr", "ziel_runden.nummer"],
+    "Kennzeichen ja/nein oder Rang": ["eintraege.bericht_fertig", "eintraege.nachgeplant", "berichte.fertig", "befunde.sicherheit", "sprints.nachgeplant", "nachrichten.prio", "nachrichten.extern", "laeufe.is_error", "prozesse.vier_augen", "takt_versuche.gemeldet", "fortsetzungen.zaehlt", "rueckgaben.automatisch", "merge_release.aktiv", "merge_release.verfallen", "schritt_bindungen.ohne_arbeitsbaum", "messlauf_stichproben.gezogen"],
+    "Kopie oder Verweis auf Runde oder Claim; den Stand fuehren story_runde und claim_fence": ["berichte.runde", "berichte.fence", "pruefungen.runde", "befunde.runde", "prueflaeufe.runde", "fachreviews.runde", "berichtsstaende.runde", "einarbeitungen.runde", "eingriff_abgleich.runde", "fortsetzungen.runde", "messlaeufe.runde", "rueckgaben.runde", "merge_warteschlange.runde", "merge_reservierungen.runde", "merge_kurz.runde", "merge_release.runde", "bericht_vormerkungen.runde", "bericht_vormerkungen.fence", "kriterium_ergebnisse.runde", "schritt_bindungen.runde", "konsequenz_schritte.rote_iterationen", "story_impulse.rote_iterationen", "p2_runden_impulse.runde", "p2_impuls_vorschlaege.runde", "ziel_teilfreigaben.nummer"],
+    "Fassungsnummer, Teil des Schluessels einer Fassung": ["kriterien.version", "kriterium_antraege.version_alt", "kriterium_antraege.version_neu", "prueflaeufe.version", "prozesse.version", "durchlaeufe.prozess_version", "kriterium_ergebnisse.version", "kriterium_traeger.version", "kriterium_traeger.traeger_version", "schritt_bindungen.version", "messlauf_zwecke.version", "plan_messbefehle.version"],
+    "Vorgabe oder Platz in der Planung": ["planungen.etappen", "planungen.aktive_etappe", "sprints.etappe", "etappen_zeiten.etappe", "termine.runden", "adhoc.frist_min", "einschub_features.etappe"],
+    "Messwert eines einzelnen Vorgangs, einmal geschrieben": ["prueflaeufe.dauer_ms", "laeufe.dauer_ms", "laeufe.turns", "buchungen.input_tokens", "buchungen.output_tokens", "buchungen.cache_read", "buchungen.cache_creation", "durchlaeufe.tokens", "zustimmungslaeufe.dauer_ms", "aussen_uebernahmen.bytes", "messlaeufe.dauer_ms", "messlaeufe.gewartet_ms", "go_ablagen.bytes", "laufzeit_werkzeuge.zahl", "planpruef_auftraege.berichte"],
+    "Verweis auf die Zielrunde eines Antrags; den Stand fuehrt ziel_runden": ["ziel_vorgaenge.antrag_runde"],
+    "Stand einer Eskalation (S-574, S-598): Platz in der Staffel aus is_alive.json oder Zahl der Empfaenger und laufende Nummer der Runde; zaehlt nichts gegen eine Grenze, der Platz sagt nur, wo die Staffel steht und dass keine Runde unter ihn faellt": ["eskalationen.stufe", "eskalationen.runde", "eskalation_empfaenger.stufe"],
+    "Verweis auf einen Eintrag der Nachweiskette": ["abdeckung_migration.nachweis", "eintraege.spur_seq"],
+    "Marke auf die laufende Nummer des Nachrichtenjournals beim letzten belegten Fortschritt (S-1477); den Stand fuehrt nachrichten_journal, gezaehlt wird im Zaehler bus_schleife": ["bus_fortschritt.lfd"]
+  }
+}

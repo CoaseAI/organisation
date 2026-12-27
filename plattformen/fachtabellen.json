@@ -1,0 +1,33 @@
+{
+  "_regel": "S-415 (Z-38 A-k12, Träger SV-06): je Fachtabelle die Akteurspalten und die Handlungen, die sie schreiben. Werte: Kennung eines Agenten im Modell (Rolle), 'plattform' für das, was die Plattform selbst schreibt, 'mensch:<name>' nur für den am Terminal oder in der Stab-Sitzung geprüften Menschen. Leer: Handlung noch nicht geschehen oder Altbestand. Gelesen von fachtabellen.py; Spalten legt kern._schritt_fachtabellen_akteur an.",
+  "_herkunft": "S-416 (Z-38 A-k12): neben jeder Akteurspalte steht die Herkunftsspalte (`akteur` → `herkunft` im Namen), geschrieben von denselben Handlungen. Der Wert folgt dem Weg der Kettenzeile (`wie.weg`, kern.weg_aus_kontext) nach `nach_weg`; `DA-n` steht für die Kennung des Dauerauftrags. `stab_sitzung` und `lauf` sind Wege der Kette, die die Liste aus Z-36 (Terminal, C, D, DA-n, plattform) nicht nennt. `D` ist in den Quellen nicht erklärt, kein Weg erzeugt ihn. `alt` setzt nur die Migration.",
+  "herkunft": {
+    "nach_weg": {"terminal": "Terminal", "chat": "C", "dauerauftrag": "DA-n", "stab_sitzung": "stab_sitzung", "lauf": "lauf", "plattform": "plattform", "vollmacht": "vollmacht"},
+    "altbestand": "alt"
+  },
+  "tabellen": {
+    "freigaben": {
+      "antrag_akteur": ["freigabe.freigabe_anfragen"],
+      "akteur": ["freigabe.erteilen", "freigabe.ablehnen"]
+    },
+    "wochenbudgets": {
+      "akteur": ["controlling.wochenbudget_setzen", "budget.da_n_erhoehung"]
+    },
+    "go_ablagen": {
+      "akteur": ["aussen.ablegen"]
+    },
+    "dauerauftraege": {
+      "akteur": ["dauerauftrag.erteilen"],
+      "widerruf_akteur": ["dauerauftrag.widerrufen"]
+    },
+    "planungen": {
+      "start_akteur": ["planung.starten"],
+      "go_vorab_akteur": ["planung.go_vorab"],
+      "go_vorab_widerruf_akteur": ["planung.go_vorab_widerrufen"],
+      "planfreigabe_akteur": ["planung.freigeben"],
+      "zurueckstellung_akteur": ["planung.zurueckstellen", "planung.freigeben"],
+      "fortschreibung_akteur": []
+    }
+  },
+  "_ohne_schreibweg": "planungen.fortschreibung_akteur: die Fortschreibung der Planfreigabe (k6) gibt es im Code noch nicht; wer sie baut, trägt ihre Handlung hier ein. Die neuen Handlungen an eintraege aus k12 (Story besetzen, Hindernis setzen, Story entsperren) gibt es ebenfalls noch nicht."
+}

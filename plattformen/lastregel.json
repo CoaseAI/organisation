@@ -1,0 +1,6 @@
+{
+  "_regel": "S-614 (Z-40 k10, ON-k12, R-37, E-25): Parameter der Lastregel für den Vorschlag des Tagesdeckels R-37 (steuerung_deckel_usd_tag). aktiv false und die Werte null: ausgeschaltet ausgeliefert, weil Rechenformel und Parameter nirgends belegt sind. Den Tagesdeckel setzt der Gründer am Ende mit der Abnahme von Z-40; dann setzt er hier aktiv true und die Werte (faktor, grundwert_usd). Bis dahin verweigert die Lastregel lastregel_aus. Testwerte stehen nur in der Probefirma (tests/test_c_k10_lastregel.py), nie hier. Diese Plattform schreibt steuerung_deckel_usd_tag nie.",
+  "aktiv": false,
+  "faktor": null,
+  "grundwert_usd": null
+}

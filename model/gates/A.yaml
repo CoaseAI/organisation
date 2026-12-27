@@ -1,0 +1,11 @@
+# Reifegate Einheit A (Quelle: 09 7). Das Ergebnis setzt ein Mensch (maturity.gate.result ist L0).
+unit: A
+stufe: definition_of_start
+kriterien:
+  - Mandat der Einheit und der Teams freigegeben
+  - Kette K1–K7 besetzt (model/agents), Unvereinbarkeiten grün (L2, L3)
+  - Produktionsprofil eingerichtet (Rückverfolgbarkeit, Versionierung, Lieferkette, verdeckte Anker, gestufte Auslieferung, Rollback)
+  - Launcher (P10) ist der einzige Startpfad
+ergebnis: offen
+gesetzt_von: null
+datum: null

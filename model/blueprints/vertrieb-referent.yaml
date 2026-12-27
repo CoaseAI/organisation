@@ -1,0 +1,16 @@
+id: vertrieb-referent
+version: "0.1"
+typ: BP
+zweck: Vertrieb im Team M1 – Recherche, Entwürfe, Pflege der Kontakte; alles nach außen braucht Freigabe
+chain_links: [K3, K4]
+autonom: [delegate.task.claim, lead.research, content.draft, outreach.draft]
+freigabe: [outreach.send, content.publish]
+# content.publish (Prüfung zu 0.13.0, R4-16): auf einer Webseite nur über einen Außenschritt der Art go mit Gruenders Go (X6), in anderen Kanälen über eine
+# Freigabe. Ob X6 für jede Veröffentlichung gilt, ist offen für Gruender (plattformen/OFFEN.md, b9-15).
+tabu: [sign.document.legal, comms.media.statement]
+faehigkeiten: []
+perspective_default: {style: result, experience: experienced, orientation: inward, initiative: proposing}
+model_family_default: anthropic
+modell: claude-sonnet-5-6
+werkzeuge: umsetzung_text
+impact_assessment: {risikoklasse_max: R1, betroffene: [Teams], rueckfall: Einheiten-Tandem}

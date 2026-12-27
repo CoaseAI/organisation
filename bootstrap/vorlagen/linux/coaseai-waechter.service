@@ -1,0 +1,23 @@
+# Der Wächter als systemd-User-Unit unter Linux/WSL (U9a, Umzug WSL), Gegenstück zu de.coaseai.firma.waechter.plist. Anleitung: README.md in diesem Ordner.
+# Ein Durchgang je Start (Type oneshot), gestartet nur über coaseai-waechter.timer, darum ohne Neustart und ohne Abschnitt Install.
+# Vorlage: {{FIRMA}} (dein Firmenordner, dort liegt ./firma) durch einen absoluten Pfad ohne Leerzeichen und ohne Prozentzeichen ersetzen,
+# dann ablegen unter ~/.config/systemd/user/.
+# Ersatz für die Schlüssel der Plist:
+#   ProgramArguments      -> ExecStart, der Wrapper ./firma mit waechter; der Wrapper setzt COASE_HOME selbst
+#   EnvironmentVariables  -> je Variable eine Zeile Environment, PATH enger als dort (/usr/bin:/bin), dazu PYTHONUNBUFFERED
+#   StartInterval 300     -> der Timer (OnBootSec und OnUnitActiveSec je 300)
+#   RunAtLoad             -> OnBootSec im Timer
+# S-838 (FR-330 B1): Der Wächter trägt seit S-838 auch die Dauerbetrieb-Prüfung (Modul dauerbetrieb in plattformen/, systemctl --user start des Takts).
+# Er läuft darum so eng wie die entfallene eigene Unit: NoNewPrivileges, nur Unix-Sockets (User-Bus), PATH ohne sbin. Kein Netz, kein Port.
+# Das Log steht im Journal: journalctl --user -u coaseai-waechter. Geprüft von LR34 (operator/uebergabe/linter/lint_model.py).
+[Unit]
+Description=coaseAI Waechter (ein Durchgang)
+
+[Service]
+Type=oneshot
+WorkingDirectory={{FIRMA}}
+ExecStart={{FIRMA}}/firma waechter
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+Environment=PATH=/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1

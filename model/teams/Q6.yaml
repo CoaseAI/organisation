@@ -1,0 +1,11 @@
+id: Q6
+unit: Q
+zweck: "Querschnittsteam für die Fachgebiete qualitaet-iso, hr, vorgaben und prozesse: fachlich Verantwortliche im Register (Vorschlag, löst architekt-kommissarisch ab)"
+status: draft
+po_agent: q6-po
+teamcoach_agent: q6-teamcoach
+umsetzung: [q6-fachlich-1]
+mandate: mandates/team-muster.md@0.1
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: Q6

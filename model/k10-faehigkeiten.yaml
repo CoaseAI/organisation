@@ -1,0 +1,17 @@
+{
+  "begriffe": {"Vorbereitungsschritt zur Planung": "Außenschritt werkzeug des Architekten vor dem Planantrag, der eine Infrastrukturlücke schließt",
+               "Endstand": "Commit der Integration der letzten Story des Ziels in den lokalen Hauptzweig des Produkts organisation, belegt durch deren Ketteneintrag; je Ziel ein eigener"},
+  "zeilen": [
+    {"faehigkeit": "`datei_kopieren`", "erkennung": "argv[0] = `cp`", "zuordnung": "Werkzeug Bash, Befehl beginnt mit `cp `", "ersatzweg": "–"},
+    {"faehigkeit": "`pruefsumme`", "erkennung": "argv[0] ∈ {`shasum`, `sha256sum`}", "zuordnung": "Werkzeug Bash, Befehl beginnt mit `shasum ` oder `sha256sum `", "ersatzweg": "–"},
+    {"faehigkeit": "`datei_loeschen`", "erkennung": "argv[0] = `rm`", "zuordnung": "Werkzeug Bash, Befehl beginnt mit `rm `", "ersatzweg": "`git -C <pfad> rm`"},
+    {"faehigkeit": "`skript_ausfuehren`", "erkennung": "argv[0] = `python3` und ein Argument endet auf `.py`", "zuordnung": "Werkzeug Bash, Befehl beginnt mit `python3 ` und nennt eine `.py`-Datei", "ersatzweg": "–"},
+    {"faehigkeit": "`netz`", "erkennung": "argv[0] ∈ {`curl`, `wget`, `nc`, `ssh`, `scp`, `sftp`, `rsync`}", "zuordnung": "Werkzeug Bash mit einem dieser Befehle; Werkzeug WebFetch", "ersatzweg": "–"},
+    {"faehigkeit": "`terminal_mensch`", "erkennung": "Verb mit Sperre `nur_mensch_im_eigenen_terminal` oder `nur_gruender_terminal` laut `k2-handlungen.yaml`", "zuordnung": "Weigerungscode `nur_mensch_im_eigenen_terminal` oder `nur_gruender_terminal`", "ersatzweg": "–"},
+    {"faehigkeit": "`ablage_go`", "erkennung": "Verb `ablegen` oder Pfad unter `ablage_go`", "zuordnung": "Werkzeug Write oder Edit auf einen Pfad unter `ablage_go`", "ersatzweg": "–"},
+    {"faehigkeit": "`schluessel`", "erkennung": "Pfad unter dem Schlüsselort des Browser-Arbeitsplatzes", "zuordnung": "Werkzeug Read auf einen Pfad unter dem Schlüsselort", "ersatzweg": "–"},
+    {"faehigkeit": "`identitaet`", "erkennung": "Verb `arbeitsplatz` oder `planpruefer`", "zuordnung": "Weigerungscode der Identitätsprüfung", "ersatzweg": "–"},
+    {"faehigkeit": "`konfiguration`", "erkennung": "Argument gleich einem Schlüsselnamen des Konfigurationsschemas des Produkts", "zuordnung": "Weigerungscode von `konfiguration_setzen`", "ersatzweg": "–"},
+    {"faehigkeit": "`fachreview_go`", "erkennung": "Story-Pfad unter `go/` mit Pflicht-Fachreview", "zuordnung": "Weigerungscode `review_nicht_noetig`", "ersatzweg": "–"}
+  ]
+}

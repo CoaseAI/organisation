@@ -1,0 +1,33 @@
+# S-739 (F-213:k2, Entscheidung 088): das Mess-Image des Container-Laufs. S-774 (F-215, Entscheidung 094): je Architektur ein eigener Pin unter digests (arm64:
+# Firmen-Mac, amd64: Rechner 1). Ein Pin ist die Image-ID (sha256:<64 hex>) des mit plattformen/messcontainer/bauen.py gebauten Images; ein Tag allein zählt nicht,
+# ein leerer Pin heißt: Auf dieser Architektur zählt kein Container-Lauf (plattformen/container_lauf.py weist ab). Er wird nach dem Bau (Außenschritt, Netz nötig)
+# eingetragen. Bau: Linux in Colima auf dem Firmen-Mac (amd64 mit --platform linux/amd64), Python 3.14, Pakete aus model/pruefumgebung.txt, fester Messausführer
+# plattformen/messcontainer/messausfuehrer.py.
+# U13bc (U13ba-F2 = (a), Eintrag 116): Die Gegenmessung einer Stichprobe (S-748) läuft in diesem Container nur auf einem Firmenrechner mit Docker (macos).
+# Ohne Docker (linux, wsl, Main) misst sie auf dem jeweils anderen Messrechner aus model/abschnitte/messrechner.yaml, mit dessen Pin aus digests.
+messimage:
+  name: coase-messimage
+  kontext: colima
+  python: "3.14"
+  pruefumgebung: model/pruefumgebung.txt
+  messausfuehrer: plattformen/messcontainer/messausfuehrer.py
+  # S-789: Prozesse im Container des Firmen-Macs: `default` (alle Kerne) oder 1 bis 64; ohne den Schlüssel ein Prozess. Gruender legt den Wert fest.
+  # S-793 (Wort Gruender 09.12.: „Beim Mac bitte 6 Plätze“): 6 Prozesse.
+  parallel: 6
+  # AS-406 (08.12.2026, S-773, Entscheidung 093): mit git 2.47.3, arm64; Basis python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604.
+  # Messausführer unverändert seit AS-380 (ausfuehrer_sha256 272fce6d366c41263f17b828e94006541075f5cda6aa86361bdd35c8828556fa).
+  # AS-410 (08.12.2026, S-774, Entscheidung 094): amd64 aus derselben Bauvorschrift und Basis auf dem Firmen-Mac mit --platform linux/amd64 (BuildKit), git 2.47.3,
+  # gleicher ausfuehrer_sha256.
+  # AS-419 (09.12.2026, S-788, Entscheidung 096): arm64 neu mit git 2.53.0 aus dem Quellarchiv, gleiche Basis und gleicher ausfuehrer_sha256.
+  # AS-421 (09.12.2026, S-788): amd64 neu mit git 2.53.0, nativ auf Messrechner 1 (x86_64; unter Emulation brach der Bau ab), gleiche Bauvorschrift, Basis und
+  # gleicher ausfuehrer_sha256.
+  # AS-432 (10.12.2026, S-795, Entscheidung 097): beide Architekturen neu mit der Isolationsprobe, Stand story/S-795 b8037c75, gleiche Basis, git 2.53.0;
+  # arm64 auf dem Firmen-Mac, amd64 nativ auf Messrechner 1. ausfuehrer_sha256 02d3ebaaad186b9199291d2026d0ded7d9642039ee9c9e5d9423820dbdf6aec2,
+  # isolationsprobe_sha256 7d7216000cd808b12c9314feba3f58091004981c2df2715b93dc1982822a7594; Probe im echten Container je Architektur: gesperrt, Exit 0.
+  # O169 (OPL-169, 15.12.2026, Eintrag 119): Die Bauvorschrift hat procps bekommen (ps).
+  # AS-470 (17.12.2026, S-854, O169/procps): beide Pins neu aus der Bauvorschrift 79497f36, arm64 nativ auf MR2, amd64 nativ auf MR1, Kontext default (colima entfällt
+  # nach dem Umzug); ps im Image: procps-ng 4.0.4 (Prüfausgabe `ps --version` in AS-470); ausfuehrer_sha256 und isolationsprobe_sha256 unverändert (siehe AS-432).
+  # Vorher (ohne ps): arm64 53b2c8a6, amd64 0fb430bc.
+  digests:
+    arm64: "sha256:4c7425155fed682b0be2ec45808355e5b001bcb81015ab1c538583639d3f6dae"  # AS-470, ps procps-ng 4.0.4
+    amd64: "sha256:e4c2099d765ffaa7385a688f815d4a636d2d3f09594ec8879b4f4d7e15669ff1"  # AS-470, ps procps-ng 4.0.4

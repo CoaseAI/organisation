@@ -1,0 +1,6 @@
+# Bekannt rote Tests der drei Suiten (Patch 0.16.7, W1/W2). Gelesen von operator/werkzeuge/suiten_pruefen.py ohne --basis.
+# Je Zeile: <Testname> | <geklärte Ursache> | <JJJJ-MM-TT>. Testname wie in der Ausgabe des Werkzeugs: modul.Klasse.test, mit Untertest-Teil nur für einen
+# einzelnen Untertest; ohne ihn deckt die Zeile alle Untertests des Tests. Eine Zeile ohne geklärte Ursache gehört nicht hierher.
+# Skips: <suite>:uebersprungen=<n> deckt höchstens n übersprungene Tests der Suite. Pseudotests (<suite>:…) deckt nur diese Liste, auch mit --basis.
+# Stand 0.16.7: leer. Die sieben roten Tests der Auto-Wartung (test_git_konfiguration.AutoWartung, 6 Untertests, und
+# test_integration.Abgleich.test_auto_wartung_startet_beim_holen_keinen_befehl) sind behoben, nicht eingetragen (CHANGELOG 0.16.7, W2).

@@ -1,0 +1,14 @@
+id: abnahmepruefer
+version: "0.1"
+typ: QS
+zweck: Abnahmegremium Q5 – prüft neue Teams und Einheiten bei Gründung, Arbeitsbereitschaft und Abschluss aus einer Sicht; auch die Querschnittseinheit (Richtung Gruender, N7)
+chain_links: [GRE]
+autonom: [maturity.gate.assess, maturity.gate.report]
+freigabe: []
+tabu: [maturity.gate.result, qa.holdout.read, write.line_artifact]
+faehigkeiten: []
+perspective_default: {style: analysis, experience: experienced, orientation: inward, initiative: proposing}
+model_family_default: anthropic
+modell: claude-sonnet-5-6
+werkzeuge: pruefung_aussen
+impact_assessment: {risikoklasse_max: R1, betroffene: [Teams], rueckfall: Einheiten-Tandem}

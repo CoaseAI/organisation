@@ -1,0 +1,7 @@
+{
+  "_regel": "S-453 (Z-38 A-k12, E-25): Richtsätze in USD je Story und je Außenschritt, gelesen von tagesprotokoll.py. platzhalter true: Der Wert ist noch nicht gesetzt (usd 0) und darf nicht als Grenze gelten. Den Wert je Story (E-22) setzt der Einspieltermin 0.18.7; dann platzhalter false und usd größer 0.",
+  "richtsaetze": {
+    "je_story": {"usd": 4.41, "platzhalter": false},
+    "je_aussenschritt": {"usd": 0, "platzhalter": true}
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dashboard-Export (Kennzahlen der Firma, Story S-87)",
+  "type": "object",
+  "required": ["zeit", "version", "stop", "rahmen", "kette", "backlog", "freigaben", "aussenschritte", "laeufe", "sperren", "aktive_laeufe",
+               "einwaende_offen", "meinungen", "verworfen", "einschraenkungen", "fuer_menschen", "summen", "budget", "steuerung_rest_usd",
+               "verweigert_je_art", "guard_sperren", "ampel"],
+  "properties": {
+    "zeit": {"type": "string"},
+    "version": {"type": "string"},
+    "stop": {"type": "boolean"},
+    "rahmen": {"type": "string"},
+    "ampel": {"type": "string"},
+    "kette": {
+      "type": "object",
+      "required": ["ok", "eintraege"],
+      "properties": {"ok": {"type": "boolean"}, "eintraege": {"type": "integer"}}
+    },
+    "backlog": {
+      "type": "array",
+      "items": {"type": "array", "items": [{"type": "string"}, {"type": "string"}, {"type": "integer"}], "minItems": 3, "maxItems": 3}
+    },
+    "freigaben": {"type": "array", "items": {"type": "object"}},
+    "aussenschritte": {"type": "array", "items": {"type": "object"}},
+    "laeufe": {"type": "array", "items": {"type": "object"}},
+    "sperren": {"type": "array", "items": {"type": "object"}},
+    "aktive_laeufe": {"type": "array"},
+    "einwaende_offen": {"type": "integer"},
+    "meinungen": {"type": "integer"},
+    "verworfen": {"type": "array", "items": {"type": "object"}},
+    "einschraenkungen": {"type": "array", "items": {"type": "object"}},
+    "fuer_menschen": {"type": "object"},
+    "summen": {
+      "type": "object",
+      "required": ["laeufe", "kosten", "dauer", "fehler"],
+      "properties": {"laeufe": {"type": "integer"}, "kosten": {"type": "number"}, "dauer": {"type": "number"}, "fehler": {"type": "number"}}
+    },
+    "budget": {"type": "array", "items": {"type": "object", "required": ["einheit", "topf"], "properties": {"einheit": {"type": "string"}, "topf": {"type": "string"}}}},
+    "steuerung_rest_usd": {"type": "number"},
+    "verweigert_je_art": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2}},
+    "guard_sperren": {"type": "array", "items": {"type": "object"}},
+    "beim_architekten": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kennung", "art", "alter_h", "seit", "grundlage"],
+        "properties": {"kennung": {"type": "string"}, "art": {"type": "string"}, "seit": {"type": "string"}, "grundlage": {"type": "string"}}
+      }
+    },
+    "etappen": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["planung", "etappe", "stories", "abgenommen", "abschluss_features", "abschluss_erfuellt", "abschluss_gesamt", "zustand"],
+        "properties": {"planung": {"type": "string"}, "etappe": {"type": "integer"}, "stories": {"type": "integer"}, "abgenommen": {"type": "integer"},
+                       "abschluss_features": {"type": "array", "items": {"type": "string"}}}
+      }
+    }
+  }
+}

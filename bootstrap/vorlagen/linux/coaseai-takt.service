@@ -1,0 +1,33 @@
+# Der Takt als systemd-User-Unit unter Linux/WSL (U9a, Umzug WSL), Gegenstück zu de.coaseai.firma.takt.plist. Anleitung: README.md in diesem Ordner.
+# Vorlage: Platzhalter durch absolute Pfade ersetzen, beide ohne Leerzeichen und ohne Prozentzeichen (systemd trennt ExecStart an Leerzeichen und
+# liest das Prozentzeichen als Kennzeichner), dann ablegen unter ~/.config/systemd/user/.
+#   {{FIRMA}}           dein Firmenordner (dort liegt ./firma), wie in der Plist
+#   {{CLAUDE_BIN_DIR}}  der Ordner von claude: dirname "$(command -v claude)"
+# Ersatz für die Schlüssel der Plist:
+#   ProgramArguments            -> ExecStart, der Wrapper ./firma mit takt und der Option dauer; der Wrapper setzt COASE_HOME selbst
+#   WorkingDirectory            -> WorkingDirectory, gleich
+#   EnvironmentVariables        -> je Variable eine Zeile Environment: PATH und PYTHONUNBUFFERED wie dort, dazu COASE_DIENST (daran erkennt `cli._start_vermerken` die Herkunft `systemd`, U9b)
+#   KeepAlive SuccessfulExit    -> Restart on-failure: Neustart nur nach einem Ende mit Fehler, nicht nach Exit 0
+#   ThrottleInterval 60         -> RestartSec 60, dazu StartLimitIntervalSec 0 (keine Startgrenze, wie launchd)
+#   ExitTimeOut 60              -> TimeoutStopSec 60 mit KillMode mixed: SIGTERM erst an den Takt, er bucht die Läufe, danach beendet systemd hart
+#   RunAtLoad                   -> WantedBy default.target (enable)
+#   StandardOutPath             -> keins, das Log steht im Journal: journalctl --user -u coaseai-takt
+# Geprüft von LR34 (operator/uebergabe/linter/lint_model.py).
+[Unit]
+Description=coaseAI Takt (Dauerlauf)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory={{FIRMA}}
+ExecStart={{FIRMA}}/firma takt --dauer
+Environment=PATH={{CLAUDE_BIN_DIR}}:/usr/bin:/bin:/usr/sbin:/sbin
+Environment=PYTHONUNBUFFERED=1
+Environment=COASE_DIENST=coaseai-takt
+Restart=on-failure
+RestartSec=60
+KillMode=mixed
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

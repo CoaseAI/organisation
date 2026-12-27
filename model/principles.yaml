@@ -1,0 +1,169 @@
+# Die Prinzipien U1 bis U16 gelten ausnahmslos; ändern kann sie nur Gruender mit einer L2-Entscheidung.
+# gruppe: Richtung Gruender 2026-11-01 (organisation, technik: Architekt; steuerung: Gruender und Sparring, gepflegt vom Stabs-Agenten).
+principles:
+  - id: U1
+    gruppe: organisation
+    text: Kein Agent trägt ein A.
+    herkunft: Invariante 1
+    checked_by: [LR1]
+  - id: U2
+    gruppe: technik
+    text: Einheitliche Fachlichkeit ist eine Plattform; Agenten rechnen keine Werte von Bedeutung selbst.
+    herkunft: Richtung Gruender für gewisse einheitliche Themen (MCP); Ausdehnung Vorschlag; 09 Q15
+    checked_by: [review, "Phase 1: Gateway-Pflicht"]
+  - id: U3
+    gruppe: technik
+    text: Jede Plattform hat ein Owner-Team im Querschnitt.
+    herkunft: Richtung Gruender am Beispiel Controlling; Verallgemeinerung Vorschlag; Buch S. 393
+    checked_by: [LR9]
+  - id: U4
+    gruppe: organisation
+    text: Plattformen entlasten, ohne Verantwortung abzunehmen; keine stellvertretende Bestätigung von Pflichten.
+    herkunft: Buch S. 393; 03 3.2
+    checked_by: [LR4, "reservierter Name compliance.confirm.on_behalf"]
+  - id: U5
+    gruppe: technik
+    text: Jede Übergabe zwischen Teams läuft über den Übergabe-Bus.
+    herkunft: Richtung Gruender (Queueing gegen Doppelarbeit); „jede Übergabe“ Vorschlag
+    checked_by: ["Phase 0: Konvention (Issues)", "Phase 1: P2 einziger Weg"]
+  - id: U6
+    gruppe: technik
+    text: Eine Quelle je Wahrheit; Soll-Modell im SPOT, Ist in der Plattform.
+    herkunft: Richtung Gruender (ein Single Point of Truth); „eine Quelle je Wahrheit“ Vorschlag
+    checked_by: [LR13]
+  - id: U7
+    gruppe: organisation
+    text: Wer eine Plattform betreibt, prüft sie nicht.
+    herkunft: 09 Kette K4/K5
+    checked_by: [LR9, "reservierter Name platform.assess.own"]
+  - id: U8
+    gruppe: technik
+    text: Entscheidungen, Belege, Befunde und Übergaben sind append-only.
+    herkunft: README; 03 3.2
+    checked_by: ["Phase 0: Git-Historie, Branch-Schutz", "Phase 2: S3 Object Lock"]
+  - id: U9
+    gruppe: technik
+    text: Restriktiv gewinnt; Policies kaskadieren nach unten nur enger.
+    herkunft: Invariante 2; 03 1.1
+    checked_by: [LR6, "Phase 2: SCP-Kaskade"]
+  - id: U10
+    gruppe: technik
+    text: Kill-Switch je Agent, Team, Einheit und Plattform, monatlich getestet.
+    herkunft: Sicherheitsrichtlinie Nr. 10
+    checked_by: [LR1, Testprotokoll]
+  - id: U11
+    gruppe: organisation
+    text: Werkzeuge transportieren Managementphilosophie; eine Plattform fordert Eigenverantwortung ein, sie kontrolliert nicht.
+    herkunft: Buch S. 404
+    checked_by: [review]
+  - id: U12
+    gruppe: organisation
+    text: Mut zur Redundanz unter Prämissen; ein Team darf eine eigene Lösung bauen, wenn es die Kosten trägt und die Schnittstelle bedient.
+    herkunft: Buch S. 157 ff., 404
+    checked_by: ["Controlling: Kosten auf der Kostenstelle des Teams"]
+  - id: U13
+    gruppe: steuerung
+    text: Kennzahlen über Personen sieht nur die Person.
+    herkunft: Invariante 7
+    checked_by: ["reservierter Name people.metrics.individual"]
+  - id: U14
+    gruppe: technik
+    text: Welche Befugnis gilt, bestimmt die Plattform aus Absender, Rolle und Mandat; was ein Agent über sich selbst angibt, zählt nicht.
+    herkunft: Eine Selbstauskunft ließe sich durch fremden Text verfälschen.
+    checked_by: [LR2, "Phase 1: Launcher setzt Identität, Gateway prüft"]
+  - id: U15
+    gruppe: technik
+    text: Was sich nicht zurücknehmen lässt, braucht einen Auftrag von anderer Stelle; der Entscheider legt ihn nicht selbst an, und das Werkzeug prüft vor der Ausführung, dass er vorliegt.
+    herkunft: So entscheidet über eine endgültige Wirkung nie eine Stelle allein.
+    checked_by: [LR8, "Phase 1: Werkzeug-Guard"]
+  - id: U16
+    gruppe: technik
+    text: Ist eine Prüfung unklar, gilt sie als nicht bestanden; der übrige Betrieb läuft trotzdem weiter.
+    herkunft: Ein falsches Ja schadet mehr als eine Wiederholung, und ein einzelner Fehler soll nicht die ganze Firma anhalten.
+    checked_by: ["Phase 1: Plattformtests"]
+  # Weitere Prinzipien von Gruender (2026-11-01). Nicht als unumstößlich gesetzt; Stand und offene Fragen: internes Dokument
+  - id: RP1
+    gruppe: organisation
+    text: Agenten dürfen selbst Strukturen bauen, um Doppelaufwände zu reduzieren (neue Agenten, Skills, Plattformen im Querschnitt), im Rahmen des Budgets ohne Einzelfreigabe (N17); sie liegen im Laufzeit-Register, das Gerüst ändert ein gemergter Pull Request.
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review, "Budget je Einheit"]
+  - id: RP2
+    gruppe: organisation
+    text: Regelbrecher - eine Rahmenbedingung wird herausgenommen oder anders interpretiert, auch im Betrieb, wenn das Team ein deutlich besseres Ergebnis sieht; unumstößliche Regeln bleiben (policies/unumstoesslich.yaml, N9, N12).
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review]
+  - id: RP3
+    gruppe: organisation
+    text: Unsinnige Regeln - Überzeugung nach hinten priorisieren - Spiegel der Folgsamkeit (Lesart offen, Frage N9).
+    herkunft: Richtung Gruender 2026-11-01; Buch S. 471, 505 f.
+    checked_by: [review, "Kennzahl regeln_nach_hinten"]
+  - id: RP4
+    gruppe: organisation
+    text: Sich selbst auflösen - Einheiten-AM oder -PO bzw. Team-AM und -PO bringen über den Stabs-Agenten den Vorschlag ein, ein Team wegzuoptimieren.
+    herkunft: Richtung Gruender 2026-11-01; Buch S. 428, 443 ff.
+    checked_by: [review, "Kennzahl aufloesungsvorschlaege"]
+  - id: RP5
+    gruppe: organisation
+    text: Leitstand ist das Einheiten-Tandem mit größerem Mandat, danach schauen sich Gruender und das Sparring die Fälle an; bei Konflikten zwischen Einheiten oder im Tandem entscheiden sie (N10); die Autonomiestufen gelten auch für das Tandem.
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review]
+  - id: RP6
+    gruppe: technik
+    text: Ein Chaos-Monkey-Team im Querschnitt stört das laufende System und prüft, ob die Mechanismen greifen (N13).
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review, "Kennzahl chaos_mechanismen_bestanden"]
+  - id: RP7
+    gruppe: organisation
+    text: Die Trennung von Planen, Erarbeiten und Prüfen läuft innerhalb des Teams (PO, Agility Master, Umsetzungsteam), auch auf Einheitenebene.
+    herkunft: Richtung Gruender 2026-11-01; Buch S. 289 f., 46 f.
+    checked_by: [LR2, review]
+  - id: RP8
+    gruppe: steuerung
+    text: Je Einheit ein Budget, Teil des Berichts, vom Stabs-Agenten wöchentlich mit abgestimmt und dagegen gemessen; reicht das Budget der Querschnittseinheit nicht für die beauftragten Querschnittsagenten, wird eskaliert.
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review, "Kennzahl budget_je_einheit"]
+  - id: RP9
+    gruppe: technik
+    text: Lokal laufen Plattformen als MCP-Server auf dem Rechner oder als Python-Skripte.
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review]
+  - id: RP10
+    gruppe: steuerung
+    text: Der Stabs-Agent arbeitet Gruender und dem Sparring zu und entscheidet selbst nur, was der von beiden vorgegebene Rahmen zulässt (N5).
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review, LR3]
+  - id: RP11
+    gruppe: organisation
+    text: Jedes Team hat immer einen PO, immer einen Agility Master und ein ausgewogenes Umsetzungsteam mit höchstens sieben Agenten.
+    herkunft: Richtung Gruender 2026-11-01; Buch S. 288, 291
+    checked_by: [LR17]
+  - id: RP12
+    gruppe: organisation
+    text: Wertschöpfungsketten sind Teil der Ablauforganisation; Teams arbeiten darin auch über Einheiten hinweg zusammen.
+    herkunft: Richtung Gruender 2026-11-01; Buch S. 136–140, 411–429
+    checked_by: [review, "Kennzahl durchlauf_je_kette"]
+  - id: RP13
+    gruppe: organisation
+    text: Plattformen reduzieren Doppelaufwände, Motivation Tokenkosten; das ist nicht zwingend und wird gesund abgewogen.
+    herkunft: Richtung Gruender 2026-11-01; Buch S. 157–162, 399, 403
+    checked_by: [review, "Kennzahl kosten_je_ergebnis"]
+  - id: RP14
+    gruppe: steuerung
+    text: Kognitives Budget und Geldbudget sind getrennt; Fixkosten und variable Kosten werden anteilig auf die Agenten umgelegt, dazu Tokens in Euro und ein Gesamtbudget je Unternehmensziel; jede Einheit bekommt zusätzlich Budget für Weiterentwicklung (N8, N21).
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review, "Kennzahl budget_je_einheit", "Kennzahl kognitives_budget"]
+  - id: RP15
+    gruppe: steuerung
+    text: Unternehmensziele gelten zwölf Monate in zwei oder vier Etappen, eine Unternehmensiteration läuft drei oder sechs Monate; ein übergeordneter Takt hat mindestens zwei Iterationen der untergeordneten Ebene (N20).
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [LR18]
+  - id: RP16
+    gruppe: organisation
+    text: Einheiten-PO und Einheiten-AM führen, indem sie den Teams zuarbeiten; das Einheitenteam unterstützt die Teamebene; PO und AM haben je eigene Termine mit den Team-PO beziehungsweise Team-AM ihrer Einheit, jeweils höchstens neun (N19).
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [review]
+  - id: RP17
+    gruppe: technik
+    text: Ein Agent kann mehrere Instanzen haben, die Identität bleibt eindeutig.
+    herkunft: Richtung Gruender 2026-11-01
+    checked_by: [LR2, "Launcher sperrt je Identität und Gegenstand"]

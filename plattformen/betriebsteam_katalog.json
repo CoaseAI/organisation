@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "hinweis": "S-571 (Z-40 k2, H-12): Katalog des Betriebsteams. Ein Eintrag ist ein vorab genehmigter Standard-Change für genau eine Lücke: id, leistung, art (recht, werkzeug, ablage_go oder konfiguration), faehigkeit und genehmiger (ein Mensch oder ein Agent außerhalb des Betriebsteams, nie der Bearbeiter). Ohne Eintrag gibt es keinen Standard-Change. Einträge und Genehmiger setzt der Gründer; eine Änderung dieser Datei ist ein größerer Change.",
+  "eintraege": []
+}

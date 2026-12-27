@@ -1,0 +1,19 @@
+# Verpackungspfade: <rolle> <pfad>. Beim Bau aus dem Inhalt geschrieben.
+zugriffsprotokoll paket/zugriffsprotokoll-und-messmethode.md
+changelog CHANGELOG.md
+anleitung paket/firma-gruenden.md
+beispielziel paket/beispielziel.md
+bootstrap-paket paket/firma_gruenden.py
+test-bootstrap-paket bootstrap/tests/test_firma_gruenden.py
+blueprint-v02-readme templates/blueprint-v0.2/README.md
+blueprint-v02-einheiten templates/blueprint-v0.2/einheiten.yaml
+blueprint-v02-teams templates/blueprint-v0.2/teams.yaml
+test-blueprint-v02 bootstrap/tests/test_blueprint_v02.py
+manifest paket/manifest.txt
+verpackungspfade paket/verpackungspfade.txt
+pfadlisten-pruefung paket/pfadlisten_pruefen.py
+test-pfadlisten bootstrap/tests/test_paket_pfadlisten.py
+bootstrap-start-anleitung bootstrap/START.md
+bootstrap-spawn bootstrap/spawn.py
+test-bootstrap-erzeugen bootstrap/tests/test_erzeugen.py
+vorlage-initialisierung bootstrap/vorlagen/commands/initialisierung.md

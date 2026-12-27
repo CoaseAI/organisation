@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "hinweis": "S-625 (H-9; Z-38 A-k21; Nachholung zu S-412, D-155): die 7 Praedikate aus der Vorgabe des Architekten (vorgabe-h9-praedikate.md). Jede Zeile hat entweder eine Rechenregel aus Feldern (regel; Operatoren wie in praedikate.json) oder ist die Wahl einer benannten Rolle mit Code (wahl). Die Codes hier sind die feste Liste fuer das Entscheidungsprotokoll, keine Bus-Codes aus model/codes.yaml. herkunft nennt je Fakt das Feld der Plattform; wo es keines gibt, liefert der Aufrufer den Fakt. Welche Rolle waehlt und wie die Regeln lauten, wo die Vorgabe es offen laesst, ist eine Annahme und steht in der quelle der Zeile. Die Plattform wertet die Zeilen noch nicht aus (Lint in C-E4).",
+  "fakten": {
+    "abhaengigkeit_kreise": {"typ": "zahl", "bedeutung": "Kreise in den Abhaengigkeiten, die die Arbeit der Einheit enthalten", "herkunft": "kein Feld; der Aufrufer zaehlt aus der Tabelle abhaengigkeiten"},
+    "k10_luecken_ohne_ausweg": {"typ": "zahl", "bedeutung": "k10-Luecken ohne Ausweg in der Arbeit der Einheit", "herkunft": "kein Feld; liefert der Aufrufer"},
+    "richtwert": {"typ": "zahl", "bedeutung": "Richtwert der Arbeit der Einheit, ganze Zahl in derselben Einheit wie budget_b", "herkunft": "kein Feld; liefert der Aufrufer"},
+    "budget_b": {"typ": "zahl", "bedeutung": "B, gegen das der Richtwert gehalten wird", "herkunft": "kein Feld; liefert der Aufrufer"},
+    "freigabeart": {"typ": "text", "bedeutung": "Art der Freigabe, die der Impuls beruehrt, leer ohne Freigabe", "herkunft": "freigaben.art; Werte nach freigabe.NUR_GRUENDER_ERTEILT"},
+    "wirkung": {"typ": "text", "bedeutung": "Wirkung nach aussen dessen, was der Impuls beruehrt", "herkunft": "Feld wirkung am Aussenschritt (S-414); Werte nach aussen.WIRKUNGEN"},
+    "feature_felder_geaendert": {"typ": "zahl", "bedeutung": "Felder eines Features, die der Impuls aendert", "herkunft": "kein Feld; der Aufrufer zaehlt"},
+    "kanten_ueber_einheitsgrenze": {"typ": "zahl", "bedeutung": "Kanten (Abhaengigkeiten) des Impulses zwischen zwei Einheiten", "herkunft": "kein Feld; der Aufrufer zaehlt aus abhaengigkeiten und eintraege.einheit"},
+    "runde": {"typ": "zahl", "bedeutung": "Laufende Runde", "herkunft": "eintraege.runde (Annahme: gemeint ist die Runde der Story)"},
+    "runde_gescheitert": {"typ": "wahrheit", "bedeutung": "Die laufende Runde ist gescheitert", "herkunft": "kein Feld; liefert der Aufrufer"},
+    "schritte_ohne_impulsgeber": {"typ": "zahl", "bedeutung": "Folgeschritte zum Impuls, ueber die der Impulsgeber nicht beteiligt oder benachrichtigt wurde", "herkunft": "kein Feld; der Aufrufer zaehlt"},
+    "verschiebungen": {"typ": "zahl", "bedeutung": "Bisherige Verschiebungen des Gegenstands", "herkunft": "Annahme: Zaehler je Gegenstand; termine.verschiebungen zaehlt nur Termine, deren Grenze (bus.MAX_VERSCHIEBUNGEN) bleibt unberuehrt"}
+  },
+  "codes": {
+    "h9.konkurrierendes_ziel": "Zwei Ziele werden als konkurrierend eingestuft",
+    "h9.teamkonflikt": "Zwischen Teams wird ein Konflikt festgestellt",
+    "h9.rolle_gewaehlt": "Eine Rolle wird nach Profil und Auslastung als erste passende gewaehlt"
+  },
+  "praedikate": [
+    {"id": "nicht_umsetzbar_kreis", "nummer": 1, "bedeutung": "Nicht umsetzbar, weil die Abhaengigkeiten einen Kreis bilden", "quelle": "Vorgabe H-9 Nr. 1, Beispiel Kreis",
+      "regel": {"fakt": "abhaengigkeit_kreise", "mindestens": 1}},
+    {"id": "nicht_umsetzbar_richtwert", "nummer": 1, "bedeutung": "Nicht umsetzbar, weil der Richtwert ueber B liegt", "quelle": "Vorgabe H-9 Nr. 1, Beispiel Richtwert ueber B",
+      "regel": {"fakt": "richtwert", "ueber": "budget_b"}},
+    {"id": "nicht_umsetzbar_k10_luecke", "nummer": 1, "bedeutung": "Nicht umsetzbar, weil eine k10-Luecke keinen Ausweg hat", "quelle": "Vorgabe H-9 Nr. 1, Beispiel k10-Luecke ohne Ausweg",
+      "regel": {"fakt": "k10_luecken_ohne_ausweg", "mindestens": 1}},
+    {"id": "gruender_freigabeart", "nummer": 2, "bedeutung": "Der Impuls beruehrt eine Freigabe, die nur Gruender erteilt", "quelle": "Vorgabe H-9 Nr. 2; Annahme: nur beim Gruender liegt, was nur Gruender erteilt (freigabe.NUR_GRUENDER_ERTEILT)",
+      "regel": {"fakt": "freigabeart", "in": ["architekt", "organisation", "kriterium"]}},
+    {"id": "gruender_wirkung_aussen", "nummer": 2, "bedeutung": "Der Impuls beruehrt etwas mit Wirkung nach aussen", "quelle": "Vorgabe H-9 Nr. 2; Annahme: jede Wirkung ausser keine liegt beim Gruender (aussen.WIRKUNGEN)",
+      "regel": {"fakt": "wirkung", "in": ["veroeffentlichung", "kundenkontakt", "zahlung", "merge"]}},
+    {"id": "betrifft_feature", "nummer": 3, "bedeutung": "Der Impuls betrifft ein Feature", "quelle": "Vorgabe H-9 Nr. 3, Beispiel Aenderung an einem Feature-Feld",
+      "regel": {"fakt": "feature_felder_geaendert", "mindestens": 1}},
+    {"id": "betrifft_andere_einheit", "nummer": 3, "bedeutung": "Der Impuls betrifft eine andere Einheit", "quelle": "Vorgabe H-9 Nr. 3, Beispiel Kante ueber die Einheitsgrenze",
+      "regel": {"fakt": "kanten_ueber_einheitsgrenze", "mindestens": 1}},
+    {"id": "konkurrierendes_ziel", "nummer": 4, "bedeutung": "Ein Ziel konkurriert mit einem anderen", "quelle": "Vorgabe H-9 Nr. 4; Annahme: der Stab waehlt, er legt die Ziele an",
+      "wahl": {"rolle": "Stab", "code": "h9.konkurrierendes_ziel"}},
+    {"id": "konflikt_zwischen_teams", "nummer": 4, "bedeutung": "Zwischen Teams besteht ein Konflikt", "quelle": "Vorgabe H-9 Nr. 4; Annahme: der E-PO waehlt, er priorisiert die Teams seiner Einheit",
+      "wahl": {"rolle": "E-PO", "code": "h9.teamkonflikt"}},
+    {"id": "erste_passende_rolle", "nummer": 5, "bedeutung": "Welche Rolle nach Profil und Auslastung die erste passende ist", "quelle": "Vorgabe H-9 Nr. 5; Annahme: Wahl des T-PO, weil keine Reihenfolge und kein Mass der Auslastung vorgegeben sind",
+      "wahl": {"rolle": "T-PO", "code": "h9.rolle_gewaehlt"}},
+    {"id": "scheitert_runde_4", "nummer": 6, "bedeutung": "Es scheitert Runde 4 oder eine spaetere", "quelle": "Vorgabe H-9 Nr. 6; Annahme: eine spaeter gescheiterte Runde zaehlt mit",
+      "regel": {"alle": [{"fakt": "runde", "mindestens": 4}, {"fakt": "runde_gescheitert", "gleich": true}]}},
+    {"id": "impulsgeber_eingebunden", "nummer": 6, "bedeutung": "Der Impulsgeber ist bei jedem Folgeschritt eingebunden geblieben", "quelle": "Vorgabe H-9 Nr. 6; Annahme: eingebunden heisst, kein Folgeschritt ohne Beteiligung oder Nachricht",
+      "regel": {"fakt": "schritte_ohne_impulsgeber", "gleich": 0}},
+    {"id": "verschieben_erlaubt", "nummer": 7, "bedeutung": "Noch einmal verschieben ist erlaubt: bisher wurde nicht verschoben", "quelle": "Vorgabe H-9 Nr. 7: hoechstens einmal verschieben",
+      "regel": {"fakt": "verschiebungen", "gleich": 0}}
+  ]
+}

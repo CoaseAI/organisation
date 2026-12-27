@@ -1,0 +1,18 @@
+# Einheit O – Organisation: die agentenbasierte Organisation als Produkt (Beschreibung, Architektur, Bootstrap, Versionierung). Richtung Gruender 2026-11-11 (E3, Eintrag 052): Tandem mit eigenem Mandat, Team O1 im Gerüst, arbeitet dem Architekten zu.
+id: O
+name: Organisation (agentenbasierte Organisation als Produkt)
+linie: organisation
+status: draft
+tandem:
+  po_agent: einheit-o-po
+  teamcoach_agent: einheit-o-teamcoach
+teams: [O1]
+korridor_ref: decisions/
+mehrwertfunktionen:
+  - funktion: Impediments auflösen
+    kpi: entlastung_teams
+  - funktion: Orientierung geben (taktische Leitplanken, nur das Was)
+    kpi: leitplanken_je_takt
+  - funktion: Informationen verdichten (Einheitenbericht)
+    kpi: gruender_minuten_je_auftrag
+budget: {betrieb: festzulegen, weiterentwicklung: festzulegen}   # Richtung Gruender 2026-11-01 (N8); Beträge nur in P1 (Freigabe Art budget, Eintrag 052)

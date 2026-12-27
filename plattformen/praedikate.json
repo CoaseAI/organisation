@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "hinweis": "S-412 (H-9; Z-38 A-k21): Praedikate der Zustaende und Bedingungen zu uebergaenge.json und uebergaenge_warten.json, abgeleitet aus backlog.py, planung.py und freigabe.py. Das Feld wenn einer Tabellenzeile nennt Praedikate, die alle gelten muessen. Sie sind notwendig, nicht hinreichend: Rollen, Pflichtfelder, Pruefungen und Sperren ausserhalb dieser Liste prueft weiter die Plattform. Die Fakten liefert der Aufrufer; dieses Modul liest keine Datenbank. Operatoren: gleich, in, mindestens, spaetestens (Zeit eines Fakts nicht nach der eines zweiten), ueber (Zahl eines Fakts echt groesser als die eines zweiten, S-625), alle, praedikat.",
+  "fakten": {
+    "status": {"typ": "text", "bedeutung": "Status des Eintrags, der Planung, des Aussenschritts, der Freigabe oder des Termins, nach der Tabelle, zu der das Praedikat gehoert"},
+    "jetzt": {"typ": "zeit", "bedeutung": "Zeitpunkt der Auswertung"},
+    "claim_ablauf": {"typ": "zeit", "bedeutung": "Ablauf des Claims der Story"},
+    "bericht_fertig": {"typ": "wahrheit", "bedeutung": "Zur laufenden Runde liegt ein fertiger Bericht vor"},
+    "planung_status": {"typ": "text", "bedeutung": "Status der Planung der Story, leer ohne Planung"},
+    "vorgaenger_offen": {"typ": "zahl", "bedeutung": "Vorgaengerinnen der Story, weder abgenommen noch verworfen"},
+    "abhaengigkeit_offen": {"typ": "zahl", "bedeutung": "Angenommene Feature-Abhaengigkeiten der Story, deren Ziel-Feature nicht am Ende ist"},
+    "aussenschritt_offen": {"typ": "wahrheit", "bedeutung": "Die Story wartet auf einen Aussenschritt"},
+    "team_eingeschraenkt": {"typ": "wahrheit", "bedeutung": "Fuer das Team der Story gilt eine aktive Einschraenkung"},
+    "angehalten": {"typ": "wahrheit", "bedeutung": "Die Story ist ueber der Rundengrenze oder am Deckel je Runde"},
+    "einwaende_offen": {"typ": "zahl", "bedeutung": "Offene Einwaende zur laufenden Runde"},
+    "ziele": {"typ": "zahl", "bedeutung": "Ziele der Planung"},
+    "laufende_planungen": {"typ": "zahl", "bedeutung": "Planungen mit dem Ziel, weder abgeschlossen noch verworfen"},
+    "ziele_nicht_am_ende": {"typ": "zahl", "bedeutung": "Ziele der Planung, weder abgenommen noch verworfen"},
+    "ziele_weder_bereit_noch_am_ende": {"typ": "zahl", "bedeutung": "Ziele der Planung, die weder bereit noch abgenommen noch verworfen sind"},
+    "ziele_ohne_feature": {"typ": "zahl", "bedeutung": "Offene Ziele ohne Feature, das nicht am Ende ist"},
+    "einheiten_ohne_fertig": {"typ": "zahl", "bedeutung": "Beteiligte Einheiten ohne Fertig-Marke"},
+    "abdeckung_rueckhalt": {"typ": "wahrheit", "bedeutung": "Die Zielabdeckung haelt den Uebergang in die Phase teams an"},
+    "p2_offen": {"typ": "zahl", "bedeutung": "Offenes der mehrstufigen Planung: Rollenbeitraege, Pruefberichte, Vermutungen, Halte, Barriere; ohne sie 0 (S-564)"},
+    "teams_planend": {"typ": "zahl", "bedeutung": "Teams der Planung mit lebendem Feature"},
+    "teams_ohne_fertig": {"typ": "zahl", "bedeutung": "Davon Teams ohne Fertig-Marke"},
+    "aktive_etappe_gehalten": {"typ": "wahrheit", "bedeutung": "Ein Feature haelt die aktive Etappe"},
+    "weitere_etappen": {"typ": "zahl", "bedeutung": "Spaetere Etappen, die ein Feature haelt"},
+    "gezogene_stories": {"typ": "zahl", "bedeutung": "Stories der Planung, die je gezogen wurden (fence ueber 0)"},
+    "entschieden_durch": {"typ": "text", "bedeutung": "Mensch der bisherigen Entscheidung der Freigabe, leer solange offen"},
+    "entscheider": {"typ": "text", "bedeutung": "Mensch, der jetzt entscheidet"},
+    "rote_iterationen": {"typ": "zahl", "bedeutung": "Rot beendete Iterationen der Story (I1, I2, I3)"},
+    "impuls_gegeben": {"typ": "wahrheit", "bedeutung": "Zur Story wurde nach der zweiten roten Iteration der Impuls gegeben"},
+    "wechsel_moeglich": {"typ": "wahrheit", "bedeutung": "Ein Wechsel ist moeglich"}
+  },
+  "praedikate": {
+    "story_am_ende": {
+      "art": "zustand",
+      "bedeutung": "Die Story ist abgenommen, verworfen oder onhold",
+      "quelle": "uebergaenge.json story.ende; planung.py ENDE (ohne onhold: der Code setzt onhold noch nicht, S-649)",
+      "ausdruck": {"fakt": "status", "in": ["abgenommen", "verworfen", "onhold"]}
+    },
+    "story_in_arbeit_beim_claim": {
+      "art": "zustand",
+      "bedeutung": "Die Story ist in einem Status, in dem ein Claim ablaufen kann",
+      "quelle": "backlog.py ziehen",
+      "ausdruck": {"fakt": "status", "in": ["gezogen", "in_arbeit"]}
+    },
+    "ziel_am_ende": {
+      "art": "zustand",
+      "bedeutung": "Das Ziel ist abgenommen, verworfen oder onhold",
+      "quelle": "uebergaenge.json ziel.ende; planung.py ENDE (ohne onhold: der Code setzt onhold noch nicht, S-649)",
+      "ausdruck": {"fakt": "status", "in": ["abgenommen", "verworfen", "onhold"]}
+    },
+    "ziel_ohne_laufende_planung": {
+      "art": "bedingung",
+      "bedeutung": "Keine laufende Planung enthaelt das Ziel",
+      "quelle": "freigabe.py _zuruecknehmen (ziel_in_planung)",
+      "ausdruck": {"fakt": "laufende_planungen", "gleich": 0}
+    },
+    "planung_am_ende": {
+      "art": "zustand",
+      "bedeutung": "Die Planung ist abgeschlossen, verworfen oder onhold",
+      "quelle": "uebergaenge.json planung.ende",
+      "ausdruck": {"fakt": "status", "in": ["abgeschlossen", "verworfen", "onhold"]}
+    },
+    "aussenschritt_wartet": {
+      "art": "zustand",
+      "bedeutung": "Der Aussenschritt wartet auf einen Menschen",
+      "quelle": "uebergaenge_warten.json aussenschritt (warten)",
+      "ausdruck": {"fakt": "status", "in": ["anfrage", "in_arbeit"]}
+    },
+    "freigabe_wartet": {
+      "art": "zustand",
+      "bedeutung": "Die Freigabe wartet auf einen Menschen",
+      "quelle": "uebergaenge_warten.json freigabe (warten)",
+      "ausdruck": {"fakt": "status", "in": ["offen"]}
+    },
+    "termin_wartet": {
+      "art": "zustand",
+      "bedeutung": "Der Termin ist in einem Wartezustand der Tabelle",
+      "quelle": "uebergaenge_warten.json termin (warten)",
+      "ausdruck": {"fakt": "status", "in": ["angefragt", "laeuft"]}
+    },
+    "claim_abgelaufen": {
+      "art": "bedingung",
+      "bedeutung": "Der Claim ist abgelaufen und kein fertiger Bericht liegt vor",
+      "quelle": "backlog.py ziehen (abgelaufen)",
+      "ausdruck": {"alle": [
+        {"praedikat": "story_in_arbeit_beim_claim"},
+        {"fakt": "bericht_fertig", "gleich": false},
+        {"fakt": "claim_ablauf", "spaetestens": "jetzt"}
+      ]}
+    },
+    "story_ziehbar": {
+      "art": "bedingung",
+      "bedeutung": "Planung freigegeben, nichts, worauf die Story wartet, Team nicht eingeschraenkt, Story nicht angehalten",
+      "quelle": "backlog.py ziehen; planung.py ziehbar",
+      "ausdruck": {"alle": [
+        {"fakt": "planung_status", "gleich": "freigegeben"},
+        {"fakt": "vorgaenger_offen", "gleich": 0},
+        {"fakt": "abhaengigkeit_offen", "gleich": 0},
+        {"fakt": "aussenschritt_offen", "gleich": false},
+        {"fakt": "team_eingeschraenkt", "gleich": false},
+        {"fakt": "angehalten", "gleich": false}
+      ]}
+    },
+    "ohne_offenen_einwand": {
+      "art": "bedingung",
+      "bedeutung": "Zur laufenden Runde ist kein Einwand offen",
+      "quelle": "backlog.py _kein_einwand",
+      "ausdruck": {"fakt": "einwaende_offen", "gleich": 0}
+    },
+    "einheiten_vollstaendig": {
+      "art": "bedingung",
+      "bedeutung": "Es gibt offene Ziele, jede Einheit ist fertig, jedes offene Ziel hat ein Feature, P2 hat nichts offen und die Abdeckung haelt nicht",
+      "quelle": "planung.py _einheiten_abschliessen",
+      "ausdruck": {"alle": [
+        {"fakt": "ziele_nicht_am_ende", "mindestens": 1},
+        {"fakt": "einheiten_ohne_fertig", "gleich": 0},
+        {"fakt": "ziele_ohne_feature", "gleich": 0},
+        {"fakt": "p2_offen", "gleich": 0},
+        {"fakt": "abdeckung_rueckhalt", "gleich": false}
+      ]}
+    },
+    "teams_vollstaendig": {
+      "art": "bedingung",
+      "bedeutung": "Mindestens ein Team plant, jedes planende Team ist fertig und P2 hat nichts offen",
+      "quelle": "planung.py team_fertig, nach_verwerfen",
+      "ausdruck": {"alle": [
+        {"fakt": "teams_planend", "mindestens": 1},
+        {"fakt": "teams_ohne_fertig", "gleich": 0},
+        {"fakt": "p2_offen", "gleich": 0}
+      ]}
+    },
+    "naechste_etappe_faellig": {
+      "art": "bedingung",
+      "bedeutung": "Nichts haelt die aktive Etappe, und eine spaetere Etappe hat Arbeit",
+      "quelle": "planung.py nach_abnahme",
+      "ausdruck": {"alle": [
+        {"fakt": "aktive_etappe_gehalten", "gleich": false},
+        {"fakt": "weitere_etappen", "mindestens": 1}
+      ]}
+    },
+    "letzte_etappe_beendet": {
+      "art": "bedingung",
+      "bedeutung": "Nichts haelt die aktive Etappe, und keine spaetere Etappe hat Arbeit",
+      "quelle": "planung.py nach_abnahme",
+      "ausdruck": {"alle": [
+        {"fakt": "aktive_etappe_gehalten", "gleich": false},
+        {"fakt": "weitere_etappen", "gleich": 0}
+      ]}
+    },
+    "alle_ziele_am_ende": {
+      "art": "bedingung",
+      "bedeutung": "Die Planung hat Ziele, und jedes ist abgenommen oder verworfen",
+      "quelle": "planung.py _ziele_am_ende, _neu_beginnen_wenn_bereit",
+      "ausdruck": {"alle": [
+        {"fakt": "ziele", "mindestens": 1},
+        {"fakt": "ziele_nicht_am_ende", "gleich": 0}
+      ]}
+    },
+    "offene_ziele_wieder_bereit": {
+      "art": "bedingung",
+      "bedeutung": "Es gibt offene Ziele, und jedes davon ist bereit",
+      "quelle": "planung.py _neu_beginnen_wenn_bereit",
+      "ausdruck": {"alle": [
+        {"fakt": "ziele_nicht_am_ende", "mindestens": 1},
+        {"fakt": "ziele_weder_bereit_noch_am_ende", "gleich": 0}
+      ]}
+    },
+    "ohne_ziele": {
+      "art": "bedingung",
+      "bedeutung": "Die Planung hat kein Ziel mehr",
+      "quelle": "planung.py _neu_beginnen_wenn_bereit",
+      "ausdruck": {"fakt": "ziele", "gleich": 0}
+    },
+    "ohne_gezogene_story": {
+      "art": "bedingung",
+      "bedeutung": "In der Planung wurde noch keine Story gezogen",
+      "quelle": "planung.py impuls, _gezogen",
+      "ausdruck": {"fakt": "gezogene_stories", "gleich": 0}
+    },
+    "erste_iteration_rot": {
+      "art": "bedingung",
+      "bedeutung": "Genau eine Iteration ist rot beendet",
+      "quelle": "konsequenzen.json (Z-40 k3, E-12)",
+      "ausdruck": {"fakt": "rote_iterationen", "gleich": 1}
+    },
+    "zweite_iteration_rot_ohne_impuls": {
+      "art": "bedingung",
+      "bedeutung": "Zwei Iterationen sind rot beendet, der Impuls steht aus",
+      "quelle": "konsequenzen.json (Z-40 k3, E-12)",
+      "ausdruck": {"alle": [
+        {"fakt": "rote_iterationen", "gleich": 2},
+        {"fakt": "impuls_gegeben", "gleich": false}
+      ]}
+    },
+    "zweite_iteration_rot_mit_impuls": {
+      "art": "bedingung",
+      "bedeutung": "Zwei Iterationen sind rot beendet, der Impuls ist gegeben",
+      "quelle": "konsequenzen.json (Z-40 k3, E-12)",
+      "ausdruck": {"alle": [
+        {"fakt": "rote_iterationen", "gleich": 2},
+        {"fakt": "impuls_gegeben", "gleich": true}
+      ]}
+    },
+    "dritte_iteration_rot_wechsel_moeglich": {
+      "art": "bedingung",
+      "bedeutung": "Mindestens drei Iterationen sind rot beendet, nach dem Impuls, und ein Wechsel ist moeglich",
+      "quelle": "konsequenzen.json (Z-40 k3, E-12)",
+      "ausdruck": {"alle": [
+        {"fakt": "rote_iterationen", "mindestens": 3},
+        {"fakt": "impuls_gegeben", "gleich": true},
+        {"fakt": "wechsel_moeglich", "gleich": true}
+      ]}
+    },
+    "dritte_iteration_rot_ohne_wechsel": {
+      "art": "bedingung",
+      "bedeutung": "Mindestens drei Iterationen sind rot beendet, nach dem Impuls, und kein Wechsel ist moeglich",
+      "quelle": "konsequenzen.json (Z-40 k3, E-12)",
+      "ausdruck": {"alle": [
+        {"fakt": "rote_iterationen", "mindestens": 3},
+        {"fakt": "impuls_gegeben", "gleich": true},
+        {"fakt": "wechsel_moeglich", "gleich": false}
+      ]}
+    },
+    "gruender_ueberstimmt_sparring": {
+      "art": "bedingung",
+      "bedeutung": "Das Sparring hat entschieden, und jetzt entscheidet Gruender",
+      "quelle": "freigabe.py _entscheidung_pruefen",
+      "ausdruck": {"alle": [
+        {"fakt": "entschieden_durch", "gleich": "sparring"},
+        {"fakt": "entscheider", "gleich": "gruender"}
+      ]}
+    }
+  }
+}

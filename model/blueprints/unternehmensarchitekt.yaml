@@ -1,0 +1,14 @@
+id: unternehmensarchitekt
+version: "0.2"
+typ: ARCH
+zweck: Leitender Organisationsentwickler und Laufzeit-Rolle der Firma (./firma lauf architekt mit Weg gruender oder stab, ./firma architekt interaktiv); stimmt Versionen der Organisation aus dem Produkt organisation im Rahmen zu, außerhalb legt die Plattform Gruender einen Freigabeantrag vor; steuert keine Laufzeit-Agenten (Entscheidungen 2026-11-11, E1, E2; mandates/unternehmensarchitekt.md)
+chain_links: [ARCH]
+autonom: [model.read, linter.run, impact.analyse, draft.mandate, draft.blueprint, dashboard.read.all, negotiation.request, org.version.consent]
+freigabe: [model.merge, mandate.release, platform.activate, org.version.release]
+tabu: [mandate.change.self, policy.release.self, control.assess.self, maturity.gate.result, qa.holdout.read, qa.injection.register.read, run.start.outside_launcher, run.start.during_run, org.version.consent.own_work]
+faehigkeiten: [cap.digest.compose]
+perspective_default: {style: analysis, experience: veteran, orientation: outward, initiative: proposing}
+model_family_default: anthropic
+impact_assessment: {risikoklasse_max: R1, betroffene: [alle Einheiten], rueckfall: Gruender}
+modell: claude-opus-5-6
+werkzeuge: architekt

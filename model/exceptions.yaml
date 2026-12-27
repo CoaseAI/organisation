@@ -1,0 +1,72 @@
+# Verzeichnis der zugelassenen Abweichungen von Regeln. Je Eintrag: regel, ausnahme, warum, begrenzt_durch, ablauf, freigabe (Kennung unter decisions/). LR14.
+# A-1 bis A-4: mit der Freigabe der Mandate, Richtung Gruender 2026-11-14 („alle Mandate final freigeben …“, „du prüfst“), Eintrag 064. Zusatzfelder: id, status.
+exceptions:
+  - id: A-1
+    regel: "Ein Mandat beschreibt, was der Agent darf und womit (mandates/README.md, Vorlage: Datenzugriff, Identität und Zugänge, Werkzeuge)."
+    ausnahme: >-
+      Sammelausnahme, so wie der Code es tut: Rechte geben Blueprint und Profil (model/blueprints/, plattformen/profile.py), nicht das Mandat. Was ein Mandat
+      darüber hinaus nennt, gilt nicht, etwa GitHub-Maschinenkonten, Pull Requests, eigene Konten und Postfächer, CRM, Kalender, das Modell-Gateway P8 oder einen
+      Kill-Switch über den Entzug von Konten. Auffällig in team-muster, einheit-a-tandem, governance-team, abnahmegremium, pruefzelle, markt-vertrieb und
+      reparatur-agent.
+    warum: >-
+      Die Texte stammen aus Oktober und Anfang November, vor Launcher und Profilen. Gruender gibt sie frei und steuert im laufenden Betrieb nach
+      (Richtung Gruender 2026-11-14).
+    begrenzt_durch: >-
+      Ein Mandat gibt kein Recht, das Blueprint oder Profil nicht tragen; Launcher, Profil und Guard setzen nur diese durch (plattformen/launcher.py,
+      plattformen/profile.py, plattformen/guard.py). Kill-Switch ist ./firma stop oder status archiviert im Gerüst (identitaet_archiviert). Nennt ein Mandat
+      weniger, als das Profil erlaubt, erzwingt das niemand (plattformen/OFFEN.md, m0140-7).
+    ablauf: "mit der Überarbeitung des jeweiligen Mandats, spätestens mit dem nächsten Minor-Release nach Z-23"
+    freigabe: "internes Dokument"
+    status: aktiv
+  - id: A-2
+    regel: "wie A-1, dazu U7 (wer eine Plattform betreibt, prüft sie nicht)"
+    ausnahme: >-
+      q1-controlling.md: Teil A (Belege, Bank, DATEV, Rechnungen) ruht ganz. Q1 heißt Owner von P1 und P12, der Controller erreicht die Plattformen
+      controlling und buchung aber nicht (Profil umsetzung_text).
+    warum: >-
+      An der Firma gibt es keine Buchhaltung und keine Bank. Die Plattform rechnet deterministisch, gebucht wird nur vom Launcher (plattformen/profile.py).
+      Das Team ist nie gelaufen.
+    begrenzt_durch: >-
+      Keine Zahlung und kein Bankzugang mit Schreibrecht (tabu in mandates/q1-controlling.md: „Zahlungen auslösen; Bankzugang mit Schreibrecht“). Rechte nur nach Profil: umsetzung_text für den Controller, fuehrung für den
+      T-PO, pruefung_team für den T-AM.
+    ablauf: "mit Z-23 (Gruenders Hinweise zum Controlling)"
+    freigabe: "internes Dokument"
+    status: aktiv
+  - id: A-3
+    regel: "L3–L4 autonom heißt: Der Agent tut es ohne Rückfrage."
+    ausnahme: >-
+      chaos-team.md: Störungen im laufenden System auszulösen steht unter autonom, es ist aber keine Störungsart freigegeben, und es gibt kein Werkzeug zum
+      Stören (q4-chaos-1 hat Profil umsetzung_text, kein Bash).
+    warum: "Das Team ist nie gelaufen; ohne freigegebene Störungsart gibt es nichts auszulösen."
+    begrenzt_durch: >-
+      Wirksame Rechte null, bis Gruender die erste Störungsart freigibt (chaos.new_type steht unter freigabe, model/blueprints/chaos-agent.yaml). Vor der ersten
+      Serie eine Sicherung (mandates/chaos-team.md).
+    ablauf: "mit der ersten freigegebenen Störungsart"
+    freigabe: "internes Dokument"
+    status: aktiv
+  - id: A-4
+    regel: "Ein freigegebenes Mandat beschreibt einen Ablauf, den die Firma ausführen kann."
+    ausnahme: >-
+      fehlerinjektion.md (Injektionsregister, Canary-Schlüssel, markierte Aufträge über den Launcher, Identität qs-injekt) und reparatur-agent.md (der Agent schlägt eigene Korrekturen
+      als Pull Request vor) beschreiben eine Mechanik, die nicht gebaut ist.
+    warum: >-
+      Beides ist Zielbild. Die Rollen stehen im Gerüst, damit Kette und Unvereinbarkeiten vollständig sind.
+    begrenzt_durch: >-
+      Fehlerinjektion: Profil pruefung_aussen, startet keine Läufe, liest keine verdeckten Anker (plattformen/pruefung.py). Fehlerbehebung: Profil umsetzung_code,
+      kein Push, kein Merge, startet selbst nichts. Vorgesehen ist der Weckweg über repair.request des Stabs (plattformen/rahmen.py, _repair_request: eine
+      Nachricht info.share mit Decke auto an den ersten reparatur-agent der Einheit, der Takt weckt ihn über den Eingang). Erzwungen ist er nicht: Der Takt
+      weckt ihn für jede offene Nachricht mit Decke auto, gleich von wem (plattformen/takt.py, Arbeit eingang; bus.code_senden prüft keinen Absender, und
+      jedes Profil hat den Bus), auch für Systemnachrichten der Plattform. Eine Einladung zu einem Termin startet ihn in der Sitzung, ein retry wiederholt
+      einen seiner Läufe, und jedes Profil mit Startrecht (stab, fuehrung, architekt) startet ihn mit ./firma lauf; der Guard beschränkt das Ziel nur beim
+      Architekten. Nachprüfung 0.14.0 (R3-4), Mandat 0.3. Checked by: test_takt_go_pruefung.WeckwegReparatur.
+    ablauf: "mit dem Bau der Mechanik oder mit der Entscheidung, die Rolle zu streichen"
+    freigabe: "internes Dokument"
+    status: aktiv
+# Beispielzeile (nicht aktiv):
+# - regel: U5
+#   ausnahme: Übergaben zwischen A1 und A2 laufen in Phase 0 über Pull-Request-Reviews statt über Issues
+#   warum: Spec-Artefakte sind Dateien; der Pull Request ist die Übergabe
+#   begrenzt_durch: nur Risikoklasse R0/R1; Label code:task.deliverable.submit am Pull Request
+#   ablauf: 2027-03-31
+#   freigabe: <Entscheidung aus decisions, Datum und Nummer>
+#   status: aktiv

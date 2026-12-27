@@ -1,0 +1,11 @@
+id: M1
+unit: M
+zweck: "Markt und Vertrieb; alles nach außen braucht Freigabe"
+status: draft
+po_agent: m1-po
+teamcoach_agent: m1-teamcoach
+umsetzung: [m1-vertrieb-1, m1-inhalte-1]
+mandate: mandates/markt-vertrieb.md@0.2
+risikoklassen: [R0, R1, R2]
+business_case:
+  kostenstelle: M1

@@ -1,0 +1,25 @@
+# GitHub Pages: gebaut werden die Seiten im Wurzelordner und unter docs/. Code und Modell bleiben im Repo und werden nicht als Website ausgeliefert.
+title: coaseAI
+description: Organisation aus Agenten – Systembeschreibung
+lang: de
+markdown: kramdown
+exclude:
+  - adr
+  - beirat
+  - bootstrap
+  - decisions
+  - kpis
+  - legal
+  - mandates
+  - model
+  - operator
+  - paket
+  - plans
+  - plattformen
+  - playbooks
+  - policies
+  - risks
+  - structure
+  - templates
+  - unternehmensmodell
+  - CLAUDE.md

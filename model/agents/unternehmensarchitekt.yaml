@@ -1,0 +1,14 @@
+id: unternehmensarchitekt
+blueprint: unternehmensarchitekt@0.2
+team: null
+unit: architekt                 # Laufzeit-Rolle: ./firma lauf architekt (Weg gruender oder stab), interaktiv ./firma architekt
+mandate: mandates/unternehmensarchitekt.md@0.8
+chain_link: ARCH
+identity: lokal:unternehmensarchitekt   # logische Identität, der Launcher setzt sie (U14); eigene Konten folgen
+model_family: anthropic
+responsible_human: Gruender
+kill_switch: P5:disable(unternehmensarchitekt)
+perspective: {style: analysis, experience: veteran, orientation: outward, initiative: proposing}
+profil: {rolle: Architekt, erfahrung_jahre: 20, verortung: architekt/ARCH, typ: {energie: introvertiert, farbe: blau, arbeitsstil: strategisch}}   # Beispielwerte, frei gewählt
+incompatible_with: [qa.holdout.read, qa.injection.register.read]
+status: draft

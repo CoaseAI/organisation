@@ -1,0 +1,5 @@
+{
+  "hinweis": "S-608, S-616: Schalter der Plattform außerhalb von model/platforms.yaml; plattformschalter.py mischt sie beim Kompilieren in `platforms`. retro_kaskade (G-58, T-51): massnahme_beleg: eine Maßnahme wird nur mit Beleg erledigt. Nicht gesetzt und damit aus: ein (Retros je Ziel statt je Planung), lehren_einheit (Recht des Einheiten-Tandems, Lehren zu buchen; setzt der Gründer), frist_wochenschnitte (Wert des Gründers). detail_leserechte (T-79, Z-40 A-k16): Agenten, die das Detailprotokoll (laufzeit/detail) lesen dürfen. Leer: kein Agent. Ein Eintrag gilt nur für einen Agenten der Kettenrolle K5 und nie für seine Subagenten; eine Liste mit einem anderen Eintrag gilt als ungültig, dann liest niemand (detail.leserechte).",
+  "retro_kaskade": {"massnahme_beleg": true},
+  "detail_leserechte": []
+}

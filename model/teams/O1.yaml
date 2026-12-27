@@ -1,0 +1,12 @@
+id: O1
+unit: O
+zweck: "Organisation als Produkt: neue Versionen der agentenbasierten Organisation (Beschreibung, Architektur, Bootstrap, Versionierung) im Produkt organisation umsetzen und prüfen, auch Plattform-Code; in die laufende Firma erst nach Zustimmung des Architekten und nach der Planung (Richtung Gruender, E3)"
+status: draft
+po_agent: o1-po
+teamcoach_agent: o1-teamcoach
+umsetzung: [o1-modell-mandate-1, o1-plattform-bootstrap-1, o1-doku-blueprint-1]
+mandate: mandates/o1-organisation.md@0.1
+produkte: [organisation]   # Eintrag 052: das Produkt organisation, Kopie des Gerüsts in der Firma (./firma produkt anlegen organisation --aus-geruest)
+risikoklassen: [R0, R1, R2]
+business_case:
+  kostenstelle: O1

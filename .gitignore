@@ -1,0 +1,12 @@
+.env
+.env.*
+*.xlsx
+*.pdf
+kpis/raw/
+CLAUDE.local.md
+**/.claude/settings.local.json
+__pycache__/
+*.pyc
+# U14c: Temp des Messhilfsmittels messung_testzeiten.py, falls es ohne TMPDIR im Arbeitsordner landet; nie committen
+testzeiten-*/
+nachrechnung/

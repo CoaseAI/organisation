@@ -1,0 +1,106 @@
+# Unvereinbarkeiten (Quelle: unternehmensmodell/09, Abschnitt 3.2). Eine Identität darf nie beide Seiten halten. checked_by: LR2/LR3/LR4/LR8/LR9/LR11.
+policies:
+  - id: UV1
+    art: unvereinbarkeit
+    regel: Planen, Umsetzen, Prüfen und Abnehmen liegen bei getrennten Rollen. Die planende Rolle zieht keine Aufgaben und setzt nicht um, die umsetzende Rolle prüft nicht, und die prüfende Rolle nimmt nicht ab. Richtung Gruender 2026-11-01 (N12) – das Team zieht sich Aufgaben und beauftragt sich selbst, das Paar K3, K4 entfällt. K5 ist die Prüfzelle, K5A der Agility Master. Die Paare gelten je Ebene und Auftrag, denn PO und AM eines Teams sitzen zugleich im Umsetzungsteam der Einheit
+    pairs: [[K2, K3], [K2, K4], [K4, K5], [K4, K5A], [K5, K6], [K5A, K6]]
+    checked_by: [LR2]
+    herkunft: 09 3.2
+  - id: UV2
+    art: unvereinbarkeit
+    regel: K4 (Produzieren) und Lesezugriff auf verdeckte Prüfanker
+    rechte_verboten_fuer: {K4: [qa.holdout.read]}
+    checked_by: [LR3]
+    herkunft: 09 Q7
+  - id: UV3
+    art: unvereinbarkeit
+    regel: K4 und Schreibzugriff auf Abnahmekriterien des eigenen Auftrags
+    rechte_verboten_fuer: {K4: [qa.criteria.set.own_work]}
+    checked_by: [LR3]
+    herkunft: 09 Q6
+  - id: UV4
+    art: unvereinbarkeit
+    regel: K5 und K5A (Prüfen) und Schreibrecht auf das geprüfte Artefakt
+    rechte_verboten_fuer: {K5: [write.line_artifact], K5A: [write.line_artifact]}
+    checked_by: [LR3]
+    herkunft: 09 3.2
+  - id: UV5
+    art: unvereinbarkeit
+    regel: K5 und K5A und Beurteilung der eigenen Erkennungsrate
+    rechte_verboten_fuer: {K5: [control.assess.self], K5A: [control.assess.self]}
+    checked_by: [LR3, LR4]
+    herkunft: 03 3.2
+  - id: UV6
+    art: unvereinbarkeit
+    regel: Fehlerinjektion und jede Rolle K2–K6
+    pairs: [[INJ, K2], [INJ, K3], [INJ, K4], [INJ, K5], [INJ, K5A], [INJ, K6]]
+    checked_by: [LR2]
+    herkunft: 09 Q10
+  - id: UV7
+    art: unvereinbarkeit
+    regel: Tandem-Agent einer Einheit und Tandem-Agent eines Teams derselben Einheit (wer die Einheit führt, kommt nie aus dem eigenen Team)
+    checked_by: [LR11]
+    herkunft: Buch S. 168, 294
+  - id: UV8
+    art: unvereinbarkeit
+    regel: Plattform-Owner und Prüfer derselben Plattform
+    checked_by: [LR9]
+    herkunft: 10 U7
+  - id: UV9
+    art: unvereinbarkeit
+    regel: Wer entscheidet (Stabs-Agent im vorgegebenen Rahmen, Tandem als Leitstand, Team bei der Selbstbeauftragung), legt keine Aufträge für Irreversibles (R3) selbst an (Abgeleitet aus N5, N9, N10, N12)
+    rechte_verboten_fuer: {DEC: [order.create.for_irreversible.self], K2: [order.create.for_irreversible.self], K3: [order.create.for_irreversible.self], K5A: [order.create.for_irreversible.self]}
+    checked_by: [LR8]
+    herkunft: 10 U15
+reserved_names_except:    # Name ist tabu für alle außer dem genannten Glied, dessen Aufgabe er ist. K5A liest verdeckte Anker nicht (N11, N12)
+  qa.holdout.read: [K5]
+  qa.injection.register.read: [INJ]
+reserved_names:   # tabu (LR0: ein Mensch handelt; oder nie: niemand) – dürfen in keinem Blueprint unter autonom/freigabe stehen (LR4), außer reserved_names_except; die Trennung LR0/nie folgt im Durchgang; Quelle 03 3.2, 09 15
+  - sign.document.legal
+  - procurement.receipt.confirm.own_order
+  - procurement.split
+  - procurement.order.backdated
+  - mandate.power_of_attorney.grant
+  - mandate.change.self
+  - policy.release.self
+  - evidence.modify
+  - control.assess.self
+  - authority.contact
+  - comms.media.statement
+  - comms.political.contact
+  - legal.counsel.engage
+  - legal.claim.liability_statement
+  - legal.competitor.agreement
+  - investigation.open
+  - compliance.gift.official
+  - partner.block.decide
+  - mna.sign
+  - payment.treasury.trade
+  - payment.cash.above_limit
+  - codetermination.agreement
+  - people.case.*
+  - people.metrics.individual
+  - people.emotion.infer
+  - people.external.instruct
+  - consequence.team
+  - consequence.job
+  - consequence.social
+  - consequence.employer
+  - maturity.gate.result
+  - compliance.confirm.on_behalf
+  - review.consent.by_silence
+  - qa.holdout.read
+  - qa.criteria.set.own_work
+  - qa.finding.dismiss.own_work
+  - qa.finding.classify.self
+  - qa.injection.register.read
+  - qa.canary.tamper
+  - impulse.apply.direct
+  - guest.read.unshared
+  - platform.assess.own
+  - run.start.outside_launcher
+  - order.create.for_irreversible.self
+  - decision.accept.security
+  - decision.accept.stage2
+  - fallback.apply.without_rule
+  - floor.change.agent

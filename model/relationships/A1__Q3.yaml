@@ -1,0 +1,11 @@
+# Beziehung Team A1 ↔ Team Q3 (A1 nutzt Plattformen und meldet Anforderungen). Codes aus 05; Startwert ask (Invariante 8).
+parties: [A1, Q3]
+status: draft
+codes:
+  - code: task.deliverable.request
+    autonomy: ask
+    ceiling: auto
+    limits: {max_auto_per_day: 10}
+  - code: info.share
+    autonomy: ask
+    ceiling: auto

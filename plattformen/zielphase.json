@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "schalter": "aus",
+  "hinweis": "Ausgeliefert ist die Zielphase (P1) aus: Eine neue Firma stellt ihr erstes Ziel ohne Zielvorgang zur Freigabe. Der Gründer kann sie später bewusst einschalten (hier schalter auf an). Solange der Schalter aus ist, entsteht kein Zielvorgang, und der Takt tut für P1 nichts. Die Fristen stehen in is_alive.json (eskalation, planung_min)."
+}

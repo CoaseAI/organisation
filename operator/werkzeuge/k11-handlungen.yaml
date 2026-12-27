@@ -1,0 +1,122 @@
+# Mindestliste k11-33 (S-477, Z-38 A-k11; Wortlaut der Handlungen: z35neu-ziel.md, k11). Genau 33 Zeilen, je einzeln gezählt, geprüft von
+# `messregeln.py handlungen`. Diese Liste deckt nichts: Gedeckt ist eine Handlung nur durch einen Eintrag im Register k11-widerruf (k11-widerruf.d/S-<n>.yaml),
+# der sie mit `k11-33 Nr. <n>` nennt und dessen Widerrufstest es gibt. `eintrag` verweist auf einen Eintrag von vor S-477. `offen` sagt, warum ein Eintrag fehlt:
+# nicht_gebaut (die Handlung gibt es in diesem Stand nicht), test_fehlt, widerrufsweg_fehlt (gebaut, aber keine Grundlage, die der Gründer zurücknimmt). Die
+# Story, die eine Handlung baut, ändert diese Datei nicht; sie trägt nur in ihren Teil ein. Nr. 15: DA-2 ist widerrufen, gezählt wird der Dauerauftrag, der die
+# Handlung heute deckt. Verben, die es im Produkt nicht gibt, sind hier nicht erfunden.
+# E1-c3: `entfaellt` = {grund, entscheidung (Pfad einer Datei unter decisions/), datum JJJJ-MM-TT} nimmt eine Zeile durch eine Entscheidung des
+# Gründers aus der Pflicht; sie bleibt als Zeile stehen und zählt zu den 33. Ohne vollständiges Feld, neben `offen` oder neben einem Eintrag ist es ein Verstoß.
+handlungen:
+  - nr: 1
+    handlung: "Planfreigabe durch den Architekten"
+  - nr: 2
+    handlung: "Planfreigabe mit Zurückstellungsliste"
+    offen: {art: widerrufsweg_fehlt, grund: "Gebaut (S-488, S-695), aber nach der Erteilung durch den Gründer erreicht kein öffentlicher Weg die Rücknahme (OFFEN.md, S-484)."}
+  - nr: 3
+    handlung: "Rücknahme einer eigenen Planfreigabe durch den Architekten"
+    # E1-c2: gebaut (`freigabe ablehnen` auf dem Weg des Architekten an seiner eigenen Erteilung der Art planung) und ausgeschaltet hinter dem Schalter
+    # planfreigabe_ruecknahme_schalter (`./firma planpruefer ruecknahme-einschalten`, nur der Gründer im eigenen Terminal); gedeckt durch
+    # internes Dokument (Widerruf: `./firma planpruefer ruecknahme-ausschalten --grund … --mensch gruender`).
+  - nr: 4
+    handlung: "ersetztes bzw. geschärftes Kriterium mit Prüfbericht"
+    # S-691: gebaut und ausgeschaltet hinter dem Schalter kriterien_k6_schalter (`./firma planpruefer k6-einschalten`, nur der Gründer im eigenen Terminal);
+    # gedeckt durch internes Dokument (E1-c; Widerruf: `./firma planpruefer k6-ausschalten --grund … --mensch gruender`).
+  - nr: 5
+    handlung: "Zwischenfreigabe der Art kriterium durch den Architekten"
+  - nr: 6
+    handlung: "Fortschreibung der Planfreigabe"
+    # S-691: gebaut (Kettentyp planung.freigabe_fortgeschrieben, Tabelle planfreigabe_fortschreibungen) und ausgeschaltet hinter demselben Schalter
+    # kriterien_k6_schalter; gedeckt durch internes Dokument (E1-c; Widerruf: `./firma planpruefer k6-ausschalten --grund … --mensch gruender`).
+  - nr: 7
+    handlung: "Fortschreibung des Go vorab"
+    # S-711: gebaut und ausgeschaltet hinter dem Schalter go_vorab_bindung (`./firma planung go-vorab-schalten`, nur der Gründer im eigenen Terminal);
+    # gedeckt durch internes Dokument (Widerruf: `./firma planung go-vorab-widerrufen <PL-n> --mensch gruender`).
+  - nr: 8
+    handlung: "Epic-Abnahme durch den E-PO"
+    offen: {art: nicht_gebaut, grund: "Ein E-PO nimmt keine Epics ab."}
+  - nr: 9
+    handlung: "Identität des Browser-Arbeitsplatzes"
+    eintrag: "Browser-Arbeitsplatz erteilen (aussen arbeitsplatz-erteilen; Kettentyp aussen.arbeitsplatz_erteilen)"
+  - nr: 10
+    handlung: "Identität des Planprüfers"
+    offen: {art: nicht_gebaut, grund: "Der Planprüfer hat keine Identität, nur eine Struktur (planpruefer.py)."}
+  - nr: 11
+    handlung: "Umbuchung"
+    # E1-c2: gebaut als `controlling.umbuchung_bis_d` (Kettentyp budget.umbuchung, zwischen Zielen derselben Einheit, nie über D) und ausgeschaltet hinter dem
+    # Schalter k8-UB (`./firma zielmittel einschalten k8-UB`, nur der Gründer im eigenen Terminal); gedeckt durch internes Dokument (Widerruf:
+    # `./firma zielmittel ausschalten k8-UB --grund … --mensch gruender`).
+  - nr: 12
+    handlung: "Erhöhung des Zielbudgets bis D (budget.erhoehung_bis_d)"
+    # S-455: gebaut und ausgeschaltet hinter dem Schalter k8-BD (`./firma zielmittel einschalten k8-BD`, nur der Gründer im eigenen Terminal); gedeckt durch
+    # internes Dokument (Widerruf: `./firma zielmittel ausschalten k8-BD`). Aufruf des Architekten: `./firma zielmittel-architekt erhoehen … --als architekt`.
+  - nr: 13
+    handlung: "Go vorab"
+  - nr: 14
+    handlung: "Widerruf von Go vorab oder Go durch den Architekten (k3)"
+    # S-711: gebaut und ausgeschaltet hinter den Schaltern go_vorab_widerruf_architekt und go_widerruf_architekt (nur der Gründer im eigenen Terminal);
+    # gedeckt durch internes Dokument (Widerruf: beide Schalter aus mit `./firma planung go-vorab-schalten <schluessel> aus`).
+  - nr: 15
+    handlung: "DA-2"
+  - nr: 16
+    handlung: "Erhöhung unter dem Dauerauftrag Nachtbudget (budget.da_n_erhoehung)"
+    # S-457: nur als Struktur mit Fixture gebaut und ausgeschaltet (`da_n_pruefung` und `da_n_faktor` setzt nur der Gründer in laufzeit/konfiguration.json);
+    # gedeckt durch internes Dokument (Widerruf: `./firma dauerauftrag widerrufen DA-n`).
+  - nr: 17
+    handlung: "ziel anhalten"
+    offen: {art: nicht_gebaut, grund: "Das Verb gibt es nicht."}
+  - nr: 18
+    handlung: "Wechsel von bauend/fachreviewer (story besetzen)"
+    # S-459: gebaut als Werkzeug story_besetzen und ausgeschaltet hinter dem Schalter story_besetzen (nur der Gründer im eigenen Terminal); gedeckt durch
+    # internes Dokument (E1-c; Widerruf: `backlog.k9_ausschalten_mensch('gruender', 'story_besetzen', grund)`).
+  - nr: 19
+    handlung: "Fortsetzen mit Zielagent"
+    # S-459: gebaut (`./firma story fortsetzen --an`) und ausgeschaltet hinter dem Schalter fortsetzen_k9 (nur der Gründer im eigenen Terminal); gedeckt durch
+    # internes Dokument (E1-c; Widerruf: `backlog.k9_ausschalten_mensch('gruender', 'fortsetzen_k9', grund)`).
+  - nr: 20
+    handlung: "Vorbereitungsschritt zur Planung"
+    offen: {art: widerrufsweg_fehlt, grund: "Gebaut (S-464), aber ohne Schwelle B des Gründers endet jeder Vorbereitungsschritt mit schwelle_b_fehlt; es gibt nichts, was der Gründer zurücknimmt."}
+  - nr: 21
+    handlung: "story entsperren"
+    # S-467: gebaut (`./firma story entsperren`, nur der Architekt unter einem Dauerauftrag mit story.entsperren) und ausgeschaltet hinter dem Schalter
+    # entsperren_schalter (nur der Gründer im eigenen Terminal); gedeckt durch internes Dokument (E1-c; Widerruf: Dauerauftrag widerrufen oder
+    # `./firma story-entsperren ausschalten --grund … --mensch gruender`).
+  - nr: 22
+    handlung: "a_ueber_chat (k2)"
+    # E1-c3: entfällt durch E-16; es gibt keinen Chat-Weg und es wird keiner gebaut. Die Zeile bleibt eine der 33.
+    entfaellt:
+      grund: "„A über Chat“ (z35neu-ziel.md k2) entfällt durch E-16 des Gründers vom 24.11. („Es soll nur über den Terminal möglich sein“, internes Dokument); Entscheidung des Gründers 04.12.: kein Chat-Weg (E1-c3)."
+      entscheidung: "internes Dokument"
+      datum: "2026-12-04"
+  - nr: 23
+    handlung: "ziel akteur"
+    offen: {art: nicht_gebaut, grund: "Das Verb gibt es nicht (S-722)."}
+  - nr: 24
+    handlung: "stab rueckgabe"
+    offen: {art: nicht_gebaut, grund: "Das Verb gibt es nicht (S-725)."}
+  - nr: 25
+    handlung: "stab epic-anlegen"
+    offen: {art: nicht_gebaut, grund: "Das Verb gibt es nicht (S-725)."}
+  - nr: 26
+    handlung: "stab zweites-auge"
+    offen: {art: nicht_gebaut, grund: "Das Verb gibt es nicht (S-725)."}
+  - nr: 27
+    handlung: "Werkzeugschritt: Git-Zustand richten"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}
+  - nr: 28
+    handlung: "Werkzeugschritt: Story integrieren"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}
+  - nr: 29
+    handlung: "Werkzeugschritt: Übernahme-Paket"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}
+  - nr: 30
+    handlung: "Werkzeugschritt: Produkt und Regeln anlegen"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}
+  - nr: 31
+    handlung: "Werkzeugschritt: Team und Agent anlegen"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}
+  - nr: 32
+    handlung: "Werkzeugschritt: Prüfumgebung bauen"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}
+  - nr: 33
+    handlung: "Werkzeugschritt: Kriterium-Ergebnis eintragen"
+    offen: {art: nicht_gebaut, grund: "Den Werkzeugschritt gibt es nicht (S-723, S-724)."}

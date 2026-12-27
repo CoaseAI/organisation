@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hinweis": "S-564 (G-52, Z-40 k1): Stufen der Planung P2. Wirksam nur in einer Planung, für die p2.gilt; der Schalter ist aus, bis der Gründer ihn setzt.",
+  "rollen": {"feature": ["E-AM", "E-UT"], "story": ["T-AM", "T-UT"]},
+  "rollen_quelle": "e-tobe-ablauf P2.2, P2.12, abgeleitet (4); E-UT ist T-PO und T-AM der Einheit (Richtung Gründer 2026-11-04). Alle aktiven T-UT zählen: Annahme, streng, dem Architekten vorzulegen.",
+  "frist_min": 30,
+  "frist_quelle": "e-tobe-ablauf R-P2-1, Richtung Gründer (10:00): 30 Minuten, gleich für Einheiten und Teams",
+  "eskalation_prozent": 150,
+  "eskalation_prozent_quelle": "abgeleitet (R-P2-1), keine Vorgabe des Gründers",
+  "eskalation_an": {"einheit": "Stab", "team": "E-PO"},
+  "folge_nach_frist": null,
+  "folge_nach_frist_quelle": "Gründer setzt. Ohne Wert bleibt die Barriere zu, nie weiter ohne den säumigen Beitrag."
+}

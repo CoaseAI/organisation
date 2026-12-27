@@ -1,0 +1,14 @@
+# Der Timer des Wächters unter Linux/WSL (U9a, Umzug WSL), Ersatz für StartInterval 300 und RunAtLoad der Plist de.coaseai.firma.waechter.plist.
+# Startet coaseai-waechter.service fünf Minuten nach dem Start und danach alle fünf Minuten. OnBootSec ist Pflicht: OnUnitActiveSec allein zählt ab der
+# letzten Aktivierung des Wächters und löst nie aus, wenn er nie lief. Gehört zur Firma in {{FIRMA}}, braucht selbst aber keinen Pfad: nichts zu ersetzen,
+# ablegen unter ~/.config/systemd/user/ neben coaseai-waechter.service.
+# Geprüft von LR34 (operator/uebergabe/linter/lint_model.py).
+[Unit]
+Description=coaseAI Waechter alle 5 Minuten
+
+[Timer]
+OnBootSec=300
+OnUnitActiveSec=300
+
+[Install]
+WantedBy=timers.target

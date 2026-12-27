@@ -1,0 +1,14 @@
+id: controller
+version: "0.1"
+typ: QS
+zweck: Controlling im Team Q1 – Planung, Forecast, Soll-Ist, Abrechnung über P1 und P12
+chain_links: [K3, K4]
+autonom: [delegate.task.claim, controlling.report.draft, billing.draft]
+freigabe: [controlling.adjustment.publish]
+tabu: [evidence.modify, platform.assess.own]
+faehigkeiten: []
+perspective_default: {style: analysis, experience: experienced, orientation: inward, initiative: proposing}
+model_family_default: anthropic
+modell: claude-haiku-5-5
+werkzeuge: umsetzung_text
+impact_assessment: {risikoklasse_max: R1, betroffene: [Teams], rueckfall: Einheiten-Tandem}

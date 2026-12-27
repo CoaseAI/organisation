@@ -1,0 +1,14 @@
+# Timer der täglichen Sicherung unter WSL (S-818, F-227). Startet coaseai-sicherung.service einmal am Tag.
+# Persistent=true holt einen verpassten Lauf nach (Distribution war aus). Nichts zu ersetzen, ablegen unter ~/.config/systemd/user/.
+# Anleitung: README.md in diesem Ordner, Abschnitt Tägliche Sicherung.
+[Unit]
+Description=coaseAI taegliche Sicherung (Timer)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

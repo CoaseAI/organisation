@@ -1,0 +1,12 @@
+id: A1
+unit: A
+zweck: "coaseAI, der Kern: Spezifikation, Referenzimplementierung, Konformität und Betrieb der A2A-Extension, crossfunktional (Richtung Gruender, Teamsetup, N24)"
+status: draft
+po_agent: a1-po
+teamcoach_agent: a1-teamcoach
+umsetzung: [a1-spec-autor-1, a1-referenz-implementierer-1, a1-konformitaetspruefer-1, a1-support-triage-1]
+mandate: mandates/team-muster.md@0.1
+produkte: [coaseAI]   # Eintrag 052 (e049-5): die T-UT von A1 arbeiten nur in coaseAI, auch wenn weitere Produkte in der Firma liegen
+risikoklassen: [R0, R1, R2, R3]
+business_case:
+  kostenstelle: A1

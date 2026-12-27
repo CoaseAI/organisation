@@ -1,0 +1,9 @@
+{
+  "klasse": "A",
+  "struktur_version": 1,
+  "spalten": ["code", "stufe", "vertretung"],
+  "stufe_werte": ["L0", "L1", "L2", "L3", "L4"],
+  "vertretung_werte": ["S0", "S1", "S2"],
+  "p1_vertretung": "nie",
+  "zeilen": []
+}

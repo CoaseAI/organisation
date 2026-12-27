@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  U7c (Umzug WSL, Entscheidung Gruender 10.12., Frage 7): Aufgabe im Windows-Taskplaner, die die WSL-Distribution der Firma am Leben haelt.
+  Ausloeser: beim Systemstart (BootTrigger, ohne Anmeldung), danach je Minute (das ist der Waechter des Halters). Jeder Aufruf startet halter.ps1 ohne
+  Fenster; das Skript startet hoechstens einen Halter (wsl.exe -d <Distro> exec /bin/sleep infinity) und beendet sich sofort.
+  Nicht von Hand importieren: Platzhalter fuellt halter.ps1 mit dem Schalter Einrichten (Anleitung README.md in diesem Ordner):
+    {{BENUTZER}}  der angemeldete Windows-Benutzer (Domaene\Name), nur er
+    {{SKRIPT}}    Ablage des Skripts unter LOCALAPPDATA\coaseAI\halter.ps1
+    {{DISTRO}}    Name der Distribution (wsl.exe -l -q)
+  Rueckweg: halter.ps1 mit dem Schalter Entfernen loescht die Aufgabe und beendet den Halter.
+  Ohne erhoehte Rechte (LeastPrivilege), Anmeldetyp Password (Kennwort fragt halter.ps1 beim Einrichten ab, der Taskplaner verwahrt es), kein Netz, kein Port.
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>coaseAI U7c: haelt die WSL-Distribution der Firma ohne offenes Fenster am Leben (operator/werkzeuge/wsl/README.md).</Description>
+    <URI>\coaseAI\Halter</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+      <Repetition>
+        <Interval>PT1M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+    </BootTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{BENUTZER}}</UserId>
+      <LogonType>Password</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>true</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT2M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\conhost.exe</Command>
+      <Arguments>--headless powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{{SKRIPT}}" -Distro {{DISTRO}}</Arguments>
+    </Exec>
+  </Actions>
+</Task>

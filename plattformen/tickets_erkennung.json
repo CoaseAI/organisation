@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "hinweis": "S-576 (Z-40 k13, P3.1, P3.2): Schalter der Tickets aus der Erkennung. erkennung: Ticket je nicht zerlegbarem Prüfbefehl (Lücke pruefung:, Art pruefbefehl). rechte: Ticket je fehlendem Recht ohne andere Rolle (Lücke recht zu einer Befehlsfähigkeit oder pfad:). false heißt ausgeschaltet: Der Takt legt kein solches Ticket an, es bleibt beim Vorbereitungsschritt (S-464). Einschalten setzt nur der Gründer; eine Änderung dieser Datei ist ein größerer Change. Ein Ticket entsteht auch eingeschaltet erst, wenn das Betriebsteam bedient (tickets.betriebsteam_bedient), und nie, wo ein Vorbereitungsschritt angelegt ist.",
+  "eingeschaltet": {"erkennung": false, "rechte": false}
+}

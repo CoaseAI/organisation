@@ -1,0 +1,11 @@
+id: Q4
+unit: Q
+zweck: "Chaos-Team im laufenden System (Richtung Gruender, N13)"
+status: draft
+po_agent: q4-po
+teamcoach_agent: q4-teamcoach
+umsetzung: [q4-chaos-1]
+mandate: mandates/chaos-team.md@0.2
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: Q4

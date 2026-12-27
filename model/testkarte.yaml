@@ -1,0 +1,627 @@
+# Testkarte (Z-38, A-k24 Teil 1): Bereich oder Modul -> Testdateien, dazu der feste Querschnittssatz, die feste Testbasis und je Teil der Zielkriterien die Testknoten.
+# Einzige Quelle für die Wahl der Tests je Story (Messplan: Teil 3, plattformen/messlauf.py messplan). Checked by: LR29 (operator/uebergabe/linter/lint_model.py),
+# plattformen/tests/test_testkarte.py. Alle Pfade relativ zur Repo-Wurzel; Muster nach glob (`*` bleibt im Ordner).
+# bereiche: id, module (Muster, jedes trifft mindestens eine Datei), tests (Muster, jedes trifft mindestens eine Datei).
+# Jede Testdatei plattformen/tests/test_*.py steht in mindestens einem Bereich oder im Querschnittssatz; sonst meldet der Linter LR29 „Testdatei ohne Bereich“.
+# Jedes Plattformmodul plattformen/*.py steht in den module-Mustern mindestens eines Bereichs (S-686; Checked by: plattformen/tests/test_testkarte.py, Modulabdeckung).
+# Geltung für bootstrap: Die Testkarte gilt nicht für bootstrap/. Kein Bereich nennt ein Modul oder eine Testdatei von dort. Ändert eine Story ein Python-Modul unter
+# bootstrap/, das keine Testdatei test_*.py ist, hat es keinen Eintrag: Der Messplan misst dann jede Suite aus vor_zustimmung voll (modul_ohne_testkarte, S-652).
+# Eine geänderte Datei bootstrap/tests/test_*.py wählt der Messplan selbst (Suite org-bootstrap).
+# Grenze: Ändert eine Story nur bootstrap/test_ende_zu_ende.py oder unter bootstrap/ nur Dateien, die kein Python sind, wählt der Messlauf vor dem Bericht
+# daraus nichts für org-bootstrap; die Vollmessung beim fertigen Bericht misst die Suite trotzdem.
+bereiche:
+  - id: backlog
+    module: [plattformen/backlog.py, plattformen/zaehlung.py, plattformen/zielblick.py, plattformen/invarianten.py, plattformen/zielauswertung.py, plattformen/messakteur.py, plattformen/spur.py]
+    tests:
+      - plattformen/tests/test_backlog.py
+      - plattformen/tests/test_durchfluss.py
+      - plattformen/tests/test_o187_lesen_kompakt.py
+      - plattformen/tests/test_k6_zurueckstellen.py
+      - plattformen/tests/test_nur_mit_claim.py
+      - plattformen/tests/test_kriterien.py
+      - plattformen/tests/test_s691_kriterien_k6.py
+      - plattformen/tests/test_s692_zwischenfreigabe.py
+      - plattformen/tests/test_s693_k6_epic.py
+      - plattformen/tests/test_s817_k9_cli.py
+      - plattformen/tests/test_s725_stab_verben.py
+      - plattformen/tests/test_s722_messakteur.py
+      - plattformen/tests/test_kette_felder.py
+      - plattformen/tests/test_s726_k6_epic_zwischen.py
+      - plattformen/tests/test_entwurf_aendern.py
+      - plattformen/tests/test_messakteur_abnahme.py
+      - plattformen/tests/test_tore_und_messungen.py
+      - plattformen/tests/test_objektdatenbank_einwand.py
+      - plattformen/tests/test_zielkette.py
+      - plattformen/tests/test_zielkette_z19.py
+      - plattformen/tests/test_zaehlbar.py
+      - plattformen/tests/test_zuschreibung.py
+      - plattformen/tests/test_s732_befund_stellen.py
+      - plattformen/tests/test_story_vorlage.py
+      - plattformen/tests/test_pruefauftrag.py
+      - plattformen/tests/test_messen_gestuft.py
+      - plattformen/tests/test_b_k6_invarianten.py
+      - plattformen/tests/test_b_k4_antrag_offen.py
+      - plattformen/tests/test_b_k5_messregeln.py
+      - plattformen/tests/test_zurueckstellungen.py
+      - plattformen/tests/test_zurueckstellungen_abgleich.py
+      - plattformen/tests/test_b_k2_status_bereit.py
+      - plattformen/tests/test_b_k2_impuls.py
+      - plattformen/tests/test_b_k2_neuschnitt.py
+      - plattformen/tests/test_b_k2_verwerfen.py
+      - plattformen/tests/test_e1ab_befund_werkzeuge.py
+      - plattformen/tests/test_b_k12_messplan.py
+      - plattformen/tests/test_zielauswertung.py
+      - plattformen/tests/test_c_k15_mitwirkend.py
+      - plattformen/tests/test_infra_rueckgabe.py
+      - plattformen/tests/test_eskalation_ende.py
+      - plattformen/tests/test_s822_eskalation_ende.py
+      - plattformen/tests/test_f229_nachrichten_ende.py
+      - plattformen/tests/test_f256_q1_kette.py
+      - plattformen/tests/test_e2b_extern_abnehmen.py
+      - plattformen/tests/test_rs13_spur_rueckgabe_abnahme.py
+      - plattformen/tests/test_u17h_stab_schalter.py
+      - plattformen/tests/test_z44_eingriff_sperre.py
+  - id: werkstatt
+    module: [plattformen/werkstatt.py, plattformen/integration.py, plattformen/festpruefung.py, plattformen/mergequeue.py, plattformen/etappenlauf.py, plattformen/werkzeugschritt.py]
+    tests:
+      - plattformen/tests/test_s723_werkzeugschritte.py
+      - plattformen/tests/test_werkzeugschritt_s724.py
+      - plattformen/tests/test_kette_felder.py
+      - plattformen/tests/test_merge_queue.py
+      - plattformen/tests/test_merge_queue_release.py
+      - plattformen/tests/test_q7_q8.py
+      - plattformen/tests/test_merge_queue_menschwarten.py
+      - plattformen/tests/test_festpruefung.py
+      - plattformen/tests/test_einarbeiten.py
+      - plattformen/tests/test_einarbeiten_zurueck.py
+      - plattformen/tests/test_sammeldateien_takt.py
+      - plattformen/tests/test_sammeldateien_oeffentlich.py
+      - plattformen/tests/test_fsck_zeit.py
+      - plattformen/tests/test_werkstatt_schreibrecht.py
+      - plattformen/tests/test_bp2_s21_buendel_einarbeiten.py
+      - plattformen/tests/test_o186_entfernen.py
+      - plattformen/tests/test_werkstatt_raeumen.py
+      - plattformen/tests/test_integration.py
+      - plattformen/tests/test_produkt_vorspulen.py
+      - plattformen/tests/test_rs02_geruest_weckt_t_po.py
+      - plattformen/tests/test_rs02b_geruest_pflicht.py
+      - plattformen/tests/test_arbeitsbaum_fsck.py
+      - plattformen/tests/test_uebernahme.py
+      - plattformen/tests/test_git_konfiguration.py
+      - plattformen/tests/test_produkt_ci.py
+      - plattformen/tests/test_produkt_firma.py
+      - plattformen/tests/test_messen_gestuft.py
+      - plattformen/tests/test_b_k6_invarianten.py
+      - plattformen/tests/test_hauptzweig_weiter.py
+      - plattformen/tests/test_etappenlauf.py
+      - plattformen/tests/test_etappenlauf_probefirma.py
+      - plattformen/tests/test_s793_lange_laeufe.py
+      - plattformen/tests/test_b_k2_kanten_korrektur.py
+      - plattformen/tests/test_objektdatenbank_einwand.py
+      - plattformen/tests/test_hauptzweig_rueckgabe.py
+      - plattformen/tests/test_rueckgabe_grund.py
+      - plattformen/tests/test_reservierung_kurz.py
+  - id: pruefung
+    module: [plattformen/prueflauf.py, plattformen/pruefung.py, plattformen/pruefumgebung.py, plattformen/messlauf.py, plattformen/fachreview.py, plattformen/parallel_suite.py, plattformen/messung_testzeiten.py, plattformen/kernbudget.py, plattformen/container_lauf.py, plattformen/fern_lauf.py, plattformen/lastschreiber.py, plattformen/modell_abschnitte.py]
+    tests:
+      - plattformen/tests/test_modell_abschnitte.py
+      # S-745: messrechner.py steht wie messcontainer und mac_rest nicht in module; ändert eine Story es, misst die Plattform die vollen Suiten.
+      - plattformen/tests/test_messrechner.py
+      - plattformen/tests/test_fern_lauf.py
+      - plattformen/tests/test_u12b_fern_ohne_docker.py
+      - plattformen/tests/test_u13bb_native_suiten.py
+      - plattformen/tests/test_o170_partner_nativ.py
+      - plattformen/tests/test_befund_sperre_vorrunde.py
+      - plattformen/tests/test_befund_schliessen_sicherheit.py
+      - plattformen/tests/test_fern_lauf_abweisung.py
+      - plattformen/tests/test_fernmessung_nie_faelschlich_gruen.py
+      - plattformen/tests/test_u13bc_gegenmessung.py
+      - plattformen/tests/test_wunschlaeufe.py
+      - plattformen/tests/test_messpacht.py
+      - plattformen/tests/test_lastschreiber.py
+      - plattformen/tests/test_z44_lastnachweis.py
+      - plattformen/tests/test_z44_schaltstand.py
+      - plattformen/tests/test_z44_rueckfall.py
+      - plattformen/tests/test_s807_rechner.py
+      - plattformen/tests/test_s814_messlauf_junit.py
+      - plattformen/tests/test_container_lauf.py
+      - plattformen/tests/test_container_parallel.py
+      - plattformen/tests/test_container_grenzen.py
+      - plattformen/tests/test_messlauf_herkunft.py
+      - plattformen/tests/test_s793_lange_laeufe.py
+      - plattformen/tests/test_messlauf_vergleich.py
+      - plattformen/tests/test_messung_testzeiten.py
+      - plattformen/tests/test_prueflauf.py
+      - plattformen/tests/test_s829_prueflauf_neustart.py
+      - plattformen/tests/test_s824_suite_infra.py
+      - plattformen/tests/test_s826_pytest_auswahl.py
+      - plattformen/tests/test_rs14_beispielprodukt.py
+      - plattformen/tests/test_kernbudget.py
+      - plattformen/tests/test_messen_gestuft.py
+      - plattformen/tests/test_parallel_suite.py
+      - plattformen/tests/test_parallel_isolation.py
+      - plattformen/tests/test_pruefung.py
+      - plattformen/tests/test_regeln_rechte_takt.py
+      - plattformen/tests/test_launcher_sitzung.py
+      - plattformen/tests/test_pruefumgebung.py
+      - plattformen/tests/test_messlauf.py
+      - plattformen/tests/test_messlauf_anfordern.py
+      - plattformen/tests/test_messlauf_neue_faelle.py
+      - plattformen/tests/test_messlauf_takt.py
+      - plattformen/tests/test_rs03_verwerfen_bricht_messlauf.py
+      - plattformen/tests/test_rs03n_abbruch_parallel.py
+      - plattformen/tests/test_rs03n2_naht_nach_lauf.py
+      - plattformen/tests/test_nachmessen.py
+      - plattformen/tests/test_merge_queue.py
+      - plattformen/tests/test_merge_queue_release.py
+      - plattformen/tests/test_org_pytest_auswahl.py
+      - plattformen/tests/test_s1027_mdoffice_pytest.py
+      - plattformen/tests/test_fachreview.py
+      - plattformen/tests/test_b_k6_invarianten.py
+      - plattformen/tests/test_suiten_pfade.py
+      - plattformen/tests/test_mac_liste.py
+      - plattformen/tests/test_linux_systemd.py
+      - plattformen/tests/test_testkarte.py
+      - plattformen/tests/test_messgeruest.py
+      - plattformen/tests/test_widerruf.py
+      - plattformen/tests/test_b_k5_messregeln.py
+      - plattformen/tests/test_z44_z41_k4_quellen.py
+      - plattformen/tests/test_b_k2_kanten_korrektur.py
+      - plattformen/tests/test_zielauswertung.py
+      - plattformen/tests/test_c_k13_z36_teile.py
+      - plattformen/tests/test_c_s788_container.py
+      - plattformen/tests/test_s788_container.py
+      - plattformen/tests/test_u5a_bwrap_wsl.py
+      - plattformen/tests/test_u6a_bwrap_nachlauf.py
+      - plattformen/tests/test_u6ba_bwrap_huelle.py
+      - plattformen/tests/test_o169_messimage.py
+      - plattformen/tests/test_mess_container_abschottung.py
+      - plattformen/tests/test_ausloeser_code.py
+      - plattformen/tests/test_z44_texte_main.py
+      - plattformen/tests/test_z44_z41_k5_k10.py
+  - id: planung
+    module: [plattformen/planung.py, plattformen/planpruefer.py, plattformen/firmenwissen.py, plattformen/planpruefung.py, plattformen/planlinter.py, plattformen/zielpruefung.py, plattformen/zielrunden.py, plattformen/storyfelder.py, plattformen/ausfuehrbarkeit.py, plattformen/k10.py, plattformen/tickets.py, plattformen/p2.py, plattformen/p2_halt.py, plattformen/p2_pruefmodell.py, plattformen/p2_runden.py, plattformen/p2_werkzeuge.py, plattformen/planlinter_texte.py, plattformen/eingriff.py, plattformen/messplan.py, plattformen/zielfilter.py, plattformen/zielphase.py, plattformen/plattformprobe.py, plattformen/teilfreigabe.py]
+    tests:
+      - plattformen/tests/test_planpruefer.py
+      - plattformen/tests/test_planung.py
+      - plattformen/tests/test_s825_planung_seiten.py
+      - plattformen/tests/test_planung_einheiten.py
+      - plattformen/tests/test_planhash.py
+      - plattformen/tests/test_go_vorab.py
+      - plattformen/tests/test_rechte_vier_augen_weigerungen.py
+      - plattformen/tests/test_kette_felder.py
+      - plattformen/tests/test_s725_stab_verben.py
+      - plattformen/tests/test_planinhalt.py
+      - plattformen/tests/test_zielbudget.py
+      - plattformen/tests/test_wochenbudget.py
+      - plattformen/tests/test_p1_probefirma.py
+      - plattformen/tests/test_b_k6_invarianten.py
+      - plattformen/tests/test_bedarf_aendert.py
+      - plattformen/tests/test_s1163_aendert.py
+      - plattformen/tests/test_s1211_ordner_recht.py
+      - plattformen/tests/test_ausfuehrbarkeit.py
+      - plattformen/tests/test_k10.py
+      - plattformen/tests/test_zurueckstellungen.py
+      - plattformen/tests/test_zurueckstellungen_abgleich.py
+      - plattformen/tests/test_planpruefung.py
+      - plattformen/tests/test_planfreigabe.py
+      - plattformen/tests/test_s489_plan_an_stand.py
+      - plattformen/tests/test_s487_option_b.py
+      - plattformen/tests/test_s691_kriterien_k6.py
+      - plattformen/tests/test_s692_zwischenfreigabe.py
+      - plattformen/tests/test_s726_k6_epic_zwischen.py
+      - plattformen/tests/test_planpruefung_bericht.py
+      - plattformen/tests/test_planpruefung_schalter.py
+      - plattformen/tests/test_z44_planpruefer_wecken.py
+      - plattformen/tests/test_s483_befund_b_schreibweg.py
+      - plattformen/tests/test_b_k4_planlinter.py
+      - plattformen/tests/test_c_k1_p2.py
+      - plattformen/tests/test_s564_rechte.py
+      - plattformen/tests/test_s485_rechte.py
+      - plattformen/tests/test_s484_vormerken_werkzeug.py
+      - plattformen/tests/test_c_k2_tickets.py
+      - plattformen/tests/test_anfrage_tickets.py
+      - plattformen/tests/test_b_k2_kanten_korrektur.py
+      - plattformen/tests/test_b_k2_status_bereit.py
+      - plattformen/tests/test_b_k2_impuls.py
+      - plattformen/tests/test_b_k2_neuschnitt.py
+      - plattformen/tests/test_b_k2_verwerfen.py
+      - plattformen/tests/test_b_k11_kanten_kriterien.py
+      - plattformen/tests/test_b_k12_messplan.py
+      - plattformen/tests/test_c_k13_z36_teile.py
+      - plattformen/tests/test_b_k10_p1_teile.py
+      - plattformen/tests/test_b_k8_probelauf.py
+      - plattformen/tests/test_b_k13_release_pflicht.py
+      - plattformen/tests/test_eingriff_melden.py
+      - plattformen/tests/test_objektdatenbank_einwand.py
+      - plattformen/tests/test_kern_identitaet.py
+      - plattformen/tests/test_c_k21_wartet_mensch.py
+      - plattformen/tests/test_rs19b_rueckfrage_planung.py
+  - id: takt
+    module: [plattformen/takt.py, plattformen/sitzung.py, plattformen/uebergaenge.py, plattformen/uebergaenge_warten.py, plattformen/praedikate.py, plattformen/konsequenzen.py, plattformen/h9_praedikate.py, plattformen/zaehler.py, plattformen/subagent_start.py, plattformen/is_alive.py, plattformen/is_alive_wecken.py, plattformen/is_alive_waechter.py, plattformen/weckregeln.py, plattformen/statuslint.py, plattformen/retro.py, plattformen/abschlusscode.py, plattformen/belege.py, plattformen/retro_kaskade.py, plattformen/plattformschalter.py, plattformen/ziel_ausgang.py, plattformen/verblint.py, plattformen/eskalation.py, plattformen/vergabe.py, plattformen/menschwarten.py, plattformen/konsequenzautomat.py, plattformen/adhoc.py, plattformen/laufzeit_werkzeug.py, plattformen/diagnosepaket.py]
+    tests:
+      - plattformen/tests/test_entscheidungspflicht.py
+      - plattformen/tests/test_durchfluss.py
+      - plattformen/tests/test_statuslint.py
+      - plattformen/tests/test_weckregeln.py
+      - plattformen/tests/test_z44_p2_weckweg.py
+      - plattformen/tests/test_weckbremse.py
+      - plattformen/tests/test_takt.py
+      - plattformen/tests/test_b_k6_invarianten.py
+      - plattformen/tests/test_takt_verben.py
+      - plattformen/tests/test_takt_wecken.py
+      - plattformen/tests/test_takt_runden.py
+      - plattformen/tests/test_takt_sperre.py
+      - plattformen/tests/test_t55_faellige_arbeit.py
+      - plattformen/tests/test_plist_vorlage.py
+      - plattformen/tests/test_is_alive.py
+      - plattformen/tests/test_is_alive_eskalation.py
+      - plattformen/tests/test_merge_queue_menschwarten.py
+      - plattformen/tests/test_is_alive_wecken.py
+      - plattformen/tests/test_rs17_takt_marke.py
+      - plattformen/tests/test_rs19b_rueckfrage_planung.py
+      - plattformen/tests/test_uebergaenge.py
+      - plattformen/tests/test_uebergaenge_warten.py
+      - plattformen/tests/test_praedikate.py
+      - plattformen/tests/test_konsequenzen.py
+      - plattformen/tests/test_h9_praedikate.py
+      - plattformen/tests/test_zaehler.py
+      - plattformen/tests/test_retro_stichtag.py
+      - plattformen/tests/test_retro_lehre.py
+      - plattformen/tests/test_retro_lehre_takt.py
+      - plattformen/tests/test_retro_vorlage.py
+      - plattformen/tests/test_c_k9_retro.py
+      - plattformen/tests/test_retro_paket_runden.py
+      - plattformen/tests/test_rs14_beispielprodukt.py
+      - plattformen/tests/test_subagent_start.py
+      - plattformen/tests/test_b_k4_antrag_offen.py
+      - plattformen/tests/test_staffel.py
+      - plattformen/tests/test_menschwarten.py
+      - plattformen/tests/test_menschwarten_takt.py
+      - plattformen/tests/test_wartefrist.py
+      - plattformen/tests/test_rs10_empfaenger_daten.py
+      - plattformen/tests/test_s762_blockiert_eskaliert.py
+      - plattformen/tests/test_s763_wartet_mensch_sparring.py
+      - plattformen/tests/test_s765_wartefrist_empfaenger.py
+      - plattformen/tests/test_s692_zwischenfreigabe.py
+      - plattformen/tests/test_c_k3_automat.py
+      - plattformen/tests/test_c_k4_adhoc.py
+      - plattformen/tests/test_b_k2_kanten_korrektur.py
+      - plattformen/tests/test_b_k2_status_bereit.py
+      - plattformen/tests/test_zielauswertung.py
+      - plattformen/tests/test_c_k2_tickets.py
+      - plattformen/tests/test_anfrage_tickets.py
+      - plattformen/tests/test_c_k14_eskalation.py
+      - plattformen/tests/test_s599_befund.py
+      - plattformen/tests/test_c_k14_fristen_ruhen.py
+      - plattformen/tests/test_eskalation_ende.py
+      - plattformen/tests/test_c_k5_laufzeit.py
+      - plattformen/tests/test_c_k6_probelauf_c.py
+      - plattformen/tests/test_c_k15_mitwirkend.py
+      - plattformen/tests/test_c_k21_wartet_mensch.py
+      - plattformen/tests/test_c_k21_wartezustaende.py
+      - plattformen/tests/test_kern_identitaet.py
+      - plattformen/tests/test_nachweis_detaildaten.py
+      - plattformen/tests/test_takt_go_pruefung.py
+      - plattformen/tests/test_launcher_sitzung.py
+      - plattformen/tests/test_infra_rueckgabe.py
+      - plattformen/tests/test_kennzahl_k.py
+  - id: sicherheit
+    module: [plattformen/guard.py, plattformen/profile.py, plattformen/hook_ereignis.py, plattformen/handlung_weg.py, plattformen/freigabe_wege.py, plattformen/vollmacht.py, plattformen/stab_verben.py, plattformen/mandatsblock.py, plattformen/gruenderbeleg.py, plattformen/anfrage_schalter.py, plattformen/antwort_tor.py, plattformen/anfrage_eingang.py, plattformen/anfrage_weiterleitung.py]
+    tests:
+      - plattformen/tests/test_anfrage_eingang.py
+      - plattformen/tests/test_anfrage_weiterleitung.py
+      - plattformen/tests/test_anfrage_schalter.py
+      - plattformen/tests/test_kanal_sperre.py
+      - plattformen/tests/test_anfrage_sperre.py
+      - plattformen/tests/test_mandat_abgleich.py
+      - plattformen/tests/test_s725_stab_verben.py
+      - plattformen/tests/test_kette_felder.py
+      - plattformen/tests/test_vollmacht.py
+      - plattformen/tests/test_vollmacht_weg.py
+      - plattformen/tests/test_vollmacht_zeilen.py
+      - plattformen/tests/test_vollmacht_aussen.py
+      - plattformen/tests/test_vollmacht_klasse.py
+      - plattformen/tests/test_vollmacht_beleg.py
+      - plattformen/tests/test_beim_architekten.py
+      - plattformen/tests/test_eingriff_melden.py
+      - plattformen/tests/test_guard.py
+      - plattformen/tests/test_z44_p0_4_firma_allein.py
+      - plattformen/tests/test_z44_p0_4_texte.py
+      - plattformen/tests/test_firma_pfad.py
+      - plattformen/tests/test_umgehung.py
+      - plattformen/tests/test_profile.py
+      - plattformen/tests/test_rs61b_stab_briefing.py
+      - plattformen/tests/test_u17f_stab_sitzung.py
+      - plattformen/tests/test_u17h_stab_schalter.py
+      - plattformen/tests/test_s863_halter_array.py
+      - plattformen/tests/test_u17l_stab_werkzeuge.py
+      - plattformen/tests/test_u17m_stab_bash.py
+      - plattformen/tests/test_u17t_stab_voll.py
+      - plattformen/tests/test_handlung_weg.py
+      - plattformen/tests/test_s693_k6_epic.py
+      - plattformen/tests/test_stab_sitzung.py
+      - plattformen/tests/test_rechtepunkt_a.py
+      - plattformen/tests/test_rechtepunkte_4_6.py
+      - plattformen/tests/test_loeschrechte_richtlinie.py
+      - plattformen/tests/test_rechtepunkt_c.py
+      - plattformen/tests/test_rechtepunkt_b.py
+      - plattformen/tests/test_selbsterteilung.py
+      - plattformen/tests/test_notweg.py
+      - plattformen/tests/test_architektweg.py
+      - plattformen/tests/test_sicherheit_git_programme.py
+      - plattformen/tests/test_identitaet.py
+      - plattformen/tests/test_rollenschnitt_go_pruefung.py
+      - plattformen/tests/test_werkzeug_positivliste.py
+      - plattformen/tests/test_kern_identitaet.py
+      - plattformen/tests/test_z44_p0_1_guard_schreiben.py
+      - plattformen/tests/test_z44_p0_1_namenssperre_lauf.py
+      - plattformen/tests/test_guard_fail_closed.py
+      - plattformen/tests/test_guard_vorgemerkt_warten.py
+      - plattformen/tests/test_z44_p0_2_pruefen_wurzel_brief.py
+      - plattformen/tests/test_bp2_s22_lesebefehle.py
+  - id: freigabe
+    module: [plattformen/freigabe.py, plattformen/aussen.py, plattformen/rahmen.py, plattformen/zustimmung.py, plattformen/einspielen.py, plattformen/sicherung.py, plattformen/dauerauftrag.py, plattformen/fachtabellen.py, plattformen/kettenfelder.py, plattformen/ablaufgraph.py, plattformen/fristuhr.py, plattformen/paketlinter.py, plattformen/archiv.py, plattformen/einspielsperre.py, plattformen/faq_gleich.py]
+    tests:
+      - plattformen/tests/test_einspielsperre.py
+      - plattformen/tests/test_fachtabellen.py
+      - plattformen/tests/test_kette_felder.py
+      - plattformen/tests/test_mandat_abgleich.py
+      - plattformen/tests/test_s693_k6_epic.py
+      - plattformen/tests/test_herkunft.py
+      - plattformen/tests/test_probefirma_k12.py
+      - plattformen/tests/test_freigabe.py
+      - plattformen/tests/test_freigabe_weg.py
+      - plattformen/tests/test_arbeitsplatz.py
+      - plattformen/tests/test_aussen.py
+      - plattformen/tests/test_aussen_grenze.py
+      - plattformen/tests/test_aussen_live_abgleich.py
+      - plattformen/tests/test_vollmacht_aussen.py
+      - plattformen/tests/test_beim_architekten.py
+      - plattformen/tests/test_regeln_rechte_takt.py
+      - plattformen/tests/test_rollenschnitt_go_pruefung.py
+      - plattformen/tests/test_mandat_verben.py
+      - plattformen/tests/test_begriffe.py
+      - plattformen/tests/test_go.py
+      - plattformen/tests/test_go_namensgrenze.py
+      - plattformen/tests/test_go_ki_kennzeichnung.py
+      - plattformen/tests/test_rahmen.py
+      - plattformen/tests/test_zustimmung.py
+      - plattformen/tests/test_zustimmung_weigerungen.py
+      - plattformen/tests/test_zustimmung_ausserhalb.py
+      - plattformen/tests/test_testkarte.py
+      - plattformen/tests/test_einspielen.py
+      - plattformen/tests/test_rs04_sicherung_wiederherstellen.py
+      - plattformen/tests/test_rueckwege_ohne_datenverlust.py
+      - plattformen/tests/test_rs17_takt_marke.py
+      - plattformen/tests/test_sicherung.py
+      - plattformen/tests/test_lauffaehigkeit.py
+      - plattformen/tests/test_b_k1_ablaufgraph.py
+      - plattformen/tests/test_ausfuehrbarkeit.py
+      - plattformen/tests/test_c_k7_paketlinter.py
+      - plattformen/tests/test_b_k2_status_bereit.py
+      - plattformen/tests/test_zielauswertung.py
+      - plattformen/tests/test_werkzeug_positivliste.py
+      - plattformen/tests/test_c_k2_tickets.py
+      - plattformen/tests/test_anfrage_tickets.py
+      - plattformen/tests/test_c_k5_laufzeit.py
+      - plattformen/tests/test_o189_auspacken_wurzel.py
+      - plattformen/tests/test_c_k14_fristen_ruhen.py
+      - plattformen/tests/test_c_k14_eskalation.py
+      - plattformen/tests/test_s599_befund.py
+      - plattformen/tests/test_objektdatenbank_einwand.py
+      - plattformen/tests/test_kern_identitaet.py
+      - plattformen/tests/test_nachweis_detaildaten.py
+      - plattformen/tests/test_takt_go_pruefung.py
+      - plattformen/tests/test_launcher_sitzung.py
+      - plattformen/tests/test_c_s788_container.py
+      - plattformen/tests/test_s788_container.py
+      - plattformen/tests/test_sicherung_junit_pfad.py
+      - plattformen/tests/test_sicherung_messlauf_ausgabe.py
+      - plattformen/tests/test_sicherung_startpause.py
+  - id: nachrichten
+    module: [plattformen/bus.py, plattformen/nachweis.py, plattformen/entscheidungspflicht.py, plattformen/austausch.py, plattformen/buchung.py, plattformen/controlling.py, plattformen/codelint.py]
+    tests:
+      - plattformen/tests/test_bus.py
+      - plattformen/tests/test_bus_schleife_fortschritt.py
+      - plattformen/tests/test_rs61b_stab_briefing.py
+      - plattformen/tests/test_codelint.py
+      - plattformen/tests/test_s693_k6_epic.py
+      - plattformen/tests/test_auftrag_an.py
+      - plattformen/tests/test_teamrolle_grundlage.py
+      - plattformen/tests/test_trace.py
+      - plattformen/tests/test_eingang_journal.py
+      - plattformen/tests/test_plattform_absender.py
+      - plattformen/tests/test_nachweis.py
+      - plattformen/tests/test_j_nachweisstellen.py
+      - plattformen/tests/test_pruefvermerk.py
+      - plattformen/tests/test_entscheidungspflicht.py
+      - plattformen/tests/test_pflicht_vollmessung.py
+      - plattformen/tests/test_austausch.py
+      - plattformen/tests/test_buchung.py
+      - plattformen/tests/test_controlling.py
+      - plattformen/tests/test_zielmittelregel.py
+      - plattformen/tests/test_steuerung_budget.py
+      - plattformen/tests/test_zielmittelregel_begriffe.py
+      - plattformen/tests/test_nachweis_detaildaten.py
+      - plattformen/tests/test_takt_go_pruefung.py
+      - plattformen/tests/test_rs21_stichtag_uhrzeit.py
+      - plattformen/tests/test_hinweis_story_lauf.py
+  - id: organisation
+    module: [plattformen/hr.py, plattformen/prozesse.py, plattformen/vorgaben.py, plattformen/kern.py, plattformen/betriebsumgebung.py]
+    tests:
+      - plattformen/tests/test_hr.py
+      - plattformen/tests/test_c_k8_tut_rollen.py
+      - plattformen/tests/test_teams.py
+      - plattformen/tests/test_prozesse.py
+      - plattformen/tests/test_s693_k6_epic.py
+      - plattformen/tests/test_s725_stab_verben.py
+      - plattformen/tests/test_vorgaben.py
+      - plattformen/tests/test_modell_je_art.py
+      - plattformen/tests/test_modellwahl.py
+      - plattformen/tests/test_kern.py
+      - plattformen/tests/test_o175_ausgleich.py
+      - plattformen/tests/test_o175u_befunde.py
+      - plattformen/tests/test_o175u_folgen.py
+      - plattformen/tests/test_werkzeug_positivliste.py
+      - plattformen/tests/test_kern_identitaet.py
+      - plattformen/tests/test_u17d_launcher_beleg.py
+      - plattformen/tests/test_c_s788_container.py
+      - plattformen/tests/test_u1a_betriebsumgebung.py
+  - id: betrieb
+    module: [plattformen/launcher.py, plattformen/cli.py, plattformen/dashboard.py, plattformen/detail.py, plattformen/tagesblatt.py, plattformen/tagesprotokoll.py, plattformen/tokenbericht.py, plattformen/systemblick.py, plattformen/architekt_lage.py, plattformen/ergebnisse.py, plattformen/mcp_stdio.py, plattformen/server.py, plattformen/k2.py, plattformen/kette.py, plattformen/pruefermodus.py, plattformen/statuszeile.py, plattformen/lagestand.py, plattformen/lastregel.py, plattformen/dauerbetrieb.py, plattformen/sandboxnachweis.py]
+    tests:
+      - plattformen/tests/test_sandbox_nachweis.py
+      - plattformen/tests/test_tagesprotokoll.py
+      - plattformen/tests/test_c_k10_lastregel.py
+      - plattformen/tests/test_c_k10_lastregel_wege.py
+      - plattformen/tests/test_identitaet.py
+      - plattformen/tests/test_launcher.py
+      - plattformen/tests/test_falsches_claude_atomar.py
+      - plattformen/tests/test_budget_kostenbuchung.py
+      - plattformen/tests/test_cli.py
+      - plattformen/tests/test_rs62_auftrag_nur_pfad.py
+      - plattformen/tests/test_s725_stab_verben.py
+      - plattformen/tests/test_dashboard_bei_dir.py
+      - plattformen/tests/test_dashboard_export.py
+      - plattformen/tests/test_dashboard_wochen.py
+      - plattformen/tests/test_rueckgaben_lage.py
+      - plattformen/tests/test_beim_architekten.py
+      - plattformen/tests/test_detail.py
+      - plattformen/tests/test_einheitenbericht.py
+      - plattformen/tests/test_tagesblatt.py
+      - plattformen/tests/test_tageszusammenfassung.py
+      - plattformen/tests/test_tokenbericht.py
+      - plattformen/tests/test_systemblick.py
+      - plattformen/tests/test_architekt_lage.py
+      - plattformen/tests/test_rs61a_eingang_architekt.py
+      - plattformen/tests/test_mitteilungen.py
+      - plattformen/tests/test_takt_meldungen_betrieb.py
+      - plattformen/tests/test_ergebnisse.py
+      - plattformen/tests/test_rueckgabe_ursache.py
+      - plattformen/tests/test_mcp.py
+      - plattformen/tests/test_werkzeuge.py
+      - plattformen/tests/test_migration.py
+      - plattformen/tests/test_altbestand_k4.py
+      - plattformen/tests/test_k2_klasse_a.py
+      - plattformen/tests/test_k2_rollen.py
+      - plattformen/tests/test_probefirma.py
+      - plattformen/tests/test_probefirma_durchlauf.py
+      - plattformen/tests/test_pruefermodus.py
+      - plattformen/tests/test_c_k16_lage.py
+      - plattformen/tests/test_b_k10_p1_teile.py
+      - plattformen/tests/test_b_k6_invarianten.py
+      - plattformen/tests/test_ausfuehrbarkeit.py
+      - plattformen/tests/test_b_k2_status_bereit.py
+      - plattformen/tests/test_probefirma_bereit.py
+      - plattformen/tests/test_probefirma_k12.py
+      - plattformen/tests/test_werkzeug_positivliste.py
+      - plattformen/tests/test_kern_identitaet.py
+      - plattformen/tests/test_nachweis_detaildaten.py
+      - plattformen/tests/test_launcher_sitzung.py
+      - plattformen/tests/test_c_s788_container.py
+      - plattformen/tests/test_s788_container.py
+      - plattformen/tests/test_u9b_systemd.py
+      - plattformen/tests/test_u16a_probeumzug.py
+      - plattformen/tests/test_u16c_einrichten.py
+      - plattformen/tests/test_waechter_dauerbetrieb.py
+      - plattformen/tests/test_s818_sicherung.py
+      - plattformen/tests/test_s861_abholen.py
+      - plattformen/tests/test_z44_abholen_probe.py
+      - plattformen/tests/test_z44_p0_2_sandbox_pruefen.py
+      - plattformen/tests/test_s830_release.py
+      - plattformen/tests/test_u17d_launcher_beleg.py
+      - plattformen/tests/test_u17r_stab_darstellung.py
+      - plattformen/tests/test_z44_p0_3_ausgabe.py
+      - plattformen/tests/test_z44_mac_rest.py
+      - plattformen/tests/test_bp2_s23_doppelverweigerung.py
+      - plattformen/tests/test_bp2_s21_buendel.py
+      - plattformen/tests/test_db_vorlage.py
+# Fester Querschnittssatz: läuft zu jeder Story (Linter, Wege-Matrix, statische Tests). Alle drei Schlüssel Pflicht, jedes Muster trifft mindestens eine Datei.
+# S-685: Der frühere vierte Schlüssel für die nach Version benannten Testdateien ist gestrichen. Diese Dateien sind nach Modul
+# einsortiert und stehen in den Bereichen der Module, die sie prüfen (internes Dokument).
+querschnitt:
+  linter: [operator/uebergabe/linter/test_lint_model.py]
+  wege_matrix: [plattformen/tests/test_jz_abdeckung.py, plattformen/tests/test_zz_abdeckung*.py]
+  statisch: [plattformen/tests/test_codekatalog.py, plattformen/tests/test_verantwortung.py, plattformen/tests/test_modell_echt.py]
+# Feste Testbasis (A-k24 Teil 1, N-10): Gegen sie wird model/platforms.yaml auf Gleichheit geprüft; wer eine Suite ändert, ändert beide Dateien im selben Commit.
+# suiten: die Kennungen aus platforms.yaml (pruefungen) mit unittest über plattformen/tests; ihre Muster (-p) decken jede Testdatei dort genau einmal ab.
+# vor_zustimmung: alle Suiten des Produkts organisation, in der Reihenfolge von platforms.yaml (produkt_pruefungen). befehle: je Suite aus vor_zustimmung der Befehl.
+# Ein Zeitlimit über 3600 s ist ein Linter-Fehler (LR29); fehlendes PyYAML macht rot (kein Überspringen).
+# Die Plattform prüft dieselbe Gleichheit bei `zustimmen` mit ihrem eigenen Code und verweigert testbasis_abweichung (plattformen/zustimmung.py).
+testbasis:
+  suiten: [org-plattform, org-plattform-2]
+  zeitlimit_max_s: 3600
+  vor_zustimmung: [org-modell, org-plattform, org-plattform-2, org-bootstrap]
+  befehle:
+    org-modell: [python3, -m, unittest, discover, -s, operator/uebergabe/linter, -p, "test_*.py"]
+    org-plattform: [python3, -m, unittest, discover, -s, plattformen/tests, -t, plattformen/tests, -p, "test_[a-j]*.py"]
+    org-plattform-2: [python3, -m, unittest, discover, -s, plattformen/tests, -t, plattformen/tests, -p, "test_[k-z]*.py"]
+    org-bootstrap: [python3, -m, unittest, discover, -s, bootstrap/tests, -t, bootstrap/tests]
+# Teile der Zielkriterien mit ihren Testknoten (Datei::Klasse::Methode, Klasse und Methode optional). Ein Teil ohne Knoten oder mit einem Knoten, den es nicht gibt, ist ein Befund (LR29).
+# Teil 1 von A-k24: Testkarte im Modell (1a), Linter für Testdateien ohne Bereich (1b), feste Testbasis (1c). Teil 3: Messplan je Story. Teile 4 bis 6 folgen.
+kriterien:
+  - ziel: Z-38
+    kriterium: A-k24
+    teile:
+      - teil: "1a"
+        text: Die Testkarte liegt im Modell (Bereiche, Querschnittssatz) und deckt jede Testdatei und jedes Modul ab.
+        knoten:
+          - plattformen/tests/test_testkarte.py::Testkarte::test_jede_testdatei_hat_einen_bereich
+          - plattformen/tests/test_testkarte.py::Testkarte::test_bereiche_und_querschnitt_treffen_dateien
+      - teil: "1b"
+        text: Der Linter meldet Testdateien ohne Bereich und Testknoten, die es nicht gibt (Negativtests).
+        knoten:
+          - operator/uebergabe/linter/test_lint_model.py::Testkarte::test_unveraendert_ohne_befund
+          - operator/uebergabe/linter/test_lint_model.py::Testkarte::test_testdatei_ohne_bereich_ist_ein_befund
+          - operator/uebergabe/linter/test_lint_model.py::Testkarte::test_fehlender_knoten_ist_ein_befund
+          - plattformen/tests/test_testkarte.py::Testkarte::test_jeder_knoten_der_kriterien_ist_aufloesbar
+      - teil: "1c"
+        text: Die Testbasis ist fest, die Suiten sind gleich platforms.yaml, fehlendes PyYAML ist rot, ein Zeitlimit über 3600 s ist ein Linter-Fehler.
+        knoten:
+          - plattformen/tests/test_testkarte.py::Testbasis::test_suiten_gleich_platforms_yaml
+          - plattformen/tests/test_testkarte.py::Testbasis::test_pyyaml_fehlt_ist_rot_nicht_uebersprungen
+          - plattformen/tests/test_suiten_pfade.py::Suiten::test_limits
+          - operator/uebergabe/linter/test_lint_model.py::Testkarte::test_zeitlimit_ueber_3600_ist_ein_befund
+          - plattformen/tests/test_testkarte.py::Testbasis::test_vor_zustimmung_und_befehle_gleich_platforms_yaml
+          - plattformen/tests/test_testkarte.py::Testbasis::test_jede_testdatei_in_genau_einer_suite
+          - plattformen/tests/test_testkarte.py::TestbasisLinter::test_unveraendert_ohne_befund
+          - plattformen/tests/test_testkarte.py::TestbasisLinter::test_abweichung_der_testkarte_ist_ein_befund
+          - plattformen/tests/test_testkarte.py::TestbasisLinter::test_abweichung_in_platforms_yaml_ist_ein_befund
+          - plattformen/tests/test_testkarte.py::TestbasisLinter::test_testdatei_in_keiner_oder_zwei_suiten_ist_ein_befund
+          - plattformen/tests/test_testkarte.py::TestbasisPlattform::test_das_repo_hat_keine_abweichung
+          - plattformen/tests/test_testkarte.py::TestbasisPlattform::test_jede_abweichung_der_testkarte_wird_gefunden
+          - plattformen/tests/test_testkarte.py::TestbasisPlattform::test_jede_abweichung_in_platforms_yaml_wird_gefunden
+          - plattformen/tests/test_testkarte.py::TestbasisPlattform::test_testdatei_in_keiner_suite_wird_gefunden
+          - plattformen/tests/test_testkarte.py::TestbasisZustimmen::test_gleiche_testbasis_geht_weiter
+          - plattformen/tests/test_testkarte.py::TestbasisZustimmen::test_abweichender_befehl_wird_verweigert
+          - plattformen/tests/test_testkarte.py::TestbasisZustimmen::test_testdatei_ausserhalb_der_suiten_wird_verweigert
+          - plattformen/tests/test_testkarte.py::TestbasisImGeruest::test_version_ohne_testkarte_wird_verweigert
+      - teil: "3"
+        text: Die Plattform leitet den Messplan je Story aus Testkarte und Kriterien ab, stößt ihn beim fertigen Bericht selbst an und nimmt den Bericht erst an, wenn er am Commit grün ist.
+        knoten:
+          - plattformen/tests/test_messlauf.py::Messplan::test_bericht_stoesst_den_messplan_an_und_geht_erst_nach_gruen
+          - plattformen/tests/test_messlauf.py::Messplan::test_roter_messplan_haelt_die_story_beim_t_ut
+          - plattformen/tests/test_messlauf.py::Messplan::test_infrastruktur_ist_kein_ergebnis
+          - plattformen/tests/test_messlauf.py::Messplan::test_neuer_commit_braucht_einen_neuen_messplan
+          - plattformen/tests/test_messlauf.py::Messplan::test_geaenderte_und_im_kriterium_genannte_testdateien_und_ganze_suite
+          - plattformen/tests/test_messlauf.py::Messplan::test_die_story_verkleinert_den_plan_nicht_ueber_die_karte
+          - plattformen/tests/test_messlauf.py::Messplan::test_unlesbare_karte_verweigert
+          - plattformen/tests/test_messlauf.py::Messplan::test_ohne_testkarte_kein_messplan
+          - plattformen/tests/test_messlauf.py::Messplan::test_bloecke_und_datei_ohne_suite
+          - plattformen/tests/test_messlauf.py::Messplan::test_abdeckung_je_suite_laeuft_nicht_als_teilmessung
+          - plattformen/tests/test_messlauf.py::Messplan::test_suitenweit_nennt_genau_die_dateien_mit_vergleich_je_suite
+          - plattformen/tests/test_messlauf.py::Messplan::test_geaenderte_abdeckungsdaten_ziehen_die_ganze_suite
+      - teil: "4"
+        text: Neue und geänderte Testdateien der Story laufen bei einer Teilmessung mit und sind als neu in der Umsetzung verbucht, ein roter macht rot; ein Messlauf misst im Produkt organisation mit den Prüfungen des gemessenen Commits.
+        knoten:
+          - plattformen/tests/test_messlauf_neue_faelle.py::NeueFaelle::test_neue_testdateien_laufen_bei_einer_teilmessung_mit
+          - plattformen/tests/test_messlauf_neue_faelle.py::NeueFaelle::test_roter_neuer_test_macht_die_teilmessung_rot
+          - plattformen/tests/test_messlauf_neue_faelle.py::NeueFaelle::test_nicht_gesammelter_neuer_fall_wird_gemeldet
+          - plattformen/tests/test_messlauf_neue_faelle.py::NeueFaelle::test_suitenweite_datei_wird_nur_mit_ihren_knoten_ergaenzt
+          - plattformen/tests/test_messlauf_neue_faelle.py::NeueFaelle::test_teilmessung_ohne_bestimmbaren_diff_laeuft_nicht
+          - plattformen/tests/test_messlauf_neue_faelle.py::PruefungenDesCommits::test_neue_suite_des_commits_wird_gemessen
+          - plattformen/tests/test_messlauf_neue_faelle.py::PruefungenDesCommits::test_befehl_ausserhalb_der_positivliste_wird_nie_gemessen
+          - plattformen/tests/test_messlauf_neue_faelle.py::PruefungenDesCommits::test_ungueltige_definition_laeuft_nie_mit_der_laufenden
+          - plattformen/tests/test_messlauf_neue_faelle.py::PruefungenDesCommits::test_unlesbare_datei_ist_ein_fehler_ohne_lauf
+          - plattformen/tests/test_messlauf_neue_faelle.py::PruefungenDesCommits::test_ohne_liste_und_in_anderen_produkten_gilt_das_laufende_modell

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "quelle": "SV-15; Liste nach G-2, soweit in Etappe 3 gebaut (S-437)",
+  "teile": [
+    {"name": "features", "leer_zulaessig": false, "inhalt": "Features mit Wortlaut, Zuordnung, Etappe und Teams"},
+    {"name": "stories", "leer_zulaessig": false, "inhalt": "Stories mit den Pflichtfeldern der Story-Vorlage (kanten, aendert, braucht, erzeugt; S-434)"},
+    {"name": "kriterien", "leer_zulaessig": false, "inhalt": "aktuelle Version je Kriterium der Ziele, Epics, Features und Stories"},
+    {"name": "traegt", "leer_zulaessig": false, "inhalt": "Zuordnungen Kriterium trägt Kriterium darüber"},
+    {"name": "pflichttestlisten", "leer_zulaessig": false, "inhalt": "je Zielkriterium die genannten Tests aus dem Kriterium und aus den Story-Kriterien, die es tragen"},
+    {"name": "zurueckstellungsliste", "leer_zulaessig": true, "inhalt": "zurückgestellte Zielkriterien mit Grund"},
+    {"name": "budget", "leer_zulaessig": false, "inhalt": "Zielbudget dieser Planung, für jedes offene Ziel mindestens ein Topf"},
+    {"name": "geplante_knoten", "leer_zulaessig": false, "inhalt": "Stories, Sprints mit Schätzung und Messungen, die Gruender oder der Architekt misst"},
+    {"name": "go_schritte", "leer_zulaessig": true, "inhalt": "Außenschritte der Art go an Einträgen des Plans, mit sha256 des Pakets"},
+    {"name": "messbefehle", "leer_zulaessig": false, "inhalt": "je Kriterium der sha256 des Messbefehls (S-435)"},
+    {"name": "auswertungsskript", "leer_zulaessig": false, "inhalt": "Pfad und sha256 des Auswertungsskripts (S-435, SV-07)"}
+  ]
+}

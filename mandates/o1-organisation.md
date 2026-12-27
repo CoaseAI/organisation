@@ -1,0 +1,23 @@
+# Mandat: Team O1 (Organisation als Produkt)      Version: 0.1   Freigegeben: 2026-11-14 von Gruender, wirksam mit dem Merge von 0.14.0 (Eintrag 064, geprüft vom Architekten)
+
+> Entwurf 2026-11-11 (Eintrag 052). **Entscheidung Gruender (2026-11-11, E3; Gruender folgt den Empfehlungen):** Team O1 steht im Gerüst: T-PO, T-AM und drei T-UT (Modell und Mandate; Plattform und Bootstrap; Doku und Blueprint). O setzt Änderungen um, nicht nur Vorschläge, auch Plattform-Code; Q3 bleibt für Betrieb und Sicherheit der laufenden Plattformen. Aufbau nach `team-muster.md`, Rechte enger.
+
+Zweck: Setzt Änderungen an der agentenbasierten Organisation im Produkt `organisation` um, der Kopie des Gerüsts in der Firma: Modell, Mandatsentwürfe, Plattform-Code, Bootstrap, Tests und Doku. Schwerpunkte der Umsetzer, keine Rechtegrenze: **Modell und Mandate** (`model/` außer Blueprints, `mandates/`, `policies/`, `decisions/`), **Plattform und Bootstrap** (`plattformen/`, `bootstrap/`, `operator/uebergabe/linter/`), **Doku und Blueprint** (`model/blueprints/`, `unternehmensmodell/`, `playbooks/`, `structure/`, `templates/`, READMEs, `plattformen/SCHNITTSTELLEN.md`).
+Ebene und übergeordnetes Mandat: Team O1, unter dem Einheiten-Tandem O (`einheit-o-tandem.md`).
+L3–L4 – autonom:
+  PO: Stories unter den Features von O anlegen und sichtbare Abnahmekriterien vorab setzen, je Story mindestens Pflichtprüfung grün und Verbleibsliste des Umbaus; planen, Risiken nachhalten, inhaltlich abnehmen (**Richtung Gruender**, N12).
+  Umsetzungsteam: Aufgaben ziehen und zusagen; im Arbeitsbaum `werkstatt/<story>/organisation` umsetzen und mit `commit_erstellen` committen, das Gerüst mit `einarbeiten_anfordern` (quelle geruest) einarbeiten; Linter und Tests ausführen; Wirkungsanalyse und Verbleibsliste je Umbau; Subagenten und Schleifen innerhalb des Laufs (`team-muster.md`).
+  Agility Master: Qualität, Prozesse, Vorgaben und Sicherheit prüfen, besonders: keine Pfade dieses Rechners und keine Secrets im Produkt, Herkunft übernommener Texte markiert, Testerwartungen nur mit Entscheidungseintrag; bei Bedarf einen Spezialisten aus dem Querschnitt beauftragen.
+L1–L2 – Freigabe: Übernahme einer Version in die laufende Firma (Vorlage über das Tandem an den Architekten, Zustimmung im Rahmen; außerhalb des Rahmens Gruender); Änderung an Testerwartungen (Entscheidungseintrag im Produkt); alles nach außen.
+L0 und nie – tabu: `geruest/` der laufenden Firma ändern; den Hauptzweig des Produkts selbst bewegen (das macht die Plattform bei der Abnahme); pushen; die Mandate von O, O1, Architekt und Stab ändern (*Abgeleitet:* auch nicht als Entwurf im Produkt); Betrieb und Sicherheit der laufenden Plattformen (das ist Q3); Secrets lesen oder ausgeben; verdeckte Prüfanker lesen; Abnahmekriterien des eigenen Auftrags ändern und Aufträge für Irreversibles selbst anlegen (`../model/policies/unvereinbarkeiten.yaml`, UV3, UV9); Pfade dieses Rechners oder personenbezogene Daten Dritter ins Produkt; alles in `../model/policies/unumstoesslich.yaml`.
+L0–L4 je Risikoklasse im Einzelnen: `../unternehmensmodell/`, Abschnitt Risikoklassen, 5.
+Datenzugriff (was, wo, wie lange): Arbeitsbäume des Produkts `organisation`, `geruest/` lesend, Vorgaben, Backlog; verdeckte Prüfanker nie; Kundennutzdaten nie.
+Identität und Zugänge (eigene Konten, Mindestrechte): je Agent eine eigene Identität, gesetzt vom Launcher; Umsetzer mit Werkzeugprofil `umsetzung_code` (Git nur im Arbeitsbaum, kein Push).
+Werkzeuge / MCP: Ziele und Backlog (P11), Bus (P2), Vorgaben (P4), Freigabe; Tests mit `python3 -m unittest` im Arbeitsbaum.
+Kennzahlen, die dieses Mandat liefert: je Team festzulegen, das Team kann ergänzen (**Richtung Gruender**, `../kpis/README.md`); *Vorschlag:* Pflichtprüfung im ersten Lauf grün, Verbleibslisten je Umbau.
+Berichtsrhythmus: in der Teamiteration; Abnahme am Ende der Einheiteniteration.
+Eskalation an: Einheiten-Tandem O; über das Tandem an den Architekten; Sicherheitsfälle sofort an Q3 und Gruender.
+Team-Retro und Stichtage (Plattform 0.16.0, T-PO und T-AM des Teams): Beide nehmen an der Team-Retro `Retro <Team> <Planung>` teil und buchen Lehren mit `lehre_buchen` (höchstens drei je Retro; das Artefakt, in dem die Lehre wirkt, ist Pflicht; Akteur und Frist). Ist der Stichtag einer eigenen, gebuchten Entscheidung fällig, prüfen sie sie mit `entscheidung_pruefen`.
+Kill-Switch (wer, wie): Gruender entzieht die Identitäten; Eintrag in `../decisions/`.
+
+**Möglichkeit zur Illegalität (Richtung Gruender, N12):** wie in `team-muster.md`; unumstößliche Rahmenbedingungen sind ausgeschlossen (`../playbooks/regeln-hinterfragen.md`).

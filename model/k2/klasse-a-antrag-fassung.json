@@ -1,0 +1,23 @@
+{
+  "klasse": "A",
+  "struktur_version": 1,
+  "spalten": ["code", "stufe", "vertretung"],
+  "stufe_werte": ["L0", "L1", "L2", "L3", "L4"],
+  "vertretung_werte": ["S0", "S1", "S2"],
+  "p1_vertretung": "nie",
+  "zeilen": [
+    {"code": "KA-Budget", "stufe": null, "vertretung": null},
+    {"code": "KA-Repos", "stufe": null, "vertretung": null},
+    {"code": "KA-DA", "stufe": null, "vertretung": "S0"},
+    {"code": "KA-Austausch", "stufe": null, "vertretung": null},
+    {"code": "KA-Ziel", "stufe": null, "vertretung": null},
+    {"code": "KA-Planung", "stufe": null, "vertretung": null},
+    {"code": "KA-Ident", "stufe": null, "vertretung": null},
+    {"code": "Z36-k2", "stufe": null, "vertretung": null},
+    {"code": "k2-uebrige", "stufe": null, "vertretung": null},
+    {"code": "k2-Z4.5", "stufe": null, "vertretung": null},
+    {"code": "k2-Z2.2", "stufe": null, "vertretung": "S0"},
+    {"code": "k2-Z4.1", "stufe": null, "vertretung": "S0"},
+    {"code": "k2-AueberChat", "stufe": null, "vertretung": null}
+  ]
+}

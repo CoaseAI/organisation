@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Der Takt als LaunchAgent (bootstrap/START.md, „Planen und umsetzen“). Vorlage: Platzhalter ersetzen, dann ablegen unter
+  ~/Library/LaunchAgents/de.coaseai.firma.takt.plist. launchd setzt weder ~ noch $HOME ein, also überall absolute Pfade:
+    {{FIRMA}}           dein Firmenordner (dort liegt ./firma)
+    {{CLAUDE_BIN_DIR}}  der Ordner von claude: dirname "$(command -v claude)"
+    {{HOME}}            dein Home-Ordner: echo "$HOME"
+  Vorher den Ordner des Logs anlegen: mkdir -p ~/Library/Logs/coaseai
+  Starten:  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.coaseai.firma.takt.plist
+  Anhalten: launchctl bootout gui/$(id -u)/de.coaseai.firma.takt
+  Daneben keinen zweiten Dauerlauf von Hand starten (./firma takt mit der Option dauer); er verweigert takt_dauer_laeuft.
+  In XML-Kommentaren sind zwei Bindestriche in Folge nicht erlaubt, darum steht die Option hier ohne sie. Geprüft von LR31 (lint_model.py).
+  KeepAlive mit SuccessfulExit false: launchd startet den Takt nur nach einem Ende mit Fehler neu, nicht nach Exit 0.
+  Die Notbremse beendet ihn nicht, er läuft leer weiter, bis ./firma start sie aufhebt.
+  ThrottleInterval: höchstens ein Neustart je Minute. ExitTimeOut: Nach SIGTERM beendet der Takt seine Läufe und bucht sie, bevor launchd hart beendet.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>de.coaseai.firma.takt</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>{{FIRMA}}/firma</string>
+		<string>takt</string>
+		<string>--dauer</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>{{FIRMA}}</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>{{CLAUDE_BIN_DIR}}:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>60</integer>
+	<key>ExitTimeOut</key>
+	<integer>60</integer>
+	<key>StandardOutPath</key>
+	<string>{{HOME}}/Library/Logs/coaseai/takt.log</string>
+	<key>StandardErrorPath</key>
+	<string>{{HOME}}/Library/Logs/coaseai/takt.log</string>
+</dict>
+</plist>

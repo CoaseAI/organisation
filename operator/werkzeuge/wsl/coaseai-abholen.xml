@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  S-818 (F-227): Aufgabe im Windows-Taskplaner, die die taegliche Sicherung der Firma aus WSL abholt (ueber \\wsl$, lesend; automount bleibt aus).
+  Ausloeser: taeglich 04:30 (nach dem Timer in WSL um 03:30), StartWhenAvailable holt einen verpassten Lauf nach.
+  Nicht von Hand importieren: Platzhalter fuellt abholen.ps1 mit dem Schalter Einrichten (Anleitung README.md in diesem Ordner):
+    {{BENUTZER}}  der angemeldete Windows-Benutzer (Domaene\Name), nur er
+    {{SKRIPT}}    Ablage des Skripts unter LOCALAPPDATA\coaseAI\abholen.ps1
+    {{DISTRO}}    Name der Distribution (wsl.exe -l -q)
+    {{FIRMA}}     Pfad des Firmenordners in der Distribution
+    {{ZIEL}}      Zielordner auf einem Windows-Laufwerk
+  Rueckweg: abholen.ps1 mit dem Schalter Entfernen loescht die Aufgabe (die abgeholten Staende bleiben).
+  Ohne Administratorrechte (LeastPrivilege), nur in der Sitzung des Benutzers (InteractiveToken), kein Netz, kein Port.
+-->
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>coaseAI S-818: holt die taegliche Sicherung aus WSL ab, prueft sha256 und behaelt N Staende (operator/werkzeuge/wsl/README.md).</Description>
+    <URI>\coaseAI\Abholen</URI>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-01-01T04:30:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{{BENUTZER}}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>true</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT30M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\conhost.exe</Command>
+      <Arguments>--headless powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{{SKRIPT}}" -Distro {{DISTRO}} -FirmaPfad {{FIRMA}} -Ziel "{{ZIEL}}"</Arguments>
+    </Exec>
+  </Actions>
+</Task>

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "hinweis": "S-569 (Z-40 k2, G-54): Daten des Ticketsystems P3. null oder leer heißt nicht gesetzt: Dann entsteht kein Ticket (fail-closed). Fristen (Minuten je Klasse), Bearbeiter (Kennung eines Agenten) und das Schließen nach Frist setzt der Gründer; das Schließen nach Frist ist nicht gebaut. Mitglieder von betriebsteam.team bearbeiten erst, wenn ihr Team betriebsteam.mandat trägt. eigene_schliesst ist die Kennung der anderen Rolle, die Tickets aus dem Team des Bearbeiters schließt; auch sie setzt der Gründer.",
+  "fristen": {"standard": null, "normal": null, "groesser": null},
+  "bearbeiter": "",
+  "betriebsteam": {"team": "Q3", "mandat": "mandates/q3-plattform.md@0.3"},
+  "eigene_schliesst": "",
+  "schliessen_nach_frist": null,
+  "code": "service.request.it",
+  "anfrage": {
+    "kanaele": ["github_issues", "email", "formular"],
+    "kette": ["neu", "triagiert", "in_bearbeitung", "beantwortet", "geschlossen", "archiviert"]
+  },
+  "uebergaenge": [
+    {"von": "offen", "nach": "in_arbeit", "durch": "beginnen"},
+    {"von": "in_arbeit", "nach": "geloest", "durch": "loesen"},
+    {"von": "geloest", "nach": "geschlossen", "durch": "schliessen"},
+    {"von": "geloest", "nach": "offen", "durch": "zustand_pruefen"},
+    {"von": "geloest", "nach": "offen", "durch": "wieder_oeffnen"},
+    {"von": "offen", "nach": "offen", "durch": "neu_zuweisen"},
+    {"von": "in_arbeit", "nach": "offen", "durch": "neu_zuweisen"},
+    {"von": "offen", "nach": "offen", "durch": "anfragend_neu"},
+    {"von": "in_arbeit", "nach": "in_arbeit", "durch": "anfragend_neu"},
+    {"von": "geloest", "nach": "geloest", "durch": "anfragend_neu"},
+    {"von": "offen", "nach": "geschlossen", "durch": "entfallen"},
+    {"von": "in_arbeit", "nach": "geschlossen", "durch": "entfallen"},
+    {"von": "geloest", "nach": "geschlossen", "durch": "entfallen"},
+    {"von": "offen", "nach": "geschlossen", "durch": "ablehnen"},
+    {"von": "in_arbeit", "nach": "geschlossen", "durch": "ablehnen"},
+    {"von": "geloest", "nach": "geschlossen", "durch": "ablehnen"}
+  ]
+}

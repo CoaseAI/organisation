@@ -1,0 +1,58 @@
+# S-745 (F-215): Schalter für den entfernten Messrechner. Leer heißt: jeder Lauf bleibt auf dem Firmen-Mac (rechner = firmen-mac) in der Sandbox nach Eintrag 088.
+# S-776: ausgeliefert mit Rechner 1; S-755: dazu Rechner 2.
+# S-743: Die Vergabe (plattformen/messlauf.py, `pacht_vergeben`) nimmt nur einen Eintrag, der zusätzlich adresse (konto@rechner) und
+# schluesseldatei (Pfad des privaten Schlüssels auf dem Firmen-Mac) nennt, und auch den nur nach frischem SSH-Nachweis und grüner Einrichtung.
+# S-781: Werte von Rechner 1 aus AS-411. Die adresse ist eine IP aus dem lokalen Netz (DHCP); ändert sie sich, gibt es keine Pacht, bis sie hier nachgezogen ist.
+# Der private Schlüssel liegt nur auf dem Firmen-Mac, nie im Repo.
+# Einrichtung prüfen und Rückbau am Rechner selbst: plattformen/messrechner/messrechner.py.
+# S-744 (F-215:k2): Nicht leer ist der Wert die Liste der Rechner, je Eintrag kennung, betriebssystem, host_schluessel (öffentlicher ed25519-Schlüssel des Rechners)
+# und host_fingerprint (SHA256:…, wie ssh-keygen -lf), dazu architektur (arm64 oder amd64, S-774; sie wählt den Pin in messimage.digests). Nur diesem Host-Schlüssel
+# traut plattformen/messrechner/ssh_pruefen.py; ohne Eintrag verbindet es nicht.
+messrechner:
+  - kennung: rechner-beispiel-2
+    betriebssystem: windows11-wsl2
+    architektur: amd64  # x86_64 laut Befund AS-406
+    host_schluessel: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFn5lJ5iTfD6DJZxZmH4jZa3tE7+TWr2b1+HLBjfJrxC"
+    host_fingerprint: "SHA256:0CP+8S8ZNNBqcXRJPVutXOJGHvJTSTgvap8YBvoKHOg"
+    stichprobe_n: 5
+    parallel: 4  # S-791 (Wort Gruender 09.12.: MR1 4 Plätze)
+    laeufe: 2  # S-797: messrechner.py hat je Lauf einen eigenen Platz (PLAETZE = 2)
+    warten_s: 60  # S-796
+    adresse: "konto-beispiel-2@192.0.2.2"
+    schluesseldatei: "~/.ssh/beispiel2_ed25519"
+  # S-755: Rechner 2, Werte aus AS-413. Die kennung ist der Hostname des Rechners: ssh_pruefen.py und fern_lauf.py verlangen, dass er sie meldet (ohne Beachtung
+  # der Groß- und Kleinschreibung), sonst weisen sie die Rückmeldung ab. adresse und schluesseldatei nach dem Befund des Architekten (Logbuch 9.12. 11:44):
+  # derselbe Schlüssel wie bei Rechner 1; die adresse ist eine IP aus dem lokalen Netz (DHCP), wie bei Rechner 1.
+  - kennung: rechner-beispiel-3
+    betriebssystem: windows11-wsl2
+    architektur: arm64  # aarch64 laut AS-413
+    host_schluessel: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFoX9YiSKssBYKQumxjk/T/wzKtomP9ghjcV2hlLjaXh"
+    host_fingerprint: "SHA256:mHgzj0T5I8++T+C3Z4ZMyKAKDwr2FPANSU4yJx9MPeo"
+    stichprobe_n: 5
+    parallel: 8  # S-791 (Wort Gruender 09.12.: MR2 8 Plätze)
+    laeufe: 2  # S-797: messrechner.py hat je Lauf einen eigenen Platz (PLAETZE = 2)
+    warten_s: 60  # S-796
+    adresse: "konto-beispiel-2@192.0.2.3"
+    schluesseldatei: "~/.ssh/beispiel2_ed25519"
+# S-748 (Z-42:k13): stichprobe_n (1 bis 10, sonst keine Pacht) je Rechner. Der erste Fernlauf nach Einrichtung (neuer Host-Schlüssel) oder Entsperrung und
+# danach jeder n-te wird im Container des Firmen-Macs gegengemessen und zählt erst bei gleichem Zustand, gleicher Testzahl und gleichen roten Tests. Bei
+# Abweichung ist der Rechner gesperrt. Entsperren nur über freigabe_anfragen (art aktion, wirkung messrechner_entsperren, rechner).
+# U13bc (U13ba-F2 = (a), Gruender 13.12., Eintrag 116): Ort der Gegenmessung nach dem Umzug. Mit Docker am Firmenrechner (macos) misst wie oben der Container des
+# Firmen-Macs gegen (Container gegen Container). Ohne Docker (linux, wsl, Main) misst ein Eintrag dieser Liste ungleich dem Erstmessenden unter eigener Pacht
+# gegen, auf dem jeweils anderen Messrechner (Fernlauf gegen Fernlauf); nie lokal, nie auf dem Erstmessenden (`messlauf.gegenmessung_ort`). Ist kein anderer
+# Messrechner frei, erreichbar und ungesperrt, endet die Gegenmessung als fehler/gegenmessung_ohne_rechner, und der gezogene Lauf zählt nie. Vergleich,
+# Sperre und Entsperren bleiben wie oben (S-748 unverändert streng).
+# U13be (Nachtrag an Eintrag 116): Die Gegenmessung auf dem anderen Messrechner zählt nur als Gegenmessung (fehler/nur_gegenmessung, Ergebnis im Befund),
+# nie als Ergebnis dieses Rechners; er bleibt zu ziehen. Wartet sie nur auf einen Platz, bleibt sie angefordert (gegenmessung_wartet).
+# S-789 (Richtung Gruender 09.12.): `parallel` je Eintrag: `default` (alle Kerne des Rechners) oder eine ganze Zahl 1 bis 64 (Prozesse im Container, plattformen/container_lauf.py,
+# `parallel_aus`); fehlt der Schlüssel, läuft der Lauf in einem Prozess. Jeder andere Wert ist `parallel_ungueltig`, nie ein stilles Default. Dasselbe gilt für den
+# Container des Firmen-Macs in `messimage.parallel`.
+# S-796: `laeufe` je Eintrag (1 bis 64, fehlt oder ungültig: 1) ist die Zahl gleichzeitiger Läufe auf dem Rechner (`messlauf.pacht_vergeben`).
+# S-797: ausgeliefert mit 2. plattformen/messrechner/messrechner.py (`messen`) gibt jedem Lauf einen eigenen Platz lauf-1 bis lauf-PLAETZE (PLAETZE = 2)
+# im Arbeitsordner, je Platz ein flock; jeder Lauf räumt nur seinen Platz und seinen Container, das Aufräumen über den Bestand läuft nur ohne andere
+# Läufe. Ein Lauf über PLAETZE wird mit lauf_aktiv abgewiesen. `laeufe` ist nie größer als PLAETZE (Test in test_messrechner.py).
+# `warten_s` (0 bis 600, ohne Angabe 60; es gilt das Größte der vergabefähigen Rechner) ist die Wartezeit eines Laufs auf einen frei werdenden Platz,
+# bevor er auf dem Firmen-Mac misst (`messlauf.pacht_mit_warten`). Wartet ein Lauf mit größerer erwarteter Dauer (Mittel der letzten fünf grünen Läufe
+# derselben Prüfung), misst der leichtere sofort auf dem Mac. Der Mac-Rest bleibt immer auf dem Firmen-Mac.
+# S-791: Die PID-Grenze des Containers wächst mit der Prozesszahl (1024 je Prozess, höchstens 16384, `default` die Obergrenze); im Container laufen git
+# mit pack.threads=1 und Python mit os.cpu_count() = Kerne // Prozesszahl (plattformen/container_lauf.py, `pids_grenze`, Sammler).

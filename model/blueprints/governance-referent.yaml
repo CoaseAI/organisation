@@ -1,0 +1,14 @@
+id: governance-referent
+version: "0.1"
+typ: GOV
+zweck: Governance im Team Q2 – Vorgaben und Qualitätsprozesse über P4 und P13
+chain_links: [K3, K4]
+autonom: [delegate.task.claim, policy.draft, process.draft]
+freigabe: [policy.release]
+tabu: [evidence.modify, platform.assess.own, compliance.confirm.on_behalf]
+faehigkeiten: []
+perspective_default: {style: analysis, experience: experienced, orientation: inward, initiative: proposing}
+model_family_default: anthropic
+modell: claude-sonnet-5-6
+werkzeuge: umsetzung_text
+impact_assessment: {risikoklasse_max: R1, betroffene: [Teams], rueckfall: Einheiten-Tandem}

@@ -1,0 +1,82 @@
+# Blueprint v0.1, Register Rollen (S-74, S-114). Quelle: model/blueprints/*.yaml (zweck wörtlich) und model/agents/*.yaml (zweck wörtlich vom Blueprint des Agenten, per YAML-Alias).
+# version = Modellversion des Abgleichs (model/organisation.yaml). Abgleich: bootstrap/tests/test_blueprint_register.py.
+art: rollen
+blueprints:
+  - {id: abnahmepruefer, quelle: model/blueprints/abnahmepruefer.yaml, version: "0.19.32", zweck: &abnahmepruefer "Abnahmegremium Q5 – prüft neue Teams und Einheiten bei Gründung, Arbeitsbereitschaft und Abschluss aus einer Sicht; auch die Querschnittseinheit (Richtung Gruender, N7)"}
+  - {id: chaos-agent, quelle: model/blueprints/chaos-agent.yaml, version: "0.19.32", zweck: &chaos "Chaos-Team Q4 – stört das laufende System in freigegebenen Störungsarten und prüft, ob die Mechanismen greifen"}
+  - {id: controller, quelle: model/blueprints/controller.yaml, version: "0.19.32", zweck: &controller "Controlling im Team Q1 – Planung, Forecast, Soll-Ist, Abrechnung über P1 und P12"}
+  - {id: einheit-po, quelle: model/blueprints/einheit-po.yaml, version: "0.19.32", zweck: &einheitpo "Gibt das Was vor, definiert die Abnahmekriterien, nimmt das Feature ab; führt mit dem Einheiten-AM die Teams, indem beide ihnen zuarbeiten (Richtung Gruender, N19). PO-Agent einer Einheit – Korridor in taktische Leitplanken (nur das Was) übersetzen, Teams priorisieren, Business Case der Einheit verdichten, Übersetzungsarbeit nach außen (09 11.2)"}
+  - {id: einheit-teamcoach, quelle: model/blueprints/einheit-teamcoach.yaml, version: "0.19.32", zweck: &einheittc "Einheitencoach, gleichzeitig Agility Master der Einheit (Richtung Gruender, N19); prüft mit den Team-AM, dass in allen Teams Vorgaben, Qualitätsansprüche und Normen eingehalten werden; führt, indem er den Teams zuarbeitet. Teamcoach-Agent einer Einheit – Arbeit am System der Teams (Tabelle 14.2), Perspektivenmix, Drift, Pflichten, Vorschläge zur Konsequenztreppe, Entwicklung der Team-Tandems (09 11.2)"}
+  - {id: fehlerinjektion, quelle: model/blueprints/fehlerinjektion.yaml, version: "0.19.32", zweck: &fehlerinj "prüft die Prüfer mit markierten Fehlern – Kampagnen beweisen, Inline-Injektion überwacht (09 8, Mandat mandates/fehlerinjektion.md)"}
+  - {id: governance-referent, quelle: model/blueprints/governance-referent.yaml, version: "0.19.32", zweck: &governance "Governance im Team Q2 – Vorgaben und Qualitätsprozesse über P4 und P13"}
+  - {id: konformitaetspruefer, quelle: model/blueprints/konformitaetspruefer.yaml, version: "0.19.32", zweck: &konformitaet "baut und pflegt die Konformitätssuite (deterministische Prüfung der Spec-Artefakte von A1); liefert Befunde nach 09 6.1"}
+  - {id: organisationsentwickler, quelle: model/blueprints/organisationsentwickler.yaml, version: "0.19.32", zweck: &orgent "Umsetzungsteam O1 – setzt Änderungen an der agentenbasierten Organisation im Produkt organisation um (Modell, Mandate, Plattform-Code, Bootstrap, Doku, Blueprints), mit Linter, Tests und Verbleibsliste; ändert nie das laufende Gerüst (Richtung Gruender 2026-11-11, E3)"}
+  - {id: plattform-entwickler, quelle: model/blueprints/plattform-entwickler.yaml, version: "0.19.32", zweck: &plattform "Plattform und Sicherheit im Team Q3 – baut und betreibt die Plattformen als Skripte oder MCP-Server"}
+  - {id: pruefer, quelle: model/blueprints/pruefer.yaml, version: "0.19.32", zweck: &pruefer "Prüfer der Prüfzelle (K5) – prüft gegen sichtbare und verdeckte Kriterien, erstellt Befunde (09 6), kann mit einem Einwand stoppen, aber nichts freigeben; bei Anträgen auf ein geschärftes Kriterium nur widersprechen oder nicht widersprechen, frei gibt der E-PO (Prüfung zu 0.13.0)"}
+  - {id: referenz-implementierer, quelle: model/blueprints/referenz-implementierer.yaml, version: "0.19.32", zweck: &referenz "implementiert die Referenz zur Spec; Selbsttests; nie eigene Abnahmekriterien"}
+  - {id: reparatur-agent, quelle: model/blueprints/reparatur-agent.yaml, version: "0.19.32", zweck: &reparatur "Tier-1-Selbstreparatur der eigenen Linie – nur Checklisten, Skills, Prompts, Skripte; ein Pull Request, eine Datei (Mandat mandates/reparatur-agent.md)"}
+  - {id: scout, quelle: model/blueprints/scout.yaml, version: "0.19.32", zweck: &scout "liest Fachpresse, Standardisierung (A2A/AAIF, ISO), Regulierung, Wettbewerb; liefert Impulskarten mit Quellenprüfung; kommuniziert nie nach außen (09 12.5)"}
+  - {id: spec-autor, quelle: model/blueprints/spec-autor.yaml, version: "0.19.32", zweck: &specautor "schreibt und ändert Spec-Abschnitte der A2A-Extension gegen vorab gesetzte Abnahmekriterien"}
+  - {id: stabs-agent, quelle: model/blueprints/stabs-agent.yaml, version: "0.19.32", zweck: &stab "Referent der Geschäftsführung (Gruender und das Sparring) – entscheidet selbst nur innerhalb des Rahmens und nach den Kriterien, die Gruender und das Sparring vorgeben (Richtung Gruender 2026-11-01, N5; mandates/stabs-agent.md)"}
+  - {id: support-triage, quelle: model/blueprints/support-triage.yaml, version: "0.19.32", zweck: &support "sichtet Support-Anfragen, klassifiziert in geschlossene Liste, entwirft Antworten aus geprüften Bausteinen; Kundenfreitext erreicht keinen anderen Agenten"}
+  - {id: team-po, quelle: model/blueprints/team-po.yaml, version: "0.19.32", zweck: &teampo "Product Owner eines Teams – plant und setzt den Rahmen, Abnahmekriterien vorab, nimmt inhaltlich ab, wenn das Ergebnis qualitätsgeprüft ist (Richtung Gruender 2026-11-01, N12)"}
+  - {id: team-teamcoach, quelle: model/blueprints/team-teamcoach.yaml, version: "0.19.32", zweck: &teamtc "Agility Master eines Teams (Teamcoach-Agent) – prüft Qualität, Prozesse, Vorgabeneinhaltung und Sicherheit, beauftragt bei Bedarf einen Spezialisten aus dem Querschnitt (Richtung Gruender 2026-11-01, N12)"}
+  - {id: unternehmensarchitekt, quelle: model/blueprints/unternehmensarchitekt.yaml, version: "0.19.32", zweck: &architekt "Leitender Organisationsentwickler und Laufzeit-Rolle der Firma (./firma lauf architekt mit Weg gruender oder stab, ./firma architekt interaktiv); stimmt Versionen der Organisation aus dem Produkt organisation im Rahmen zu, außerhalb legt die Plattform Gruender einen Freigabeantrag vor; steuert keine Laufzeit-Agenten (Entscheidungen 2026-11-11, E1, E2; mandates/unternehmensarchitekt.md)"}
+  - {id: vertrieb-referent, quelle: model/blueprints/vertrieb-referent.yaml, version: "0.19.32", zweck: &vertrieb "Vertrieb im Team M1 – Recherche, Entwürfe, Pflege der Kontakte; alles nach außen braucht Freigabe"}
+agenten:
+  - {id: a1-konformitaetspruefer-1, quelle: model/agents/a1-konformitaetspruefer-1.yaml, version: "0.19.32", zweck: *konformitaet}
+  - {id: a1-po, quelle: model/agents/a1-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: a1-referenz-implementierer-1, quelle: model/agents/a1-referenz-implementierer-1.yaml, version: "0.19.32", zweck: *referenz}
+  - {id: a1-spec-autor-1, quelle: model/agents/a1-spec-autor-1.yaml, version: "0.19.32", zweck: *specautor}
+  - {id: a1-support-triage-1, quelle: model/agents/a1-support-triage-1.yaml, version: "0.19.32", zweck: *support}
+  - {id: a1-teamcoach, quelle: model/agents/a1-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: einheit-a-po, quelle: model/agents/einheit-a-po.yaml, version: "0.19.32", zweck: *einheitpo}
+  - {id: einheit-a-repair, quelle: model/agents/einheit-a-repair.yaml, version: "0.19.32", zweck: *reparatur}
+  - {id: einheit-a-scout, quelle: model/agents/einheit-a-scout.yaml, version: "0.19.32", zweck: *scout}
+  - {id: einheit-a-teamcoach, quelle: model/agents/einheit-a-teamcoach.yaml, version: "0.19.32", zweck: *einheittc}
+  - {id: einheit-b-po, quelle: model/agents/einheit-b-po.yaml, version: "0.19.32", zweck: *einheitpo}
+  - {id: einheit-b-teamcoach, quelle: model/agents/einheit-b-teamcoach.yaml, version: "0.19.32", zweck: *einheittc}
+  - {id: einheit-m-po, quelle: model/agents/einheit-m-po.yaml, version: "0.19.32", zweck: *einheitpo}
+  - {id: einheit-m-teamcoach, quelle: model/agents/einheit-m-teamcoach.yaml, version: "0.19.32", zweck: *einheittc}
+  - {id: einheit-o-po, quelle: model/agents/einheit-o-po.yaml, version: "0.19.32", zweck: *einheitpo}
+  - {id: einheit-o-teamcoach, quelle: model/agents/einheit-o-teamcoach.yaml, version: "0.19.32", zweck: *einheittc}
+  - {id: einheit-q-po, quelle: model/agents/einheit-q-po.yaml, version: "0.19.32", zweck: *einheitpo}
+  - {id: einheit-q-teamcoach, quelle: model/agents/einheit-q-teamcoach.yaml, version: "0.19.32", zweck: *einheittc}
+  - {id: fehlerinjektion-1, quelle: model/agents/fehlerinjektion-1.yaml, version: "0.19.32", zweck: *fehlerinj}
+  - {id: m1-inhalte-1, quelle: model/agents/m1-inhalte-1.yaml, version: "0.19.32", zweck: *vertrieb}
+  - {id: m1-po, quelle: model/agents/m1-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: m1-teamcoach, quelle: model/agents/m1-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: m1-vertrieb-1, quelle: model/agents/m1-vertrieb-1.yaml, version: "0.19.32", zweck: *vertrieb}
+  - {id: m2-po, quelle: model/agents/m2-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: m2-teamcoach, quelle: model/agents/m2-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: m2-texte-1, quelle: model/agents/m2-texte-1.yaml, version: "0.19.32", zweck: *referenz}
+  - {id: m2-web-1, quelle: model/agents/m2-web-1.yaml, version: "0.19.32", zweck: *referenz}
+  - {id: o1-doku-blueprint-1, quelle: model/agents/o1-doku-blueprint-1.yaml, version: "0.19.32", zweck: *orgent}
+  - {id: o1-modell-mandate-1, quelle: model/agents/o1-modell-mandate-1.yaml, version: "0.19.32", zweck: *orgent}
+  - {id: o1-plattform-bootstrap-1, quelle: model/agents/o1-plattform-bootstrap-1.yaml, version: "0.19.32", zweck: *orgent}
+  - {id: o1-po, quelle: model/agents/o1-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: o1-teamcoach, quelle: model/agents/o1-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: q1-controller-1, quelle: model/agents/q1-controller-1.yaml, version: "0.19.32", zweck: *controller}
+  - {id: q1-po, quelle: model/agents/q1-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: q1-teamcoach, quelle: model/agents/q1-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: q2-governance-referent-1, quelle: model/agents/q2-governance-referent-1.yaml, version: "0.19.32", zweck: *governance}
+  - {id: q2-po, quelle: model/agents/q2-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: q2-teamcoach, quelle: model/agents/q2-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: q3-plattform-entwickler-1, quelle: model/agents/q3-plattform-entwickler-1.yaml, version: "0.19.32", zweck: *plattform}
+  - {id: q3-po, quelle: model/agents/q3-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: q3-teamcoach, quelle: model/agents/q3-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: q4-chaos-1, quelle: model/agents/q4-chaos-1.yaml, version: "0.19.32", zweck: *chaos}
+  - {id: q4-po, quelle: model/agents/q4-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: q4-teamcoach, quelle: model/agents/q4-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: q5-abnahmepruefer-1, quelle: model/agents/q5-abnahmepruefer-1.yaml, version: "0.19.32", zweck: *abnahmepruefer}
+  - {id: q5-abnahmepruefer-2, quelle: model/agents/q5-abnahmepruefer-2.yaml, version: "0.19.32", zweck: *abnahmepruefer}
+  - {id: q5-abnahmepruefer-3, quelle: model/agents/q5-abnahmepruefer-3.yaml, version: "0.19.32", zweck: *abnahmepruefer}
+  - {id: q5-po, quelle: model/agents/q5-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: q5-teamcoach, quelle: model/agents/q5-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: q6-fachlich-1, quelle: model/agents/q6-fachlich-1.yaml, version: "0.19.32", zweck: *referenz}
+  - {id: q6-po, quelle: model/agents/q6-po.yaml, version: "0.19.32", zweck: *teampo}
+  - {id: q6-teamcoach, quelle: model/agents/q6-teamcoach.yaml, version: "0.19.32", zweck: *teamtc}
+  - {id: qs-pruefer-1, quelle: model/agents/qs-pruefer-1.yaml, version: "0.19.32", zweck: *pruefer}
+  - {id: qs-pruefer-2, quelle: model/agents/qs-pruefer-2.yaml, version: "0.19.32", zweck: *pruefer}
+  - {id: stabs-agent, quelle: model/agents/stabs-agent.yaml, version: "0.19.32", zweck: *stab}
+  - {id: unternehmensarchitekt, quelle: model/agents/unternehmensarchitekt.yaml, version: "0.19.32", zweck: *architekt}

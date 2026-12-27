@@ -1,0 +1,15 @@
+{
+  "hinweis": "S-607 (G-61, Z-40 k9): Abschlusscodes, die die Plattform aus Verb und Zustand ableitet. Codes, unter denen ein Mensch wählt (Grund-Codes bei verworfen und bei --trotz), sind der Listenteil von G-61 und liegen auf der OPL; sie stehen hier nicht. Ein Verwerfen ohne ableitbaren Grund trägt darum nur den Endzustand als Code. Neue Gründe kommen als neuer Code dazu, nicht als neuer Zustand.",
+  "ziel": [
+    {"code": "abgenommen.erfuellt", "status": "abgenommen"},
+    {"code": "abgenommen.trotz", "status": "abgenommen"},
+    {"code": "verworfen.vor_start", "status": "verworfen"},
+    {"code": "verworfen.muss_verfehlt", "status": "verworfen"},
+    {"code": "verworfen", "status": "verworfen", "ohne_grund": true}
+  ],
+  "retro": [
+    {"code": "retro.einig", "ende": "einig"},
+    {"code": "retro.limit", "ende": "limit"},
+    {"code": "retro.keine_beitraege", "ende": "keine_beitraege"}
+  ]
+}

@@ -1,0 +1,25 @@
+# Einheit A – A2A-Extension (Quelle: unternehmensmodell/09, 11.1–11.4). Richtung Gruender 2026-11-01 (N2): Es gibt immer eine Einheit, auch mit nur einem Team.
+id: A
+name: coaseAI, der Kern (A2A-Extension)
+linie: produktion
+status: draft
+tandem:
+  po_agent: einheit-a-po
+  teamcoach_agent: einheit-a-teamcoach
+teams: [A1]
+korridor_ref: decisions/   # Korridor im Unternehmenstakt; ID folgt
+mehrwertfunktionen:        # Tabelle 14.1 (Buch S. 363); jede mit Kennzahl (LR11)
+  - funktion: Impediments auflösen
+    kpi: entlastung_teams
+  - funktion: Orientierung geben (taktische Leitplanken, nur das Was)
+    kpi: leitplanken_je_takt
+  - funktion: Weiterentwicklung fördern (Arbeit am System der Teams)
+    kpi: p_zu_d_konvertierungen
+  - funktion: Vorgaben einhalten (by default)
+    kpi: entlastung_teams
+  - funktion: Übersetzungsarbeit nach außen
+    kpi: wartezeit_uebergabe
+  - funktion: Informationen verdichten (Einheitenbericht)
+    kpi: gruender_minuten_je_auftrag
+budget: {betrieb: festzulegen, weiterentwicklung: festzulegen}   # Richtung Gruender 2026-11-01 (N8): Einheit mit Betriebsbudget und zusätzlichem Budget für Weiterentwicklung; Zahlen in P1, internes Dokument
+aufwandsgrenze: Modellkosten der Einheit je Monat als absolute Obergrenze in P1 (Beispielwert in 09, 11.4); kein Prozentanteil

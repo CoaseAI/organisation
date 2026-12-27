@@ -1,0 +1,8 @@
+#!/bin/sh
+# Befehl der Firma. Alle Pfade hängen am Ort dieser Datei.
+FIRMA=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
+PYTHON="$FIRMA/.venv/bin/python3"
+[ -x "$PYTHON" ] || PYTHON=python3
+COASE_HOME="$FIRMA"
+export COASE_HOME
+exec "$PYTHON" "$FIRMA/geruest/plattformen/cli.py" "$@"

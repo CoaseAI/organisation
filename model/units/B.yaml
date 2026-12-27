@@ -1,0 +1,22 @@
+# Einheit B – mdOffice: das Produkt mdOffice der Firma coaseAI, gebaut auf coaseAI und der A2A-Extension, für vertrauenswürdige Zusammenarbeit ohne die heutigen
+# Office-Produkte. Erste Nutzer: Gruender als Geschäftsführer und das Sparring (Schnittstelle zur autonomen Organisation), danach Startups ohne Microsoft oder
+# Google Workspace. Richtung Gruender 2026-11-15 (Eintrag 067): eigene Einheit, im Organigramm schon als „B (mdOffice)“ vorgesehen. Tandem nach dem Muster
+# `mandates/einheit-a-tandem.md` wie bei M und Q; das Team B1 Produktdesign (T-PO, T-AM, T-UT) entsteht zur Laufzeit (`./firma team anlegen`, wie M2),
+# ein Engineering-Team folgt später. Inhalte (Produktlinie, Roadmap, Umsetzungsplan) erst ab PL-19.
+id: B
+name: mdOffice (Produkt mdOffice)
+linie: produktion
+status: draft
+tandem:
+  po_agent: einheit-b-po
+  teamcoach_agent: einheit-b-teamcoach
+teams: []                      # Team B1 zur Laufzeit (laufzeit/overlay/teams/), kein Team im Gerüst (Eintrag 067)
+korridor_ref: decisions/
+mehrwertfunktionen:
+  - funktion: Impediments auflösen
+    kpi: entlastung_teams
+  - funktion: Orientierung geben (taktische Leitplanken, nur das Was)
+    kpi: leitplanken_je_takt
+  - funktion: Informationen verdichten (Einheitenbericht)
+    kpi: gruender_minuten_je_auftrag
+budget: {betrieb: festzulegen, weiterentwicklung: festzulegen}   # Beträge nur in P1 (Freigabe Art budget); vor einer Planung ohne --einheiten nötig

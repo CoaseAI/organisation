@@ -1,0 +1,18 @@
+# Einheit Q – Querschnitt (Controlling und Finanzen, Plattformen, Abnahmegremium, Chaos-Team). Grundstock nach Richtung Gruender (2026-11-01, bootstrap/README.md). Richtung Gruender 2026-11-01 (N2): Es gibt immer eine Einheit.
+id: Q
+name: Querschnitt (Q1 Controlling und Finanzen, Q2 Governance-Team, Q3 Plattform und Sicherheit; Abnahmegremium; Chaos-Team)
+linie: querschnitt
+status: draft
+tandem:
+  po_agent: einheit-q-po
+  teamcoach_agent: einheit-q-teamcoach
+teams: [Q1, Q2, Q3, Q4, Q5, Q6]
+korridor_ref: decisions/
+mehrwertfunktionen:
+  - funktion: Impediments auflösen
+    kpi: entlastung_teams
+  - funktion: Orientierung geben (taktische Leitplanken, nur das Was)
+    kpi: leitplanken_je_takt
+  - funktion: Informationen verdichten (Einheitenbericht)
+    kpi: gruender_minuten_je_auftrag
+budget: {betrieb: festzulegen, weiterentwicklung: festzulegen}   # Richtung Gruender 2026-11-01 (N8): Einheit mit Betriebsbudget und zusätzlichem Budget für Weiterentwicklung; Zahlen in P1, internes Dokument

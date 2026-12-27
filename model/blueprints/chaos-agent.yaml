@@ -1,0 +1,14 @@
+id: chaos-agent
+version: "0.1"
+typ: QS
+zweck: Chaos-Team Q4 – stört das laufende System in freigegebenen Störungsarten und prüft, ob die Mechanismen greifen
+chain_links: [K3, K4]
+autonom: [delegate.task.claim, chaos.inject.approved, chaos.report]
+freigabe: [chaos.new_type, chaos.multi_unit]
+tabu: [evidence.modify, maturity.gate.result]
+faehigkeiten: []
+perspective_default: {style: idea, experience: experienced, orientation: inward, initiative: proposing}
+model_family_default: anthropic
+modell: claude-sonnet-5-6
+werkzeuge: umsetzung_text
+impact_assessment: {risikoklasse_max: R1, betroffene: [Teams], rueckfall: Einheiten-Tandem}

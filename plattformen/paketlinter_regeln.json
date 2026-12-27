@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "gilt_ab": {"linter": "", "go_regeln": "1970-01-01T00:00:00+00:00"},
+  "hinweis": "S-601 (Z-40 k7; ON-k11 Teil 1, R-23, R-6). Ausgeliefert: linter aus (Rechtefrage X6, Listen fehlen), go_regeln von Anfang an (wirkt nur auf das Anlegen). gilt_ab je Teil: leer heisst aus; ein ISO-Zeitpunkt heisst, der Teil gilt fuer go-Schritte, die ab dann angelegt sind (schon offene bleiben, wie sie sind). Unlesbar oder eine andere Form: Verweigerung, nie aus. linter: Weigerung go_paket_nicht_gruen beim Anlegen und beim Vermerk ok. go_regeln: Duplikat ueber paket_sha256 und ablage_go beim Anlegen (R-6). Die Listen des Linters stehen nicht hier, sondern im Hauptzweig des Produkts (paketregeln.json, Pflege Einheit M)."
+}

@@ -1,0 +1,8 @@
+# coaseAI: unprivilegierte Benutzer-Namensräume nur für /usr/bin/bwrap.
+# Ein Mensch legt diese Datei als /etc/apparmor.d/coaseai-bwrap ab. Kein Agent und kein Skript tut das.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile coaseai-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}

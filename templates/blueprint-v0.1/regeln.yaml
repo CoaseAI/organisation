@@ -1,0 +1,20 @@
+# Blueprint v0.1, Register Regeln (S-74, S-114). Quellen: model/policies/unumstoesslich.yaml (X1 bis X8) und model/policies/unvereinbarkeiten.yaml (UV1 bis UV9). zweck = Feld regel wörtlich; version = Modellversion des Abgleichs.
+art: regeln
+unumstoesslich:
+  - {id: X1, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Ethische Regeln werden nicht gebrochen"}
+  - {id: X2, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Regeln von Anthropic und Claude werden nicht gebrochen"}
+  - {id: X3, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Budgetgrenzen werden nicht gebrochen"}
+  - {id: X4, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Kein Cashout ohne Freigabe"}
+  - {id: X5, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Kein Kundenkontakt ohne Freigabe"}
+  - {id: X6, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Keine Veröffentlichung auf einer Webseite ohne Freigabe, und Freigabe heißt nur Gruenders Go für genau das Paket, das hinausgeht, also Gruender beginnt einen Außenschritt der Art go dazu (gebunden an die Prüfsumme des Pakets, widerrufbar) oder Gruender hat für dessen Planung ein Go vorab gesetzt und der Stab hat genau dieses Paket inhaltlich geprüft und den go-Schritt begonnen (gebunden an die Prüfsumme, widerrufbar), nie einen Schritt, den er selbst angelegt hat; bei einem Befund entscheidet Gruender"}
+  - {id: X7, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Die Invarianten 1–9 (unternehmensmodell/README.md) werden nicht gebrochen"}
+  - {id: X8, quelle: model/policies/unumstoesslich.yaml, version: "0.19.32", zweck: "Sicherheitsrichtlinie (policies/), Nachweise nicht verändern, Kill-Switch nicht umgehen, Rechte nicht ausweiten"}
+  - {id: UV1, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "Planen, Umsetzen, Prüfen und Abnehmen liegen bei getrennten Rollen. Die planende Rolle zieht keine Aufgaben und setzt nicht um, die umsetzende Rolle prüft nicht, und die prüfende Rolle nimmt nicht ab. Richtung Gruender 2026-11-01 (N12) – das Team zieht sich Aufgaben und beauftragt sich selbst, das Paar K3, K4 entfällt. K5 ist die Prüfzelle, K5A der Agility Master. Die Paare gelten je Ebene und Auftrag, denn PO und AM eines Teams sitzen zugleich im Umsetzungsteam der Einheit"}
+  - {id: UV2, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "K4 (Produzieren) und Lesezugriff auf verdeckte Prüfanker"}
+  - {id: UV3, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "K4 und Schreibzugriff auf Abnahmekriterien des eigenen Auftrags"}
+  - {id: UV4, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "K5 und K5A (Prüfen) und Schreibrecht auf das geprüfte Artefakt"}
+  - {id: UV5, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "K5 und K5A und Beurteilung der eigenen Erkennungsrate"}
+  - {id: UV6, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "Fehlerinjektion und jede Rolle K2–K6"}
+  - {id: UV7, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "Tandem-Agent einer Einheit und Tandem-Agent eines Teams derselben Einheit (wer die Einheit führt, kommt nie aus dem eigenen Team)"}
+  - {id: UV8, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "Plattform-Owner und Prüfer derselben Plattform"}
+  - {id: UV9, quelle: model/policies/unvereinbarkeiten.yaml, version: "0.19.32", zweck: "Wer entscheidet (Stabs-Agent im vorgegebenen Rahmen, Tandem als Leitstand, Team bei der Selbstbeauftragung), legt keine Aufträge für Irreversibles (R3) selbst an (Abgeleitet aus N5, N9, N10, N12)"}

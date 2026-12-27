@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "hinweis": "S-403 (G-59; Z-38 A-k20): Daten der Zustandserkennung. Die Schwellen (Minuten) sind Annahmen und gelten, bis Gruender oder der Architekt sie ändert. frist_min null: Die Begründung wartet auf einen Fakt, ohne eigene Frist. frist_aus: Frist je Wartezustand aus uebergaenge_warten.json. Ein Grund, der hier fehlt, rechtfertigt kein Warten. S-471, S-473: Die Frist von etappenlauf_offen und nachmessung zählt ab dem letzten Fortschritt der Messung, ein hängender Lauf fällt auf; etappenlauf_rot und etappenlauf_nacharbeit (Lauf ohne Ergebnis, in seiner Etappe ist eine andere Story offen, die vorankommen kann: weder Entwurf noch Release-Story, vor dem Ziehen nur wenn ziehbar, und in keinem ihrer Produkte vom Merge-Stopp gehalten) warten auf die Nacharbeit und haben keine. S-524, S-539: planlinter_* und messplan_* verlangen eine Handlung, darum 60 Minuten (Annahme) ab Beginn der Sperre laut wartezeiten, danach die Eskalation. S-404: fakt heißt, die Plattform weckt, sobald das Gemerkte nicht mehr vorliegt; reaktionen.neustarts ist die Zahl der Neustarts eines hängenden Laufs je Status und Runde. S-405: Eine stehende Story weckt bei der ersten negativen Prüfung die nächste Rolle; nach negativ_bis_eskalation Prüfungen im Abstand von mindestens pruefabstand_min eskaliert die Plattform an die erste Zeile von eskalation (S-458: Stufen T-PO, E-PO, Stab mit Frist je Stufe; die Rolle löst bus.plattform_senden zum Gegenstand auf). Der Wächter außerhalb des Takts meldet an waechter.an, wenn der Herzschlag älter als herzschlag_max_min ist. S-733 (D-6): wartet_mensch prüft Is-alive nicht (nicht_geprueft), also beginnt dort keine Stufe T-PO, E-PO, Stab; an den Gründer erinnert takt._mensch_erinnern. S-734 (H-17): blockiert prüft Is-alive ebenfalls nicht; seine Frist steht in uebergaenge.json (wartezustaende), kein Code setzt den Zustand bis S-467.",
+  "schwellen": {"stillstand_min": 10, "pruefabstand_min": 10, "herzschlag_max_min": 15},
+  "nicht_geprueft": ["entwurf", "wartet_mensch", "blockiert"],
+  "erwartet": {
+    "bereit": {"ereignis": "ziehen", "akteur": "T-UT"},
+    "zurueck": {"ereignis": "ziehen", "akteur": "T-UT"},
+    "gezogen": {"ereignis": "bericht_abgeben", "akteur": "T-UT"},
+    "in_arbeit": {"ereignis": "bericht_abgeben", "akteur": "T-UT", "berichtet": {"ereignis": "team_pruefung", "akteur": "T-AM"}},
+    "geprueft_team": {"ereignis": "aussen_pruefung", "akteur": "Prüfzelle"},
+    "geprueft_aussen": {"ereignis": "abnehmen", "akteur": "T-PO"}
+  },
+  "reaktionen": {"neustarts": 1, "negativ_bis_eskalation": 2},
+  "eskalation": [
+    {"ziel": "T-PO", "code": "escalation.raise", "fristen": {"planung_min": 30, "umsetzung": "negativ_bis_eskalation", "mensch_min": 1440}},
+    {"ziel": "E-PO", "code": "escalation.raise", "fristen": {"planung_min": 30, "umsetzung": "negativ_bis_eskalation", "mensch_min": 1440}},
+    {"ziel": "Stab", "code": "escalation.raise", "fristen": {"planung_min": 30, "umsetzung": "negativ_bis_eskalation", "mensch_min": 1440}}
+  ],
+  "eskalation_abschluss": {
+    "hinweis": "S-598 (H-42, H-45; Z-40 k14): die Codes, mit denen der Empfänger eine Eskalation beantwortet. Keine Quelle nennt sie; solange die Liste leer ist, verweigert eskalation.abschliessen jeden Abschluss (antwortcode_nicht_festgelegt), und erledigen prüft nichts. Die Werte setzt der Gründer. S-460 (H-45 Teil): onhold_code ist der Abschlusscode, mit dem die Plattform nach der letzten Stufe beim Ausgang onhold abschließt; ausgeliefert leer, den Wert setzt der Gründer. Leer oder nicht unter antwortcodes: kein onhold.",
+    "antwortcodes": ["escalation.close", "delegate.task.return", "delegate.task.done"],
+    "onhold_code": ""
+  },
+  "kopie_architekt": ["infra"],
+  "waechter": {"an": "gruender", "code": "escalation.raise"},
+  "gruende": {
+    "zurueckgestellt": {"frist_min": null, "fakt": true},
+    "aussenschritt": {"frist_aus": "aussenschritt", "fakt": true},
+    "termin": {"frist_aus": "termin", "fakt": true},
+    "messlauf": {"frist_min": 60, "fakt": true},
+    "plattformarbeit": {"frist_min": 60},
+    "ohne_planung": {"frist_min": null, "fakt": true},
+    "planung_nicht_freigegeben": {"frist_min": null, "fakt": true},
+    "vorgaenger_offen": {"frist_min": null, "fakt": true},
+    "abhaengigkeit_offen": {"frist_min": null, "fakt": true},
+    "planlinter_verstoss": {"frist_min": 60, "fakt": true},
+    "planlinter_ungueltig": {"frist_min": 60, "fakt": true},
+    "messplan_veraltet": {"frist_min": 60, "fakt": true},
+    "messplan_daten_ungueltig": {"frist_min": 60, "fakt": true},
+    "staffel_fenster_voll": {"frist_min": null, "fakt": true},
+    "etappenlauf_offen": {"frist_min": 60, "fakt": true},
+    "etappenlauf_rot": {"frist_min": null, "fakt": true},
+    "etappenlauf_nacharbeit": {"frist_min": null, "fakt": true},
+    "nachmessung": {"frist_min": 60, "fakt": true},
+    "hauptzweig_reserviert": {"frist_min": null, "fakt": true},
+    "konfiguration_ungueltig": {"frist_min": null, "fakt": true},
+    "uebergabe": {"frist_min": 10}
+  }
+}

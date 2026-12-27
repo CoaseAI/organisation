@@ -1,0 +1,57 @@
+# Prüferblatt ISO/IEC 27001:2022 (Probe, 5 Anforderungen) – Zuordnung Normanforderung → Kontrolle → Nachweis.
+# Form nach model/norms/README.md; Linter LR10: jede Anforderung hat control_refs und evidence_source.
+# Normtexte sind lizenzpflichtig: text_kurz ist eine eigene Kurzfassung, kein Normzitat. Keine Ist-Werte (LR13).
+norm: iso27001-2022
+stand: probe
+quelle_zuordnung: unternehmensmodell/10-plattformen-und-unternehmensarchitektur.md, Abschnitt 3
+anforderungen:
+  - id: ISO27001-5.3
+    kapitel: "5.3"
+    text_kurz: Rollen, Verantwortung und Befugnis für Informationssicherheit sind zugewiesen.
+    control_refs:
+      - mandates/
+      - model/verantwortung.yaml
+    evidence_source:
+      - art: Mandat (Dokument unter Versionskontrolle)
+        quelle: mandates/<rolle>.md und model/verantwortung.yaml
+        lesen: Mandatsdatei öffnen, Abschnitt „Was du darfst“ und „Nie“ lesen; Versionsstand mit git log der Datei prüfen.
+  - id: ISO27001-6.1.2
+    kapitel: "6.1.2"
+    text_kurz: Informationssicherheitsrisiken werden nach festem Verfahren bewertet und geführt.
+    control_refs:
+      - internes Dokument
+      - policies/security-policy.md
+    evidence_source:
+      - art: Risikoregister (Eintrag mit Eintritt, Wirkung, Gegenmaßnahme, Verantwortlichem, Fälligkeit)
+        quelle: internes Dokument
+        lesen: Eintrag zur Kennung suchen; Verantwortlichen und Fälligkeit prüfen; Änderungen über git log.
+  - id: ISO27001-8.1
+    kapitel: "8.1"
+    text_kurz: Betriebliche Prozesse und Änderungen werden geplant, gelenkt und freigegeben.
+    control_refs:
+      - playbooks/story-bearbeitung.md
+      - structure/weg-einer-story.md
+    evidence_source:
+      - art: Backlog-Eintrag mit Prüfungen, Fachreviews und Abnahme (Plattformprotokoll)
+        quelle: Plattform backlog, Werkzeug lesen zur Story-Kennung mit abschnitt pruefungen, fachreviews und prueflaeufe (seit O187 kommt der Verlauf nur auf Anfrage)
+        lesen: Story lesen; je Schritt der Kette Zeitstempel und Akteur prüfen; Akteur der Abnahme ist nie der Berichtende.
+  - id: ISO27001-9.2
+    kapitel: "9.2"
+    text_kurz: Interne Audits werden unabhängig vom Geprüften durchgeführt und dokumentiert.
+    control_refs:
+      - mandates/abnahmegremium.md
+      - mandates/chaos-team.md
+    evidence_source:
+      - art: Befund (Prüfzelle, Fehlerinjektion)
+        quelle: Plattform backlog (Werkzeug befund, aussen_pruefung) und Plattform pruefung
+        lesen: Befunde der Story lesen (`lesen` mit abschnitt befunde); Art (einwand, meinung) und Prüfer ablesen; Prüfer ist nicht der Ersteller.
+  - id: ISO27001-10.2
+    kapitel: "10.2"
+    text_kurz: Nichtkonformitäten werden korrigiert, die Ursache behandelt und die Wirkung überprüft.
+    control_refs:
+      - model/policies/unumstoesslich.yaml
+      - decisions/
+    evidence_source:
+      - art: Entscheidungseintrag und Rückgabe mit Grund
+        quelle: decisions/ (Entscheidung nach templates/entscheidung.md) und Backlog-Werkzeug zurueckgeben
+        lesen: Entscheidung zur Kennung öffnen, Ursache und Gegenmaßnahme lesen; Rückgabe in der Story unter Berichten und Befunden gegenprüfen (`lesen` mit abschnitt rueckgaben, berichte und befunde).

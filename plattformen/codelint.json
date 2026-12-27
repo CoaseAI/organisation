@@ -1,0 +1,30 @@
+{
+  "hinweis": "S-469 (Z-38 A-k15, Träger ON-k1 Rest, R-2): Register der Schreibstellen für Nachrichtencodes (senden), Abschlusscodes (abschluss) und Rückgaben (rueckgabe), abschließend aus dem installierten Code benannt. Es bildet den Code ab und verbietet keine künftige Stelle: Jede neue Stelle wird hier bewusst eingetragen, sonst meldet plattformen/codelint.py nicht_im_register. weg: sql (die Funktion schreibt selbst) oder der Helfer, den sie ruft. story: die Story oder Fassung, die die Stelle eingeführt hat. pruefung: Quelltext, der in der Funktion stehen muss (Katalogprüfung oder Katalogkonstante). helfer: Funktionen, deren jeder Aufruf eine Schreibstelle ist. Checked by: plattformen/tests/test_codelint.py.",
+  "helfer": {
+    "bus._einfuegen": {"datei": "plattformen/bus.py", "funktion": "_einfuegen", "art": "senden"},
+    "ergebnisse.rueckgabe_schreiben": {"datei": "plattformen/ergebnisse.py", "funktion": "rueckgabe_schreiben", "art": "rueckgabe"}
+  },
+  "stellen": [
+    {"datei": "plattformen/bus.py", "funktion": "_einfuegen", "art": "senden", "weg": "sql", "story": "Bootstrap v0 (P2)", "pruefung": ""},
+    {"datei": "plattformen/bus.py", "funktion": "code_senden", "art": "senden", "weg": "bus._einfuegen", "story": "Bootstrap v0 (P2)", "pruefung": "'code_unbekannt'"},
+    {"datei": "plattformen/bus.py", "funktion": "systemnachricht", "art": "senden", "weg": "bus._einfuegen", "story": "Bootstrap v0 (P2); Katalogprüfung S-469", "pruefung": "_code_pruefen(code)"},
+    {"datei": "plattformen/bus.py", "funktion": "mitteilung", "art": "senden", "weg": "bus._einfuegen", "story": "0.15.0 (Baustein a, A1); Katalogprüfung S-469", "pruefung": "_code_pruefen(code)"},
+    {"datei": "plattformen/bus.py", "funktion": "plattform_senden", "art": "senden", "weg": "bus._einfuegen", "story": "S-393", "pruefung": "'code_unbekannt'"},
+    {"datei": "plattformen/bus.py", "funktion": "auftrag_an", "art": "senden", "weg": "bus._einfuegen", "story": "S-419", "pruefung": "'code_unbekannt'"},
+    {"datei": "plattformen/bus.py", "funktion": "erledigen", "art": "abschluss", "weg": "sql", "story": "Bootstrap v0 (P2)", "pruefung": "'code_unbekannt'"},
+    {"datei": "plattformen/bus.py", "funktion": "erledigen_mensch", "art": "abschluss", "weg": "sql", "story": "Bootstrap v0 (P2); Katalogcode statt 'mensch' S-469", "pruefung": "MITWISSEN"},
+    {"datei": "plattformen/bus.py", "funktion": "mitteilung", "art": "abschluss", "weg": "sql", "story": "0.15.0 (Baustein a, A1)", "pruefung": "MITWISSEN"},
+    {"datei": "plattformen/sitzung.py", "funktion": "_beitrag_buchen", "art": "abschluss", "weg": "sql", "story": "Bootstrap v0 (Sitzung)", "pruefung": ""},
+    {"datei": "plattformen/nachweis.py", "funktion": "entscheidung_pruefen", "art": "abschluss", "weg": "sql", "story": "0.16.0 (Stichtag)", "pruefung": ""},
+    {"datei": "plattformen/retro_kaskade.py", "funktion": "lehre_entschieden", "art": "abschluss", "weg": "sql", "story": "S-1353", "pruefung": "bus.MITWISSEN"},
+    {"datei": "plattformen/zielphase.py", "funktion": "_schliessen", "art": "abschluss", "weg": "sql", "story": "S-545", "pruefung": "bus.MITWISSEN"},
+    {"datei": "plattformen/zielphase.py", "funktion": "_auftrag_schliessen", "art": "abschluss", "weg": "sql", "story": "S-545", "pruefung": "bus.MITWISSEN"},
+    {"datei": "plattformen/stab_verben.py", "funktion": "_auge_code", "art": "abschluss", "weg": "sql", "story": "S-725 (Nachbesserung, Befund 1)", "pruefung": "bus.MITWISSEN"},
+    {"datei": "plattformen/eskalation.py", "funktion": "abschliessen", "art": "abschluss", "weg": "sql", "story": "S-598", "pruefung": "_code_pruefen(antwort_code, erlaubt)"},
+    {"datei": "plattformen/eskalation.py", "funktion": "gegenstand_beendet", "art": "abschluss", "weg": "sql", "story": "S-822", "pruefung": "bus.MITWISSEN"},
+    {"datei": "plattformen/ergebnisse.py", "funktion": "rueckgabe_schreiben", "art": "rueckgabe", "weg": "sql", "story": "0.15.0 (Schema 14)", "pruefung": "RUECKGABE_ARTEN"},
+    {"datei": "plattformen/backlog.py", "funktion": "rueckgabe_buchen", "art": "rueckgabe", "weg": "ergebnisse.rueckgabe_schreiben", "story": "0.15.0 (Schema 14)", "pruefung": ""},
+    {"datei": "plattformen/backlog.py", "funktion": "rueckgabe_etappenlauf", "art": "rueckgabe", "weg": "ergebnisse.rueckgabe_schreiben", "story": "S-473", "pruefung": ""},
+    {"datei": "plattformen/prueflauf.py", "funktion": "_zurueckgeben", "art": "rueckgabe", "weg": "ergebnisse.rueckgabe_schreiben", "story": "0.15.0 (Schema 14)", "pruefung": ""}
+  ]
+}

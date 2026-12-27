@@ -1,0 +1,17 @@
+# Tägliche Sicherung der Firma unter WSL (S-818, F-227). Ein Lauf je Start (Type oneshot), gestartet nur von coaseai-sicherung.timer.
+# Ruft ./firma sichern (Safe State, Archiv sicherung/firma-<ts>.tar.gz) und legt daneben die Prüfsumme (.sha256) für die Abholung ab.
+# Vorlage: {{FIRMA}} durch den absoluten Pfad des Firmenordners ersetzen (ohne Leerzeichen, ohne Prozentzeichen), ablegen unter ~/.config/systemd/user/.
+# Kein Netz, kein Port: nur Unix-Sockets. Das Archiv bleibt in WSL; ein Windows-Laufwerk holt es über \\wsl$ ab (abholen.ps1), automount bleibt aus.
+[Unit]
+Description=coaseAI taegliche Sicherung (ein Lauf)
+
+[Service]
+Type=oneshot
+WorkingDirectory={{FIRMA}}
+ExecStart=/usr/bin/python3 -I {{FIRMA}}/geruest/operator/werkzeuge/wsl/dauersicherung.py
+Environment=COASE_HOME={{FIRMA}}
+Environment=PATH=/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+TimeoutStartSec=2700
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "pruefer": "stub",
+  "kontext_teile": ["aehnliche_ziele", "ergebnisse", "learnings", "laufende_ziele", "laufende_planungen", "budget_ist", "offene_punkte", "retros"],
+  "checkliste": [
+    {"regel": "P1-WIDERSPRUCH", "frage": "Widerspruch im Ziel oder zwischen seinen Kriterien"},
+    {"regel": "P1-BUDGET", "frage": "Machbarkeit im Budget"},
+    {"regel": "P1-UEBERSCHNEIDUNG", "frage": "Überschneidung mit laufenden Zielen"},
+    {"regel": "P1-LEARNING", "frage": "Verletztes Learning"},
+    {"regel": "P1-MESSBARKEIT", "frage": "Messbarkeit inhaltlich"}
+  ],
+  "schweren": ["hoch", "mittel"],
+  "annahme": "Die Regel-IDs und die Schwere mittel sind Annahmen; belegt sind die fünf Punkte (P1.5) und hoch (G-23).",
+  "quelle": "Z-39 B-k7; G-43 (P1.4), T-56, G-44 (P1.5), T-57, Stub-Ebene"
+}

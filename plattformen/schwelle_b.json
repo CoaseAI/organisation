@@ -1,0 +1,4 @@
+{
+  "hinweis": "RS-24 (Architekt 09.12., F7-Startwert): Schwelle B in EUR für Vorbereitungsschritte (ausfuehrbarkeit.vorbereitung_pruefen) und Tickets aus der Erkennung (tickets._kosten_pruefen). Startwert 0: nur Schritte ohne Kosten, jeder Betrag darüber kosten_ueber_b. Gilt nur mit dem Schalter vorbereitung_schwelle_b in plattformschalter.json (ausgeliefert aus, einschalten nur Gruender, damit bestätigt er den Startwert). eur ist der Text einer endlichen Zahl ab 0; sonst gilt keine Schwelle (schwelle_b_fehlt). Den Wert ändert Gruender im Werte-Termin F7; kein Befehl und kein Werkzeug schreibt diese Datei.",
+  "eur": "0"
+}

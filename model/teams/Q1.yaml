@@ -1,0 +1,11 @@
+id: Q1
+unit: Q
+zweck: "Controlling und Finanzen, Owner P1 und P12"
+status: draft
+po_agent: q1-po
+teamcoach_agent: q1-teamcoach
+umsetzung: [q1-controller-1]
+mandate: mandates/q1-controlling.md@0.1
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: Q1

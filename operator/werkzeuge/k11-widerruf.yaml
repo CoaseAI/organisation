@@ -1,0 +1,7 @@
+# Register k11-widerruf (S-398, SV-07; A-k11): nur das Schema. Die Einträge stehen je Story in k11-widerruf.d/S-<n>.yaml (S-478, E-10 Option A; die ersten seit
+# S-441, SV-08 und SV-09). Das Register ist ihre Vereinigung, sortiert nach der Story; `geteilte_register.py pruefen` rechnet sie, niemand speichert sie.
+# Schema: eintraege ist eine Liste; jeder Eintrag hat die Pflichtfelder handlung, widerruf, quelle (nicht leere Zeichenketten).
+# Eine Liste hier, die von den Teilen abweicht, verweigert der Abgleich (`register_weicht_ab`). Eintragen: `geteilte_register.py eintragen`.
+# Geprüft von plattformen/tests/test_messgeruest.py (Schematest) und internes Dokument.
+schema:
+  pflichtfelder: [handlung, widerruf, quelle]

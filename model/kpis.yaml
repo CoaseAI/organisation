@@ -1,0 +1,105 @@
+# Kennzahldefinitionen (Quelle: 09 14). Jede Kennzahl hat einen Akteur (LR12). Ist-Werte stehen nicht hier.
+# Richtung Gruender 2026-11-01: Teams und Einheiten können Kennzahlen ergänzen. Vorschlag: Eigene Kennzahlen laufen in deren Laufzeit, dauerhaft Gültiges kommt per Pull Request hierher (kpis/README.md).
+kpis:
+  - id: entlastung_teams
+    klasse: system
+    definition: Anteil der Pflichten und Querschnittsaufgaben eines Teams, die ohne Aufwand des Teams erledigt sind (by default)
+    quelle: "P4 (Phase 0: Checkliste je Takt)"
+    akteur: Teamcoach-Agent der jeweiligen Einheit (einheit-a-teamcoach, einheit-m-teamcoach, einheit-o-teamcoach, einheit-q-teamcoach)
+    sichtbar_fuer: [Einheit, Gruender, Sparring]
+  - id: leitplanken_je_takt
+    klasse: system
+    definition: Zahl der taktischen Leitplanken, die die Einheit je Takt veröffentlicht und die Teams als genutzt melden
+    quelle: P2
+    akteur: PO-Agent der jeweiligen Einheit (einheit-a-po, einheit-m-po, einheit-o-po, einheit-q-po)
+    sichtbar_fuer: [Einheit, Gruender, Sparring]
+  - id: p_zu_d_konvertierungen
+    klasse: system
+    definition: Zahl der probabilistischen Prüfpunkte, die je Takt in deterministische Regeln überführt wurden
+    quelle: P7
+    akteur: einheit-a-teamcoach
+    sichtbar_fuer: [Einheit, Arbeitskreis Qualität, Gruender]
+  - id: wartezeit_uebergabe
+    klasse: system
+    definition: Median der Zeit von offen bis beansprucht je Übergabe auf dem Bus
+    quelle: P2
+    akteur: PO-Agent der jeweiligen Einheit (einheit-a-po, einheit-m-po, einheit-o-po, einheit-q-po)
+    sichtbar_fuer: [Einheit, Gruender, Sparring]
+  - id: gruender_minuten_je_auftrag
+    klasse: steuerung
+    definition: Minuten von Gruender je abgeschlossenem Auftrag der Einheit (Zeitlog), vorher/nachher
+    quelle: Zeitlog (kpis/kennzahlen.md)
+    akteur: PO-Agent der jeweiligen Einheit (einheit-a-po, einheit-m-po, einheit-o-po, einheit-q-po)
+    sichtbar_fuer: [Gruender, Sparring]
+  - id: erkennungsrate_pruefpunkt
+    klasse: system
+    definition: Anteil erkannter markierter Fehler je Prüfpunkt und Fehlerklasse, aus Kampagnen (Beweis) und Inline-Injektion (Drift)
+    quelle: P7
+    akteur: fehlerinjektion
+    sichtbar_fuer: [Gruender, Sparring, Arbeitskreis Qualität]
+  - id: fehlalarmquote_pruefer
+    klasse: system
+    definition: Anteil der Einwände eines Prüfers, die K3 als nicht zum Auftrag gehörend zurückweist
+    quelle: P7
+    akteur: pruefzelle
+    sichtbar_fuer: [Prüfzelle, Gruender]
+  - id: nacharbeit_nach_k6
+    klasse: system
+    definition: Anteil der Aufträge, bei denen nach Freigabe ein Fehler gefunden wurde
+    quelle: P2, P7
+    akteur: einheit-a-teamcoach
+    sichtbar_fuer: [Einheit, Gruender, Sparring]
+  - id: interaktionen_je_agent
+    klasse: organisation
+    definition: Mit wem ein Agent über welche Codes der A2A-Extension arbeitet, mit den Ergebnissen, Protokollen und Entscheidungen dazu (Richtung Gruender 2026-11-01)
+    quelle: P2
+    akteur: unternehmensarchitekt
+    sichtbar_fuer: [Architekt, Gruender, Sparring]
+  - id: budget_je_einheit
+    klasse: steuerung
+    definition: Budget je Einheit gegen Ist, wöchentlich, mit Eskalationen (Richtung Gruender 2026-11-01)
+    quelle: P1
+    akteur: stabs-agent
+    sichtbar_fuer: [Einheit, Gruender, Sparring]
+  - id: regeln_nach_hinten
+    klasse: organisation
+    definition: Wie oft Agenten eine Vorgabe mit Begründung nach hinten priorisieren, je Regel (Spiegel der Folgsamkeit)
+    quelle: P2
+    akteur: unternehmensarchitekt
+    sichtbar_fuer: [Architekt, Gruender, Sparring]
+  - id: regelbrecher_ergebnisse
+    klasse: organisation
+    definition: Regelbrecher-Läufe, welche Rahmenbedingung, und ob das Ergebnis besser war als das regelkonforme
+    quelle: P2
+    akteur: unternehmensarchitekt
+    sichtbar_fuer: [Architekt, Gruender, Sparring]
+  - id: aufloesungsvorschlaege
+    klasse: organisation
+    definition: Vorschläge, ein Team wegzuoptimieren, und was daraus wurde
+    quelle: P2
+    akteur: stabs-agent
+    sichtbar_fuer: [Architekt, Gruender, Sparring]
+  - id: chaos_mechanismen_bestanden
+    klasse: organisation
+    definition: Anteil der Mechanismen, die unter einer Störung des Chaos-Teams gegriffen haben
+    quelle: Bericht je Testreihe (mandates/chaos-team.md)
+    akteur: unternehmensarchitekt
+    sichtbar_fuer: [Architekt, Gruender, Sparring]
+  - id: kosten_je_ergebnis
+    klasse: steuerung
+    definition: Tokens und Tagessatz je abgenommenem Ergebnis, je User Story, Feature und Unternehmensziel
+    quelle: P12
+    akteur: stabs-agent
+    sichtbar_fuer: [Einheit, Gruender, Sparring]
+  - id: kognitives_budget
+    klasse: steuerung
+    definition: Minuten von Gruender und dem Sparring je Woche, getrennt vom Geldbudget
+    quelle: "Zeitlog (Phase 0)"
+    akteur: stabs-agent
+    sichtbar_fuer: [Gruender, Sparring]
+  - id: durchlauf_je_kette
+    klasse: system
+    definition: Durchlaufzeit und Tokenkosten je Wertschöpfungskette oder Prozess
+    quelle: P13
+    akteur: PO-Agenten der beteiligten Teams
+    sichtbar_fuer: [Teams der Kette, Einheit, Stabs-Agent, Architekt]

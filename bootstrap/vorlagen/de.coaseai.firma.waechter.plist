@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Der Wächter als eigener LaunchAgent, außerhalb des Takts (bootstrap/START.md, „Planen und umsetzen“). Er prüft alle fünf Minuten, ob Is-alive noch läuft.
+  Vorlage: Platzhalter ersetzen, dann ablegen unter ~/Library/LaunchAgents/de.coaseai.firma.waechter.plist, überall absolute Pfade:
+    {{FIRMA}}   dein Firmenordner (dort liegt ./firma)
+    {{HOME}}    dein Home-Ordner: echo "$HOME"
+  Vorher den Ordner des Logs anlegen: mkdir -p ~/Library/Logs/coaseai
+  Starten:  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.coaseai.firma.waechter.plist
+  Anhalten: launchctl bootout gui/$(id -u)/de.coaseai.firma.waechter
+  Er läuft weiter, wenn der Takt steht: Genau dann soll er melden. Während STOP meldet er nichts.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>de.coaseai.firma.waechter</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>{{FIRMA}}/firma</string>
+		<string>waechter</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>{{FIRMA}}</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<key>StandardOutPath</key>
+	<string>{{HOME}}/Library/Logs/coaseai/waechter.log</string>
+	<key>StandardErrorPath</key>
+	<string>{{HOME}}/Library/Logs/coaseai/waechter.log</string>
+</dict>
+</plist>

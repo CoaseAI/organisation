@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "hinweis": "S-479 (Z-38 A-k5, SV-24, k5-Mandatsblock, MP-b, FV-5; E-5, D-12): Mandatsblock des Unternehmensarchitekten. Die Handlungen, die er auf seinem Weg mit Dauerauftrag tragen darf, gleich dauerauftrag.HANDLUNGEN (Quelle ist der Code, Abgleich in plattformen/tests/test_mandat_abgleich.py). Wirksam nur mit dem Schalter des Gründers (./firma mandatsblock einschalten), ausgeliefert aus; dann nur einschränkend. Erteilt wird der Antrag der Art regel im Einspieltermin 0.18.7; die Erteilung schaltet nichts.",
+  "unternehmensarchitekt": ["aussen.beginnen", "aussen.abschliessen", "aussen.ablehnen", "story.fortsetzen", "verwerfen", "story.entsperren", "feature.verwerfen"]
+}

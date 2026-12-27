@@ -1,0 +1,63 @@
+{
+  "hinweis": "Übergangstabellen 2: Außenschritte, Freigaben, Termine; Regel für Wartezustände. Die Fristen (Minuten) sind Annahmen und gelten, bis Gruender oder der Architekt sie ändert. Beim Ablauf der Frist tut die Plattform, was `bei_ablauf` nennt (wecken: Nachricht an den Warteten; eskalieren: Nachricht an die nächste Stelle). RS-10 (S-735-E1): Jeder Zustand mit warten true trägt empfaenger wartender: Der Wartende ist dynamisch (Bediener, Entscheider, Teilnehmer) und kommt wie bisher aus menschwarten.liste. Statisch ist nur die nächste Stelle je Wartendem (naechste_stelle), gültig bei bei_ablauf eskalieren: Stab (Eskalation an den Stab), zweite_meldung (zweite Meldung an den Wartenden selbst), offen (keine Stelle belegt: einmal REFUSED empfaenger_fehlt, nichts gesendet). S-765: sparring Stab, Wert des Gründers zu F7 (Gruender 11.12.2026, internes Dokument). Warten Gruender und das Sparring auf denselben Gegenstand (Termin), geht je Gegenstand und Stelle genau eine Nachricht an den Stab; die zweite wird nur mit Nachweis an Stab gebucht. Die Regel D-6 (Bezug in wartet_mensch, nie an den Stab) bleibt im Code von takt._wartefrist_senden.",
+  "regel_wartezustand": "Ein Wartezustand ist ein Zustand, in dem ein Mensch (Gruender, Sparring, Architekt) handeln muss. Er trägt eine Frist in Minuten ab Eintritt in den Zustand und eine Reaktion bei Ablauf (wecken oder eskalieren). Ein Zustand ohne ausgehenden Übergang ist Endzustand und hat keine Frist.",
+  "naechste_stelle": {"gruender": "Stab", "architekt": "zweite_meldung", "sparring": "Stab"},
+  "naechste_stelle_wartet_mensch": {
+    "hinweis": "S-763 (Nachbesserung A-k21, AS-362, BF-397; H-17): nächste Stelle nur für den Zustand wartet_mensch von Story, Ziel und Planung (uebergaenge.json, wartezustaende), bei bei_ablauf eskalieren. Nach Ablauf der Frist geht genau eine escalation.raise (eskalation.melden, Grund wartefrist) an die Stelle des Wartenden: Wartet Gruender, an das Sparring (Wortlaut der Story); wartet nur das Sparring, an Gruender (Startwert des Umsetzers, Gegenpol nach N14; Gruender kann ihn ändern). Nie an den Stab (S-733, D-6). Ein leerer oder fehlender Wert, der Wartende selbst oder ein Wert außer gruender und sparring: einmal REFUSED empfaenger_fehlt, nichts gesendet. naechste_stelle oben gilt für wartet_mensch nicht.",
+    "gruender": "sparring",
+    "sparring": "gruender"
+  },
+  "frist_je_bediener": {
+    "hinweis": "S-472 (Z-38 A-k23 Teil 6; E-31, D-2): Frist in Minuten ab der ersten Meldung zu einem Aussenschritt in anfrage, je Bediener (aussen.bediener_wirksam). Ohne Beginn nach der Frist: eskalieren schickt die Eskalation an den Stab, wecken eine zweite Meldung an den Bediener selbst. Beim Architekten geht nie etwas an den Stab. Ein Bediener ohne Zeile hat keine Frist. frist_min in tabellen.aussenschritt bleibt der Standard fuer Is-alive, bis der Takt den Schritt dem Bediener gemeldet hat; danach zaehlt Is-alive die Frist je Bediener ab dieser Meldung wie der Takt (S-472, Nachbesserung Befund 4).",
+    "gruender": {"frist_min": 1440, "bei_ablauf": "eskalieren"},
+    "architekt": {"frist_min": 60, "bei_ablauf": "wecken"}
+  },
+  "tabellen": {
+    "aussenschritt": {
+      "start": "anfrage",
+      "warten_praedikat": "aussenschritt_wartet",
+      "zustaende": {
+        "anfrage": {"warten": true, "frist_min": 700, "bei_ablauf": "wecken", "empfaenger": "wartender"},
+        "in_arbeit": {"warten": true, "frist_min": 700, "bei_ablauf": "eskalieren", "empfaenger": "wartender"},
+        "abgeschlossen": {"warten": false},
+        "abgelehnt": {"warten": false}
+      },
+      "uebergaenge": [
+        {"von": "anfrage", "nach": "in_arbeit", "durch": "aussenschritt_beginnen"},
+        {"von": "anfrage", "nach": "abgeschlossen", "durch": "aussenschritt_abschliessen"},
+        {"von": "anfrage", "nach": "abgelehnt", "durch": "aussenschritt_ablehnen", "auch_durch": ["aussenschritt_zurueckziehen"]},
+        {"von": "in_arbeit", "nach": "abgeschlossen", "durch": "aussenschritt_abschliessen"},
+        {"von": "in_arbeit", "nach": "abgelehnt", "durch": "aussenschritt_ablehnen"}
+      ]
+    },
+    "freigabe": {
+      "start": "offen",
+      "warten_praedikat": "freigabe_wartet",
+      "zustaende": {
+        "offen": {"warten": true, "frist_min": 700, "bei_ablauf": "eskalieren", "empfaenger": "wartender"},
+        "erteilt": {"warten": false},
+        "abgelehnt": {"warten": false}
+      },
+      "uebergaenge": [
+        {"von": "offen", "nach": "erteilt", "durch": "freigabe_erteilen"},
+        {"von": "offen", "nach": "abgelehnt", "durch": "freigabe_ablehnen"},
+        {"von": "abgelehnt", "nach": "erteilt", "durch": "freigabe_erteilen_gruender_nach_sparring", "wenn": ["gruender_ueberstimmt_sparring"]},
+        {"von": "erteilt", "nach": "abgelehnt", "durch": "freigabe_ablehnen_gruender_nach_sparring", "wenn": ["gruender_ueberstimmt_sparring"]}
+      ]
+    },
+    "termin": {
+      "start": "angefragt",
+      "warten_praedikat": "termin_wartet",
+      "zustaende": {
+        "angefragt": {"warten": true, "frist_min": 60, "bei_ablauf": "wecken", "empfaenger": "wartender"},
+        "laeuft": {"warten": true, "frist_min": 120, "bei_ablauf": "eskalieren", "empfaenger": "wartender"},
+        "beendet": {"warten": false}
+      },
+      "uebergaenge": [
+        {"von": "angefragt", "nach": "laeuft", "durch": "sitzung_durchfuehren"},
+        {"von": "laeuft", "nach": "beendet", "durch": "sitzung_beenden"},
+        {"von": "angefragt", "nach": "beendet", "durch": "sitzung_beenden"}
+      ]
+    }
+  }
+}

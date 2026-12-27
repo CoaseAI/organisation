@@ -1,0 +1,11 @@
+id: Q5
+unit: Q
+zweck: "Abnahmegremium, prüft auch den Querschnitt (Richtung Gruender, N7)"
+status: draft
+po_agent: q5-po
+teamcoach_agent: q5-teamcoach
+umsetzung: [q5-abnahmepruefer-1, q5-abnahmepruefer-2, q5-abnahmepruefer-3]
+mandate: mandates/abnahmegremium.md@0.2
+risikoklassen: [R0, R1]
+business_case:
+  kostenstelle: Q5

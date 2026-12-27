@@ -1,0 +1,163 @@
+{
+  "klasse": "A",
+  "art": "k2-handlungen",
+  "stand": "Vorschlag",
+  "hinweis": "S-710 (Variante B): eins zu eins aus den Antragszeilen von S-623 (klasse-a-antrag.json). Nicht wirksam. Die vom Gründer im Einspieltermin 2 (nach Release-E5) freigegebene Fassung ersetzt diese Datei als Ganzes; niemand trägt von Hand nach. Format: JSON, zugleich gültiges YAML, damit die Plattform die Datei nur mit der Standardbibliothek liest (k2.handlungen_laden).",
+  "zeilen": [
+    {
+      "code": "KA-Budget",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Budget über D", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "B ändern", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Wochenbudget außerhalb DA-n", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "f", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Deckel", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "kosten", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Staffelwerte", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Zieltor-Liste", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Richtsätze", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Positivlisten", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Cashout", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Repos",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Merge", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Einspielen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Update", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Version außerhalb des Rahmens", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "X1–X8", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-DA",
+      "stufe": null,
+      "vertretung": "S0",
+      "kennzeichnung": {"stufe": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Daueraufträge (auch DA-n) erteilen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Daueraufträge (auch DA-n) widerrufen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "öffnen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "`firma stab`", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "`firma architekt`", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Korrekturen an der Kette", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Austausch",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Austausch verbinden", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Ziel",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Ziel freigeben (mit B)", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel verwerfen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel abnehmen (auch --trotz)", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Zielkriterium inhaltlich ändern", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Planung",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Planung starten", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel aus Planung nehmen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Go vorab setzen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Go vorab zurücknehmen", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Zurückstellen nach Start", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "KA-Ident",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Identität Browser-Arbeitsplatz", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Identität Planprüfer", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "Z36-k2",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": true,
+      "handlungen": []
+    },
+    {
+      "code": "k2-uebrige",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": true,
+      "handlungen": []
+    },
+    {
+      "code": "k2-Z4.5",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Zurückstellen nach Start (Zeile 4.5)", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "k2-Z2.2",
+      "stufe": null,
+      "vertretung": "S0",
+      "kennzeichnung": {"stufe": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Ziel freigeben (freigabe erteilen Art ziel)", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "k2-Z4.1",
+      "stufe": null,
+      "vertretung": "S0",
+      "kennzeichnung": {"stufe": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Planung starten (Zeile 4.1)", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Ziel aus Planung nehmen (Zeile 4.2)", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    },
+    {
+      "code": "k2-AueberChat",
+      "stufe": null,
+      "vertretung": null,
+      "kennzeichnung": {"stufe": "Gründer setzt", "vertretung": "Gründer setzt"},
+      "keine_eigene_handlung": false,
+      "handlungen": [
+        {"handlung": "Kettentyp a_ueber_chat", "codestand": "Code offen", "weigerungscode": null},
+        {"handlung": "Sofortnachricht", "codestand": "Code offen", "weigerungscode": null}
+      ]
+    }
+  ]
+}

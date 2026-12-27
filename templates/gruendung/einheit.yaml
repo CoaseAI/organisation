@@ -1,0 +1,18 @@
+# Gründungsvorlage (templates/gruendung): Einheit @@EINHEIT@@ mit einem Team. Es gibt immer eine Einheit, auch mit nur einem Team (N2).
+id: @@EINHEIT@@
+name: Einheit @@EINHEIT@@ (Name festlegen)
+linie: organisation
+status: draft
+tandem:
+  po_agent: einheit-@@EINHEIT_KLEIN@@-po
+  teamcoach_agent: einheit-@@EINHEIT_KLEIN@@-teamcoach
+teams: [@@TEAM@@]
+korridor_ref: decisions/
+mehrwertfunktionen:
+  - funktion: Impediments auflösen
+    kpi: entlastung_teams
+  - funktion: Orientierung geben (taktische Leitplanken, nur das Was)
+    kpi: leitplanken_je_takt
+  - funktion: Informationen verdichten (Einheitenbericht)
+    kpi: gruender_minuten_je_auftrag
+budget: {betrieb: festzulegen, weiterentwicklung: festzulegen}   # Beträge nur in P1 (Freigabe Art budget)

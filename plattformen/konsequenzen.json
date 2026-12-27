@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "hinweis": "S-413 (E-12; Z-38 A-k21): Konsequenztabelle. Jede Zeile verweist auf einen Zustand der Uebergangstabellen; eine Zeile gilt, wenn alle Praedikate in wenn (praedikate.json) gelten. Reihenfolge nach Z-40 k3: I1/I2, dann Impuls, dann I3, dann Wechsel oder onhold. Genau eine Ausnahmezeile, P5; sie traegt keine Konsequenz und wird nie gewaehlt. Annahmen: Der Wortlaut von E-12 lag beim Bau nicht vor. I1 bis I3 sind als Iterationen der Story gelesen, die Zeilen am Zustand story:zurueck. Die Konsequenz onhold entspricht dem Endzustand onhold der Uebergangstabellen (S-649). Ausgewertet wird sie von konsequenzautomat.py (S-582), ausgeschaltet, solange der Schalter konsequenzautomat fehlt.",
+  "codes": {
+    "hinweis": "S-583 (G-22, H-7; Z-40 k3): Rueckgabecodes. waehlt: wer den Code setzt. Was ein Agent waehlt, zaehlt als Iteration, auch wenn die Story wartet (S-468, H-37: eine Rueckgabe im Wartezustand zaehlt als Runde; einzige Ausnahme die belegte infra-Rueckgabe, die blockiert); einen nicht zaehlenden Code setzt nur die Plattform aus dem Vorgang. waehlbar: Schritt und Rolle, in denen ein Agent den Code waehlen darf, belegt am Code (stand_geaendert: integration.grund_stand, nach dem fertigen Bericht; zaehlung: backlog, zaehlung_nicht_erfuellt bei der Abnahme durch den T-PO). Fuer die uebrigen Codes nennt keine Quelle einen Schritt, sie gelten ueberall, wo zurueckgeben erlaubt ist. ereignisse: ob das Ereignis aus backlog.EREIGNISSE zaehlt; weicht der Code davon ab, sperrt der Automat.",
+    "rueckgaben": {
+      "kriterium_nicht_erfuellt": ["agent"],
+      "einwand": ["agent", "plattform"],
+      "stand_geaendert": ["agent", "plattform"],
+      "hauptzweig": ["agent", "plattform"],
+      "infra": ["agent", "plattform"],
+      "sonstiges": ["agent", "plattform"],
+      "prueflauf": ["plattform"],
+      "zaehlung": ["agent", "plattform"]
+    },
+    "ereignisse": {
+      "rueckgabe": true, "einwand": true, "rueckgabe_warten": true, "einwand_warten": true, "rueckgabe_auto": false, "infra": false, "einarbeiten": false
+    },
+    "waehlbar": {
+      "stand_geaendert": {"nach_bericht": true},
+      "zaehlung": {"status": ["geprueft_aussen"], "rollen": ["t_po"], "nach_bericht": true}
+    },
+    "schritte": {
+      "iteration": {"code": ""},
+      "impuls": {"code": "auftrag_an", "an": ["po_agent", "teamcoach_agent"]},
+      "wechsel": {"code": "auftrag_an", "an": ["po_agent"]},
+      "onhold": {"code": "auftrag_an", "an": ["po_agent"]}
+    }
+  },
+  "stillstaende": {
+    "hinweis": "S-587 (D-4; Z-40 k3): jeder Stillstand einer Story aus is_alive, backlog.halt, der Faelligkeit des Takts (takt.faellige_arbeit mit _git_unsicher und _nach_dem_bericht), prueflauf.ROT_MAX und dem Automaten, mit dem Umgang von heute. Nicht dabei: Gruende fuer Feature, Planung (restpfad_kreis), Termin und go-Schritt, und was beim Start eines Laufs dazukommt (Budget, Kontingent, Bremse). ab: ab dem wievielten Stillstand er als rote Iteration zaehlt; null = nie, zaehlt false. Der Vorschlag zu H-18 (zweiter Stillstand zaehlt) ist nicht entschieden, ein Wert ist ungueltig.",
+    "zeilen": [
+      {"art": "is_alive", "id": "haengt", "umgang": "is_alive.json, reaktionen", "zaehlt": false, "ab": null},
+      {"art": "is_alive", "id": "steht", "umgang": "is_alive.json, reaktionen", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "zurueckgestellt", "umgang": "is_alive.json, gruende; takt: bis das defer am Fakt schliesst", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "aussenschritt","umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "termin", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "messlauf", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "plattformarbeit", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "ohne_planung", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "planung_nicht_freigegeben", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "vorgaenger_offen", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "abhaengigkeit_offen", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "planlinter_verstoss", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "planlinter_ungueltig", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "messplan_veraltet", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "messplan_daten_ungueltig", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "staffel_fenster_voll", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "konfiguration_ungueltig", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "etappenlauf_offen", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "etappenlauf_rot", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "etappenlauf_nacharbeit", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "nachmessung", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "uebergabe", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "wartet", "id": "hauptzweig_reserviert", "umgang": "is_alive.json, gruende", "zaehlt": false, "ab": null},
+      {"art": "halt", "id": "runden", "umgang": "Halt A: backlog.fortsetzen_mensch", "zaehlt": false, "ab": null},
+      {"art": "halt", "id": "deckel", "umgang": "Deckel: backlog.fortsetzen_mensch", "zaehlt": false, "ab": null},
+      {"art": "halt", "id": "ohne_wirkung", "umgang": "Halt B: backlog.fortsetzen_mensch", "zaehlt": false, "ab": null},
+      {"art": "halt", "id": "alle_gaben_zurueck", "umgang": "Halt C: Takt fragt den T-PO, backlog.fortsetzen_mensch", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "verwerfen_vorgemerkt", "umgang": "takt: bis zum Verwerfen nach dem Lauf", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "angehalten", "umgang": "takt: bis das Ziel nicht mehr angehalten ist", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "laeuft","umgang": "takt: bis der Lauf endet", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "einwand_offen", "umgang": "takt: Meldung, bis der Einwand erledigt ist (_einwaende_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "kein_freier_ut", "umgang": "takt: Meldung, bis ein T-UT frei ist (_umsetzer_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "fachreview_regel_unbekannt", "umgang": "takt: Meldung (_regel_unbekannt_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "kein_fachreviewer", "umgang": "takt: Meldung (_fachreviewer_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "keine_pruefzelle", "umgang": "takt: Meldung (_pruefzelle_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "integration.GRUND_UNSICHER", "umgang": "takt: Meldung (_git_konfiguration_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "kein_hauptzweig", "umgang": "takt: Meldung (_hauptzweig_melden)", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "pflicht_messlauf", "umgang": "takt: wartet auf den Pflicht-Messlauf", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "kriterium_antrag_offen", "umgang": "takt: wartet auf die Freigabe des Antrags beim Gruender (S-635)", "zaehlt": false, "ab": null},
+      {"art": "pruefung", "id": "rot_max", "umgang": "prueflauf.ROT_MAX: Meldung an T-PO und Stab, mit Automat die Zeile rot_max", "zaehlt": false, "ab": null},
+      {"art": "automat", "id": "gesperrt_impuls", "umgang": "Zeile nach_i2", "zaehlt": false, "ab": null},
+      {"art": "automat", "id": "gesperrt_konsequenz", "umgang": "Zeilen nach I3", "zaehlt": false, "ab": null},
+      {"art": "automat", "id": "konsequenz_unbestimmt", "umgang": "Tabelle oder Codes ungueltig: gesperrt, bis sie stimmen", "zaehlt": false, "ab": null}
+    ]
+  },
+  "rot_max": {"hinweis": "S-584: ereignis rueckgabe; wartet die Story (backlog.wartet), gilt wie ueberall rueckgabe_warten, seit S-468 (H-37) also auch dort als Iteration.", "grenze": "prueflauf.ROT_MAX", "code": "prueflauf_grenze", "ereignis": "rueckgabe", "quelle": "G-28, e-tobe-ablauf P5.18; H-15: ROT_MAX einheitlich ueber den Zaehler"},
+  "zeilen": [
+    {"id": "nach_i1", "zustand": {"tabelle": "story", "zustand": "zurueck"}, "wenn": ["erste_iteration_rot"], "konsequenz": "iteration", "quelle": "Z-40 k3 (E-12): nach I1 folgt I2"},
+    {"id": "nach_i2", "zustand": {"tabelle": "story", "zustand": "zurueck"}, "wenn": ["zweite_iteration_rot_ohne_impuls"], "konsequenz": "impuls", "quelle": "Z-40 k3 (E-12): nach I2 folgt der Impuls"},
+    {"id": "nach_impuls", "zustand": {"tabelle": "story", "zustand": "zurueck"}, "wenn": ["zweite_iteration_rot_mit_impuls"], "konsequenz": "iteration", "quelle": "Z-40 k3 (E-12): nach dem Impuls folgt I3"},
+    {"id": "nach_i3_wechsel", "zustand": {"tabelle": "story", "zustand": "zurueck"}, "wenn": ["dritte_iteration_rot_wechsel_moeglich"], "konsequenz": "wechsel", "quelle": "Z-40 k3 (E-12): nach I3 Wechsel oder onhold"},
+    {"id": "nach_i3_onhold", "zustand": {"tabelle": "story", "zustand": "zurueck"}, "wenn": ["dritte_iteration_rot_ohne_wechsel"], "konsequenz": "onhold", "quelle": "Z-40 k3 (E-12): nach I3 Wechsel oder onhold"},
+    {"id": "p5", "zustand": {"tabelle": "story", "zustand": "zurueck"}, "ausnahme": "P5", "offen": "P5 ist die Umsetzung im Takt: In P1 bis P3 folgt nach Runde 3 eine Runde 4, in P5 ist nach I3 rot onhold der Standard, es gibt keine Runde 4. Was nach einem gescheiterten Ansatzwechsel gilt, nennt keine Quelle und entscheidet der Gruender; bis dahin ist kein Wechsel moeglich. Der Zustandsverweis ist eine Annahme.", "quelle": "Z-38 A-k21 und Z-40 k3: P5 als ausgewiesene Ausnahme (E-12); e-tobe-ablauf P5.13; pruefer-pruefbericht D-7"}
+  ]
+}

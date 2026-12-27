@@ -1,0 +1,12 @@
+{
+  "platzhalter": ["@@EINHEIT@@", "@@TEAM@@", "@@EINHEIT_KLEIN@@", "@@TEAM_KLEIN@@"],
+  "dateien": {
+    "einheit.yaml": "model/units/@@EINHEIT@@.yaml",
+    "team.yaml": "model/teams/@@TEAM@@.yaml",
+    "agent-einheit-po.yaml": "model/agents/einheit-@@EINHEIT_KLEIN@@-po.yaml",
+    "agent-einheit-teamcoach.yaml": "model/agents/einheit-@@EINHEIT_KLEIN@@-teamcoach.yaml",
+    "agent-team-po.yaml": "model/agents/@@TEAM_KLEIN@@-po.yaml",
+    "agent-team-teamcoach.yaml": "model/agents/@@TEAM_KLEIN@@-teamcoach.yaml",
+    "agent-team-umsetzung.yaml": "model/agents/@@TEAM_KLEIN@@-umsetzung-1.yaml"
+  }
+}

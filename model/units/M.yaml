@@ -1,0 +1,18 @@
+# Einheit M – Vertrieb (Markt und Vertrieb). Grundstock nach Richtung Gruender (2026-11-01, bootstrap/README.md). Richtung Gruender 2026-11-01 (N2): Es gibt immer eine Einheit.
+id: M
+name: Vertrieb (Markt und Vertrieb)
+linie: markt
+status: draft
+tandem:
+  po_agent: einheit-m-po
+  teamcoach_agent: einheit-m-teamcoach
+teams: [M1, M2]
+korridor_ref: decisions/
+mehrwertfunktionen:
+  - funktion: Impediments auflösen
+    kpi: entlastung_teams
+  - funktion: Orientierung geben (taktische Leitplanken, nur das Was)
+    kpi: leitplanken_je_takt
+  - funktion: Informationen verdichten (Einheitenbericht)
+    kpi: gruender_minuten_je_auftrag
+budget: {betrieb: festzulegen, weiterentwicklung: festzulegen}   # Richtung Gruender 2026-11-01 (N8): Einheit mit Betriebsbudget und zusätzlichem Budget für Weiterentwicklung; Zahlen in P1, internes Dokument
