@@ -250,9 +250,12 @@ class K11Register:
                                                                      "S-1342, ADR 2026-12-23-152",  # S-1342: rm und cp ohne Wort mit führendem =
                                                                      "S-1352, ADR 2026-12-23-154",  # S-1352: PO entscheidet Retro-Lehren
                                                                      "S-1353, ADR 2026-12-23-154",  # S-1353: Takt erinnert an fällige Lehren
+                                                                     "S-1354, ADR 2026-12-23-155",  # S-1354: fällige Lehren sperren team_fertig
                                                                      "S-1358, ADR 2026-12-23-156",  # S-1358: Sicherung trotz Altbestand in messlaeufe.ausgabe
                                                                      "S-1360, ADR 2026-12-23-157",  # S-1360: Startpause der täglichen Sicherung
                                                                      "S-1368, ADR 2026-12-23-159",  # S-1368: Löschausnahme in der Sicherheitsrichtlinie (nur Text)
+                                                                     "S-1375, ADR 2026-12-20-125 (Nachtrag)",  # S-1375: FORTSETZEN_MAX 2 (Rechteerweiterung)
+                                                                     "S-1383, ADR 2026-12-20-125 (Nachtrag)",  # S-1383: Ursache aendert beim Fortsetzen
                                                                      "S-1396, ADR 2026-12-23-160",  # S-1396: Takt rechnet SCHNITTSTELLEN, OFFEN, entfernte Zeile
                                                                      "S-1397, ADR 2026-12-23-161",  # S-1397: kurze Reservierung nach Rückgabe hauptzweig
                                                                      "S-1415, ADR 2026-12-24-164",  # S-1415: Fachreview nie, wer gezogen hat
@@ -263,11 +266,33 @@ class K11Register:
                                                                      "S-1478, ADR 2026-12-24-172",  # S-1478: Takt rechnet die Listen unter oeffentlich/
                                                                      "S-1481, ADR 2026-12-24-173",  # S-1481: Wecker nach vorgemerktem Bericht
                                                                      "S-1494, F-328",  # S-1494: Schalter anfrage der Anfragetickets
+                                                                     *["S-1495, Z-52 Vorlage v0.4 k1, decisions/2026-12-24-dienstleister-register.md"] * 2,  # S-1495: Kontakte erneut und erstmals setzen
                                                                      "S-1497, F-328, decisions/2026-12-24-anfrage-eingang.md",  # S-1497: Annahme je Kanal
                                                                      "S-1498, F-328, decisions/2026-12-24-anfrage-weiterleitung.md",  # S-1498: Beratung an Q8
+                                                                     "S-1500, Z-52 Vorlage v0.4 k2, decisions/2026-12-24-dienstleister-teilauftrag.md",  # S-1500: Schalter teilauftrag_anlegen
+                                                                     "S-1501, F-328, decisions/2026-12-24-anfrage-vertraulich.md",  # S-1501: vertraulicher Weg
+                                                                     "S-1506, F-329, decisions/2026-12-24-antwort-tor.md",  # S-1506: Freigabe-Tor
                                                                      "S-1554, F-328, F-329, decisions/2026-12-24-anfrage-kanaele.md",  # S-1554: Schalter Anfragen
                                                                      "S-1615, F-328, decisions/2026-12-25-anfrage-kanal-sperre.md",  # S-1615: Sperre Kanal-Ordner
-                                                                     "S-1616, F-328, decisions/2026-12-26-anfrage-lesesperre.md"])  # S-1616: Lesesperre Sicherungen
+                                                                     "S-1616, F-328, decisions/2026-12-26-anfrage-lesesperre.md",  # S-1616: Lesesperre Sicherungen
+                                                                     "S-1630, F-331, decisions/2026-12-26-partner-schalter-nachweis.md",  # S-1630: Schalter je Partner
+                                                                     "S-1652, F-329, decisions/2026-12-26-anfrage-produkt.md",  # S-1652: Produkt am Ticket
+                                                                     "S-1658, F-322 (H-37 H1), konsequenzautomat.py einordnen",  # S-1658: Rückgaben ohne rote Iteration
+                                                                     "S-1659, F-322, OPL-478",  # S-1659: Zurückstellung als Ursache fürs Fortsetzen
+                                                                     *["S-1664, F-322"] * 2,  # S-1664: Schalter und Werkzeug zum Ersetzen einer Adhoc
+                                                                     "S-1670, F-322, A-973",  # S-1670: Neuschnitt mit Zustimmung des E-PO, Schalter
+                                                                     "S-1672, decisions/2026-12-29-takt-schalterdoku.md",  # S-1672: Takt rechnet die Schalterdoku
+                                                                     "S-1673, F-322",  # S-1673: Lesestand des Planprüfers
+                                                                     "S-1674, F-322",  # S-1674: Lesestand zum Kriterienantrag
+                                                                     "S-1676, F-322 (V1)",  # S-1676: Probelauf des Planprüfers
+                                                                     "S-1677, F-322",  # S-1677: Beilage zum Eingabepaket
+                                                                     "S-1728, Antwort des Gründers vom 28.12.2026",  # S-1728: Schalter buendel_schliessen
+                                                                     "S-1740, OPL-508, decisions/2026-12-29-bus-fortschritt-am-feature.md",  # S-1740: Marke am Feature
+                                                                     "S-1745, Zustimmung des Gründers vom 29.12.2026",  # S-1745: Bündel durch den Architekten
+                                                                     "S-1746, Zustimmung des Gründers vom 29.12.2026",  # S-1746: Rücknahme des Refs
+                                                                     "S-1784, decisions/2026-12-29-takt-einarbeiten-ohne-sperre.md",  # S-1784: Einarbeiten ohne Sperre
+                                                                     "S-1788, k3",  # S-1788: Messordner beim Start räumen
+                                                                     "S-1789, decisions/2026-12-30-messlauf-rot-ohne-sperre.md"])  # S-1789: Queue nach Rot
 
     def test_negativ_eintrag_ohne_pflichtfeld(self):
         daten = self.laden()

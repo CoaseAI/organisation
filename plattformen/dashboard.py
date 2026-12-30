@@ -128,8 +128,9 @@ def _geld(wert):
 
 # --- 0.15.0, Baustein d (Spec D1): „Bei dir“ ---------------------------------------------------------------------------------------------------------
 # Was Gruender entscheiden oder tun muss, gerechnet aus Tabellen zum Zeitpunkt, ohne Modell. Je Punkt Ziel, Schritt mit Befehl, Wozu und Danach.
-# Regel (erzwingt `bei_dir`, `_bei_dir_text`): höchstens BEI_DIR_ZEILEN Zeilen, Rangfolge blockiert Arbeit → Alter (älteste zuerst) → gebundene Kosten des
-# Ziels (USD aus `laeufe`), der Rest als „und n weitere“ mit Befehl. Wozu (Text aus `freigaben.warum`, `aussenschritte.zweck`, `nachrichten.inhalt`) und Danach
+# Regel (erzwingt `bei_dir`, `_bei_dir_text`): `./firma status` und `./firma lage` zeigen alle Punkte, je eine Zeile (S-1742); Tagesblatt und Bericht an die
+# Grundstruktur kürzen auf höchstens BEI_DIR_ZEILEN mit „und n weitere“. Rangfolge blockiert Arbeit → Alter (älteste zuerst) → gebundene Kosten des
+# Ziels (USD aus `laeufe`). Wozu (Text aus `freigaben.warum`, `aussenschritte.zweck`, `nachrichten.inhalt`) und Danach
 # stehen nur mit `mit_text` (lokal: `./firma status`, `./firma lage`, `laufzeit/dashboards/`), nie in `stand()` und nie im Bericht an die Grundstruktur.
 # Akteur jeder Zeile: Gruender (das Sparring kann ablehnen, wo der Befehl es nennt). Checked by: tests/test_dashboard_bei_dir.py (BeiDir).
 BEI_DIR_ZEILEN = 5
@@ -278,7 +279,7 @@ def bei_dir(db, mit_text=False):
     for e in db.execute("SELECT * FROM eintraege WHERE ebene = 'story' AND status NOT IN ('abgenommen', 'verworfen') ORDER BY erstellt, id").fetchall():
         if backlog.fortsetzungen_rest(db, e["id"]) == 0 and (backlog.runden_ueber(db, e) or backlog.deckel_erreicht(db, e)):
             punkt("halt", e["id"], buchung.ziel_von(db, e["id"]), e["geaendert"], True, f"`./firma story fortsetzen {e['id']} --grund \"…\" --mensch gruender`",
-                  f"Der T-PO setzt nicht fort (höchstens {backlog.FORTSETZEN_MAX}, VZ-7)")
+                  f"Der T-PO setzt nicht mehr fort, seine Fortsetzungen sind verbraucht (höchstens {backlog.FORTSETZEN_MAX}, VZ-7)")
     for z in db.execute("SELECT schluessel FROM takt_versuche WHERE schluessel LIKE 'zielbudget:%' ORDER BY schluessel").fetchall():
         ziel = z["schluessel"].split(":", 1)[1]
         punkt("zielbudget", ziel, ziel, "", True, f"`./firma plan ziel {ziel} betrieb <Euro> --mensch gruender`",
@@ -312,31 +313,33 @@ def _ziel_text(p, mit_text):
 
 
 def bei_dir_zeilen(punkte, mit_text=False, hoechstens=BEI_DIR_ZEILEN):
-    """Textzeilen für `./firma status` und das Tagesblatt: höchstens `hoechstens` Punkte, dann „und n weitere“ mit Befehl."""
+    """Textzeilen für `./firma status` und das Tagesblatt: je Punkt genau eine Zeile, höchstens `hoechstens` Punkte, dann „und n weitere“ mit Befehl.
+    `hoechstens` None: alle Punkte (S-1742, `./firma status`)."""
     zeilen = []
     for p in punkte[:hoechstens]:
         zeile = f"{_ziel_text(p, mit_text)} · {p['kennung']} ({p['art']}{', blockiert Arbeit' if p['blockiert'] else ''}): {p['schritt']}"
         if mit_text:
             zeile += f" · Wozu: {p['wozu'] or '-'} · Danach: {p['danach']}"
-        zeilen.append(zeile)
-    if len(punkte) > hoechstens:
+        zeilen.append(" ".join(zeile.split()))  # ein Umbruch im Titel des Ziels macht keine zweite Zeile
+    if hoechstens is not None and len(punkte) > hoechstens:
         zeilen.append(f"und {len(punkte) - hoechstens} weitere: `./firma lage`")
     return zeilen
 
 
 def _bei_dir_text(punkte, mit_text):
-    """Abschnitt „Bei dir“ für `unternehmen`. Ohne `mit_text` nur Kennungen, Arten, Ziel-Kennung und Zeitpunkt (Bericht an die Grundstruktur)."""
+    """Abschnitt „Bei dir“ für `unternehmen`. Mit `mit_text` (lokal, `./firma lage`) alle Punkte, je eine Zeile (S-1742). Ohne `mit_text` (Bericht an die
+    Grundstruktur) die ersten BEI_DIR_ZEILEN, nur mit Kennungen, Arten, Ziel-Kennung und Zeitpunkt."""
     text = f"## Bei dir ({len(punkte)})\n\nRangfolge: blockiert Arbeit, dann das Älteste, dann gebundene Kosten des Ziels. Akteur: Gruender.\n\n"
-    gezeigt = punkte[:BEI_DIR_ZEILEN]
+    gezeigt = punkte if mit_text else punkte[:BEI_DIR_ZEILEN]
     if mit_text:
         text += _tabelle(["Ziel", "Schritt", "Wozu", "Danach"],
-                         [(_ziel_text(p, True), f"{p['kennung']} ({p['art']}{', blockiert' if p['blockiert'] else ''}): {p['schritt']}", p["wozu"] or "-", p["danach"])
-                          for p in gezeigt])
+                         [[" ".join(str(w).split()) for w in (_ziel_text(p, True), f"{p['kennung']} ({p['art']}{', blockiert' if p['blockiert'] else ''}): {p['schritt']}",
+                                                              p["wozu"] or "-", p["danach"])] for p in gezeigt])
     else:
         text += _tabelle(["Kennung", "Art", "Ziel", "Seit", "Blockiert"], [(p["kennung"], p["art"], p["ziel"] or OHNE_ZIEL, p["seit"] or "-", "ja" if p["blockiert"] else "")
                                                                             for p in gezeigt])
-    if len(punkte) > BEI_DIR_ZEILEN:
-        text += f"\nund {len(punkte) - BEI_DIR_ZEILEN} weitere: `./firma lage`\n"
+    if len(punkte) > len(gezeigt):
+        text += f"\nund {len(punkte) - len(gezeigt)} weitere: `./firma lage`\n"
     return text + "\n"
 
 

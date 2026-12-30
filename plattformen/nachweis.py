@@ -11,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import bus
+import detail
 import kern
 
 EBENEN = ("agent", "team", "einheit", "unternehmen")
@@ -58,6 +59,7 @@ def _norm(text):
 
 @kern.werkzeug("Entscheidung buchen. ebene: agent, team, einheit, unternehmen. Team, Einheit und Unternehmen nur von der jeweiligen Führung. Pflicht: entscheidung, begruendung (Grund), optionen (Alternativen), quellen (Liste), bezug; leer oder gleichlautend wird verweigert. "
                "Stichtag als Datum ist erst nach Ende des Tages (Europe/Berlin) fällig, mit Uhrzeit ab dieser Uhrzeit, ohne Zone UTC.")
+@detail.ohne_zitat
 def entscheidung_buchen(ebene: str, titel: str, optionen: list, entscheidung: str, begruendung: str, erwartung: str, stichtag: str, quellen: list, bezug: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -210,6 +212,7 @@ def stichtag_auftrag(kennung, *weitere):
 
 @kern.werkzeug("Entscheidung am Stichtag prüfen (0.16.0): eingetreten true oder false, notiz mit Beleg. Nur wer sie gebucht hat, einmal je Entscheidung. "
                "Das Ergebnis steht in der Kette; die Stichtag-Nachricht schließt sich.")
+@detail.ohne_zitat
 def entscheidung_pruefen(entscheidung_id: str, eingetreten: bool, notiz: str):
     wer = kern.ich()
     kern.pflicht(entscheidung_id=entscheidung_id, notiz=notiz)
@@ -265,6 +268,7 @@ def pruefvermerk_buchen(handlung="", gegenstand="", urteil="", grund="", archite
 
 
 @kern.werkzeug("Brief an die Grundstruktur-Session: Was an Modell, Mandaten oder Plattformen nicht passt. Nur Führung, Stab, Architekt. Keine Arbeitsergebnisse, keine Secrets. Ein Brief ist ein Impuls, kein Auftrag.")
+@detail.ohne_zitat
 def brief_an_grundstruktur(betreff: str, text: str):
     m = kern.modell()
     wer = kern.ich(m)

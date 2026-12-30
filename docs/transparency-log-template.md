@@ -1,41 +1,41 @@
-# Vorlage: Transparency Log und Betriebsbericht
+# Template: Transparency Log and Operations Report
 
-Eine Datei je Zeitraum. Werte in eckigen Klammern ausfüllen. Jede Zeile nennt ihren Beleg; was nicht belegt ist, steht als „nicht erhoben“ da,
-nicht als Schätzung. Annahmen sind gekennzeichnet. Keine Daten Dritter, keine Namen von Personen ohne Zustimmung, keine Zugangsdaten.
+One file per period. Fill in the values in square brackets. Every row names its evidence; anything without evidence is recorded as "not collected",
+not as an estimate. Assumptions are marked. No third-party data, no names of persons without consent, no access credentials.
 
-Zeitraum: [von] bis [bis] · Stand der Organisation: [Version] · erstellt am: [Datum] · erstellt von: [Rolle]
+Period: [from] to [to] · Version of the organisation: [version] · created on: [date] · created by: [role]
 
-## 1. Entscheidungen
+## 1. Decisions
 
-| Datum | Kennung | Entscheidung | Wer (Mensch oder Rolle) | Grund | Erwartung und Stichtag | Beleg |
+| Date | ID | Decision | Who (human or role) | Reason | Expectation and due date | Evidence |
 |---|---|---|---|---|---|---|
-| [Datum] | [Kennung] | [was] | [wer] | [warum] | [was bis wann] | [Verweis] |
+| [date] | [ID] | [what] | [who] | [why] | [what by when] | [reference] |
 
-## 2. Kosten
+## 2. Costs
 
-| Posten | Art (fix, variabel, Tokens) | Betrag in EUR | Grundlage (gemessen oder Annahme) | Budget | Abweichung | Beleg |
+| Item | Type (fixed, variable, tokens) | Amount in EUR | Basis (measured or assumption) | Budget | Deviation | Evidence |
 |---|---|---|---|---|---|---|
-| [Posten] | [Art] | [Betrag] | [Grundlage] | [Budget] | [Abweichung] | [Verweis] |
+| [item] | [type] | [amount] | [basis] | [budget] | [deviation] | [reference] |
 
-## 3. Menschliche Eingriffe
+## 3. Human interventions
 
-| Datum | Anlass | Art (Freigabe, Ablehnung, Korrektur, Stopp, Außenschritt) | Wirkung | Wartezeit | Beleg |
+| Date | Trigger | Type (approval, rejection, correction, stop, external step) | Effect | Waiting time | Evidence |
 |---|---|---|---|---|---|
-| [Datum] | [Anlass] | [Art] | [was sich änderte] | [Dauer] | [Verweis] |
+| [date] | [trigger] | [type] | [what changed] | [duration] | [reference] |
 
-## 4. Fehler
+## 4. Errors
 
-| Datum | Fehler | Gefunden von (Prüfung, Mensch, Störungstest) | Wirkung | Ursache | Änderung an Regel, Rolle oder Werkzeug | Stand | Beleg |
+| Date | Error | Found by (check, human, disruption test) | Effect | Cause | Change to rule, role or tool | Status | Evidence |
 |---|---|---|---|---|---|---|---|
-| [Datum] | [was] | [wer] | [Folge] | [Ursache] | [Maßnahme] | [offen, erledigt] | [Verweis] |
+| [date] | [what] | [who] | [consequence] | [cause] | [measure] | [open, done] | [reference] |
 
-## 5. Betriebsbericht
+## 5. Operations report
 
-| Kennzahl | Wert | Vorzeitraum | Beleg |
+| Metric | Value | Previous period | Evidence |
 |---|---|---|---|
-| Stories abgenommen | [Zahl] | [Zahl] | [Verweis] |
-| Rückgaben | [Zahl] | [Zahl] | [Verweis] |
-| Freigaben erteilt und abgelehnt | [Zahl] / [Zahl] | [Zahl] / [Zahl] | [Verweis] |
-| Gesamtkosten in EUR | [Betrag] | [Betrag] | [Verweis] |
+| Stories accepted | [number] | [number] | [reference] |
+| Returns | [number] | [number] | [reference] |
+| Approvals granted and rejected | [number] / [number] | [number] / [number] | [reference] |
+| Total costs in EUR | [amount] | [amount] | [reference] |
 
-Kurz in Worten: [Was lief], [was nicht lief], [was als Nächstes anders wird].
+In brief: [what went well], [what did not go well], [what will be done differently next].

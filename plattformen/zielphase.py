@@ -26,7 +26,8 @@
 Schalter `zielphase.json`: aus; dann entsteht kein Vorgang, und der Takt tut nichts. Ist er an, braucht jeder neue Zielantrag zu einem Ziel eines Agenten einen Vorgang
 (`p1_ohne_vorgang`). Bestand geht wie bisher: ein vor dem Einschalten gestellter Antrag, ein schon freigegebenes Ziel und ein Ziel, das ein Mensch vor dem
 Einschalten selbst angelegt hat (der Gründer als Ersteller ist in P1 nicht gebaut; bei Schalter an verweigert `ziel anlegen` mit `p1_ziel_eroeffnen`, S-552). Die Tore an einem Ziel mit Vorgang gelten auch, wenn der Schalter danach aus ist; dann löst `beenden` das Ziel vom
-Vorgang; hat es schon einen Prüflauf, bleiben Lauf und Runden am Ziel (siehe dort). Grenzen: kein Werkzeug ruft `eroeffnen` auf, der Stab eröffnet also noch
+Vorgang; hat es schon einen Prüflauf, bleiben Lauf und Runden am Ziel (siehe dort). S-1678: Bei Schalter aus verlangen Antrag und Erteilung an einem Ziel ohne
+laufenden Vorgang weder Prüflauf noch Runde; Sicherheitsfilter und Bindung an die beantragte Fassung gelten immer (`zielrunden`). Grenzen: kein Werkzeug ruft `eroeffnen` auf, der Stab eröffnet also noch
 nichts selbst; Rückfluss aus P8.9 und Termin sind keine Auslöser.
 Der Code `delegate.task.assign` aus G-41 ist Menschen vorbehalten (Decke `decke`, nicht `system`), deshalb `auftrag_an`.
 S-549 (KA-Stab): Der Stab in P1 nach Klasse A. Er darf eröffnen und den Entwurf melden, wenn die wirksame k2-Datei die Zeile 3.1 trägt (`k2.pruefen`, mit Hash und
@@ -310,6 +311,11 @@ def _nach_beenden(db, ziel):
     """Was am Ziel nach dem Beenden noch geht, wenn es schon einen Prüflauf hat."""
     if not ziel or zielpruefung.letzter_lauf(db, ziel) is None:
         return {}
+    try:
+        if not aktiv():
+            return {}  # S-1678: bei Schalter aus geht der Antrag ohne Runde
+    except kern.Verweigert:  # ungültige Daten: der Hinweis bleibt
+        pass
     try:
         erschoepft = zielrunden.erschoepft(db, ziel)
     except kern.Verweigert:  # ungültige Daten halten das Beenden nicht auf

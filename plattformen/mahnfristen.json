@@ -1,0 +1,17 @@
+{
+  "beschreibung": "S-1666: Fristen und Empfänger der täglichen Mahnungen (takt._mahnen). Startwerte, bestätigt am 27.12. (internes Dokument). Empfänger: Stab, E-PO, gruender, architekt, messender, bediener.",
+  "tagesmahnungen": 3,
+  "faelle": {
+    "ziel_angehalten": {"frist_h": 72, "an": "Stab", "eskalation": "gruender"},
+    "feature_abnahme": {"frist_h": 24, "an": "E-PO", "eskalation": "Stab"},
+    "messschritt": {"frist_h": 24, "an": "messender", "eskalation": "Stab"},
+    "ziel_abnahme": {"frist_h": 24, "an": "architekt", "eskalation": "Stab"}
+  },
+  "hindernisse": {
+    "aussenschritt_offen": "bediener",
+    "kriterium_antrag_offen": "E-PO",
+    "kriterium_antrag_bei_gruender": "gruender",
+    "etappenlauf_offen": "Stab",
+    "feature_ausser_etappenfolge": "Stab"
+  }
+}

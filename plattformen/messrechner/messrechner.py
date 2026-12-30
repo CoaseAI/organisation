@@ -15,15 +15,19 @@ seinem Platz (lauf-<n>, eigenes flock) mit eigenem Container; jeder räumt nur d
 
 `einrichtung_pruefen` ändert nichts und meldet je Prüfung ok und Befund, dazu die Reste (Schlüssel, Container, Image, Ordner), getrennt davon die Beschränkung der
 Schlüsselzeile (`ssh`), was ein Lauf zurückgelassen hat (`laufreste`) und die feste Prüfliste der Zugangsdaten und der Daten aus laufzeit/ (`zugangsdaten`, S-754;
-was ohne root nicht lesbar ist, steht in `nicht_geprueft`). S-800: Was einem laufenden Lauf gehört (Platz mit flock bei gültigem bestand.json, darin Quellstand
+was ohne root nicht lesbar ist, steht in `nicht_geprueft`). S-1770: dazu `pruefliste` (Zeilen 1 bis 7 der Prüfliste Messrechner), `nicht_erlaubt`, `main`
+(erreicht der Rechner Main von sich aus) und `schluessel_fingerprint`. S-800: Was einem laufenden Lauf gehört (Platz mit flock bei gültigem bestand.json, darin Quellstand
 und Git-Objekte, dazu der Bestand und der im Platz vermerkte Container), zählt dort nicht als Laufrest (`aktive_laeufe`); alles andere wie ohne Lauf. `rueckbau` widerruft zuerst den
 Schlüssel in einem Schritt, entfernt dann Container, Image und Arbeitsordner und meldet, was übrig ist. Die Ausgabe ist ein JSON-Objekt mit der Kennung des
 Rechners und der Prüfsumme des Skripts. Rückgabewert 0 grün, 1 rot, 2 abgewiesen. Was sich nicht feststellen lässt, ist rot.
 Checked by: plattformen/tests/test_messrechner.py."""
 import base64
+import concurrent.futures
 import datetime
+import errno
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -90,6 +94,41 @@ CREDENTIAL_ABSCHNITT = re.compile(r"(?im)^\s*\[credential[\s\]\"]")
 PRIVATER_SCHLUESSEL = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 GEHEIME_VARIABLE = re.compile(r"TOKEN|SECRET|PASSWORD|API_?KEY", re.IGNORECASE)
 LAUFZEIT_DATEI = re.compile(r".+\.(db|sqlite3?)(-wal|-shm|-journal)?", re.IGNORECASE)
+# S-1770 (F-359): die Prüfliste Messrechner, Zeilen 1 bis 7. Gemeldet werden je Fund nur Art und Fundstelle, nie der Inhalt. Erlaubt sind der Quellstand, die
+# Testumgebung und der Auftrag eines laufenden Laufs, der eigene Schlüssel mit festem Befehl und das Ergebnis bis zur Abholung; alles andere ist `nicht_erlaubt`.
+PRUEFLISTE = ((1, "zugangsdaten"), (2, "zugangskonfiguration"), (3, "werte_in_umgebung_und_dateien"), (4, "zugang_zu_main"),
+              (5, "datenbank_nachweise_sicherung_laufdateien"), (6, "postfach_nachrichten_tickets_berichte"), (7, "konfiguration_und_kontaktdaten"))
+ERLAUBT_HOME_DATEIEN = (".bashrc", ".profile", ".bash_logout", ".bash_profile", ".bash_history", ".hushlogin", ".motd_shown",
+                        ".sudo_as_admin_successful")  # Grundausstattung eines Kontos, nur als eigene Datei; ihr Inhalt wird geprüft
+ERLAUBT_HOME_ORDNER = {".cache": ("motd.legal-displayed",), ".landscape": ("sysinfo.log",), ".docker": ("config.json",)}  # darin nur diese Dateien
+ZUGANGSPFADE = (".config/git/credentials", ".config/gh/hosts.yml", ".aws/credentials")  # paket-wirkwert: Prüfliste, Zeile 1
+KONFIGURATIONSPFADE = (  # Prüfliste, Zeile 2: GitHub, Cloud, Mail, KI-Dienste, Messenger
+    ".config/gh", ".config/hub", ".aws", ".azure", ".config/gcloud", ".kube", ".oci", ".terraform.d", ".msmtprc", ".mutt", ".muttrc", ".mailrc",
+    ".fetchmailrc", ".config/msmtp", ".thunderbird", ".claude", ".claude.json", ".config/claude", ".anthropic", ".codex", ".openai", ".config/openai",
+    ".gemini", ".config/Signal", ".config/Slack", ".config/discord", ".config/telegram", ".local/share/TelegramDesktop")
+NAMENSREGELN = tuple((zeile, art, re.compile(muster, re.IGNORECASE)) for zeile, art, muster in (
+    (1, "anmeldedatei", r"\.netrc|\.git-credentials|\.pgpass|\.my\.cnf|\.npmrc|\.pypirc|.*\.(pem|key|p12|pfx|kdbx)|cookies?(\..*)?|.*\.cookies?"),
+    (3, "umgebungsdatei", r"\.env(\..*)?|.*\.env"),
+    (5, "datenbank", LAUFZEIT_DATEI.pattern),
+    (5, "nachweis_sicherung_oder_laufdatei", r"nachweis.*|kette.*\.jsonl|.*\.(bak|dump|sql)|L-\d+.*"),
+    (6, "nachricht_ticket_oder_bericht", r".*\.(eml|mbox|msg)|(nachricht|ticket|bericht).*"),
+    (7, "konfiguration", r"konfiguration\.json|rahmen.*\.ya?ml"),
+    (7, "kontaktdatei", r"(kontakte|contacts).*|.*\.vcf")))
+ORDNERREGELN = ((1, "schluesselbund", (".gnupg",)),
+                (5, "laufzeit_sicherung_oder_nachweise", ("laufzeit", "sicherung", "sicherungen", "backup", "backups", "nachweis", "nachweise", "laeufe")),
+                (6, "postfach_nachrichten_tickets_berichte", ("postfach", "nachrichten", "tickets", "berichte", "maildir", "mail")))
+TOKEN = (r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}"
+         r"|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|[0-9]{8,10}:[A-Za-z0-9_-]{35}")
+GEHEIMER_WERT = re.compile((TOKEN + r"|(?i:password|passwd|passwort|api_?key|token|secret)[\"']?[ \t]*[=:][ \t]*[\"']?[^\s\"'$<{()]{6,}").encode())
+INHALTSREGELN = (  # (Zeile, Art, Muster über den Inhalt)
+    (1, "privater_schluessel", PRIVATER_SCHLUESSEL),
+    (1, "cookie", re.compile(rb"(?m)^(# Netscape HTTP Cookie File|(Set-)?Cookie: \S)")),
+    (3, "geheimer_wert", GEHEIMER_WERT),
+    (7, "kontaktadresse", re.compile(rb"[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}")))
+INHALT_MAX = 1 << 20  # so viel wird je Datei gelesen; eine größere Datei ist nicht ganz geprüft, also nicht_feststellbar (rot)
+# S-1770: Ports, an denen der Messrechner Main versucht. Antwortet Main (auch mit Ablehnung) oder ist der Versuch unklar, ist die Prüfung rot.
+MAIN_PORTS = (22, 80, 443, 445, 2201, 3389, 5985)
+MAIN_FRIST_S = 3
 
 
 def ausfuehren(argv):
@@ -111,11 +150,28 @@ def lang_ausfuehren(argv, zeitlimit_s):
         return 127
 
 
+def verbinden(adresse, port):
+    """S-1770: ein TCP-Versuch vom Messrechner aus, ohne etwas zu senden. `erreicht`: verbunden oder abgelehnt, das Paket kam also bei Main an.
+    `nicht_erreicht`: Zeitüberschreitung oder kein Weg. `unklar`: jeder andere Fehler, damit ist nichts festgestellt."""
+    try:
+        socket.create_connection((adresse, port), timeout=MAIN_FRIST_S).close()
+    except (ConnectionRefusedError, ConnectionResetError):
+        return "erreicht"
+    except socket.timeout:
+        return "nicht_erreicht"
+    except OSError as e:
+        return "nicht_erreicht" if e.errno in (errno.ETIMEDOUT, errno.EHOSTUNREACH, errno.ENETUNREACH) else "unklar"
+    return "erreicht"
+
+
 class Rechner:
     """Alles, was das Skript vom Rechner liest. Die Tests ersetzen die Werte."""
 
     def __init__(self, home=None, lauf=ausfuehren, umgebung=None, osrelease="/proc/sys/kernel/osrelease", mountinfo="/proc/self/mountinfo", kennung=None,
-                 temp=("/tmp", "/var/tmp"), langlauf=lang_ausfuehren, konten=("/root", "/home"), system_gitconfig="/etc/gitconfig"):
+                 temp=("/tmp", "/var/tmp"), langlauf=lang_ausfuehren, konten=("/root", "/home"), system_gitconfig="/etc/gitconfig",
+                 verbinden=verbinden, routen="/proc/net/route"):
+        self.verbinden = verbinden
+        self.routen = Path(routen)
         self.langlauf = langlauf
         self.konten = [Path(p) for p in konten]
         self.system_gitconfig = Path(system_gitconfig)
@@ -714,6 +770,178 @@ def zugangsdaten(r):
             keine("andere_konten", andere)], zu
 
 
+def _schluesselbestand(r):
+    """Alle Zeilen mit Inhalt aus den Schlüsseldateien; nicht lesbare Dateien fehlen (das meldet `ssh_pruefungen`)."""
+    zeilen = []
+    for name in SCHLUESSELDATEIEN:
+        for zeile in _lesen(r.home / ".ssh" / name).split("\n"):
+            if zeile.strip() and not zeile.strip().startswith("#"):
+                zeilen.append(zeile.strip())
+    return zeilen
+
+
+def schluessel_fingerprint(r):
+    """S-1770: Fingerprint (wie `ssh-keygen -lf`) des öffentlichen Schlüssels in der einen festen Zeile; None ohne genau eine solche Zeile."""
+    eigene = [z for z in _schluesselbestand(r) if _traegt_schluessel(z)]
+    if len(eigene) != 1 or not BESCHRAENKT.fullmatch(eigene[0]):
+        return None
+    try:
+        roh = base64.b64decode(eigene[0].split()[-2], validate=True)
+    except ValueError:
+        return None
+    return "SHA256:" + base64.b64encode(hashlib.sha256(roh).digest()).decode().rstrip("=")
+
+
+def _gateways(routen):
+    """Die Standard-Gateways (IPv4) aus /proc/net/route."""
+    funde = set()
+    for zeile in _lesen(routen).split("\n")[1:]:
+        felder = zeile.split()
+        if len(felder) > 2 and felder[1] == "00000000" and re.fullmatch(r"[0-9A-Fa-f]{8}", felder[2]):
+            funde.add(socket.inet_ntoa(bytes.fromhex(felder[2])[::-1]))
+    return funde
+
+
+def main_zugang(r):
+    """S-1770 (Prüfliste Zeile 4): Erreicht der Messrechner Main von sich aus? Die Adresse von Main kommt nur aus der laufenden SSH-Verbindung. Fehlt sie oder
+    ist sie die einer Weiterleitung (Schleife, Standard-Gateway), ist nichts festgestellt, also rot. Die Meldung nennt Ports, nie die Adresse."""
+    verbindung = r.umgebung.get("SSH_CONNECTION", "").split()
+    try:
+        adresse = ipaddress.ip_address(verbindung[0].split("%")[0]) if len(verbindung) == 4 else None
+    except ValueError:
+        adresse = None
+    if adresse is None:
+        return {"ok": False, "befund": "Adresse von Main fehlt in der SSH-Verbindung", "ports": []}
+    adresse = getattr(adresse, "ipv4_mapped", None) or adresse
+    if adresse.is_loopback or str(adresse) in _gateways(r.routen):
+        return {"ok": False, "befund": "die SSH-Verbindung zeigt eine Weiterleitung, nicht die Adresse von Main", "ports": []}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(MAIN_PORTS)) as pool:
+        versuche = list(zip(MAIN_PORTS, pool.map(lambda p: r.verbinden(verbindung[0], p), MAIN_PORTS)))
+    offen = [port for port, stand in versuche if stand == "erreicht"]
+    unklar = [port for port, stand in versuche if stand not in ("erreicht", "nicht_erreicht")]
+    if offen:
+        return {"ok": False, "befund": "Main erreichbar", "ports": offen}
+    if unklar:
+        return {"ok": False, "befund": "Netzweg zu Main nicht feststellbar, Ports " + ", ".join(map(str, unklar)), "ports": []}
+    return {"ok": True, "befund": "Main nicht erreichbar", "ports": []}
+
+
+def _ohne_token(text):
+    """Auch ein Pfad oder Name kann einen Wert tragen; er wird nie mitgemeldet."""
+    return re.sub(TOKEN, "***", text)
+
+
+def pruefliste(r, aktive=None, main=None):
+    """S-1770: (Zeilen 1 bis 7 mit Funden aus Art und Fundstelle, nicht erlaubte Fundstellen). `aktive` sind die Plätze laufender Läufe: Quellstand,
+    Testumgebung und Auftrag darin sind erlaubt und werden nicht durchsucht. Was nicht lesbar ist, ist rot."""
+    funde = {zeile: [] for zeile, _ in PRUEFLISTE}
+    nicht_erlaubt = []
+    plaetze = {str(r.ordner / name) for name in aktive or {}}
+
+    def fund(zeile, art, stelle):
+        eintrag = {"art": art, "fundstelle": _ohne_token(str(stelle))}
+        if eintrag not in funde[zeile]:
+            funde[zeile].append(eintrag)
+
+    def offen(stelle):
+        for zeile in (1, 3, 5, 6, 7):
+            fund(zeile, "nicht_feststellbar", stelle)
+
+    def pruefen(pfad):
+        for zeile, art, muster in NAMENSREGELN:
+            if muster.fullmatch(pfad.name):
+                fund(zeile, art, pfad)
+        if pfad.parent == r.home / ".ssh":
+            if pfad.name.startswith("id_") and pfad.suffix != ".pub":
+                fund(1, "privater_schluessel", pfad)
+            if pfad.name == "config":
+                fund(4, "ssh_konfiguration", pfad)
+        if pfad.is_symlink() or not pfad.is_file():
+            return
+        try:
+            with open(pfad, "rb") as datei:
+                inhalt = datei.read(INHALT_MAX + 1)
+        except OSError:
+            offen(pfad)
+            return
+        if len(inhalt) > INHALT_MAX:
+            offen(pfad)
+        for zeile, art, muster in INHALTSREGELN:
+            if muster.search(inhalt):
+                fund(zeile, art, pfad)
+
+    def ordnername(pfad):
+        for zeile, art, namen in ORDNERREGELN:
+            if pfad.name.lower() in namen:
+                fund(zeile, art, pfad)
+
+    def abbrechen(fehler):
+        raise fehler
+
+    try:
+        wurzeln = [r.home] + _temp_eintraege(r)
+        for wurzel in wurzeln:
+            if wurzel.is_symlink() or not wurzel.is_dir():
+                pruefen(wurzel)
+                continue
+            ordnername(wurzel)
+            for ordner, unter, dateien in os.walk(wurzel, onerror=abbrechen):
+                unter[:] = [u for u in unter if os.path.join(ordner, u) not in plaetze]
+                for name in unter:
+                    ordnername(Path(ordner) / name)
+                for name in dateien:
+                    if Path(ordner) / name != r.ordner / SKRIPT:  # das Skript selbst trägt die Muster; seine Prüfsumme prüft Main
+                        pruefen(Path(ordner) / name)
+        for p in r.home.iterdir():
+            if p.name in (ORDNER, ".ssh"):
+                continue
+            if p.name in ERLAUBT_HOME_ORDNER and p.is_dir() and not p.is_symlink():
+                nicht_erlaubt += [str(u) for u in p.iterdir() if u.name not in ERLAUBT_HOME_ORDNER[p.name] or u.is_symlink() or not u.is_file()]
+            elif p.name not in ERLAUBT_HOME_DATEIEN or p.is_symlink() or not p.is_file():
+                nicht_erlaubt.append(str(p))
+        if (r.home / ".ssh").is_dir():
+            nicht_erlaubt += [str(p) for p in (r.home / ".ssh").iterdir() if p.name not in SCHLUESSELDATEIEN]
+        nicht_erlaubt += [str(p) for p in wurzeln[1:]]
+    except OSError:
+        offen(r.home)
+        nicht_erlaubt.append("nicht feststellbar")
+    if any(not _traegt_schluessel(z) for z in _schluesselbestand(r)):
+        nicht_erlaubt.append(f"{r.home / '.ssh'}: weitere Schlüsselzeile")
+
+    for name in ZUGANGSPFADE:
+        if os.path.lexists(r.home / name):
+            fund(1, "anmeldedatei", r.home / name)
+    for name in KONFIGURATIONSPFADE:
+        if os.path.lexists(r.home / name):
+            fund(2, "zugangskonfiguration", r.home / name)
+    for datei in [r.home / n for n in GITKONFIGURATIONEN] + [r.system_gitconfig]:
+        try:
+            if CREDENTIAL_ABSCHNITT.search(datei.read_text(encoding="utf-8", errors="replace")):
+                fund(2, "credential_helper", datei)
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError:
+            fund(2, "nicht_feststellbar", datei)
+    if _konto(r):
+        fund(2, "docker_konto", "docker config.json")
+    andere, _ = _andere_konten(r)
+    for stelle in andere:
+        fund(1, "zugang_in_anderem_konto", stelle)
+    for name, wert in sorted(r.umgebung.items()):
+        roh = str(wert).encode("utf-8", "replace")
+        if GEHEIME_VARIABLE.search(name) or GEHEIMER_WERT.search(roh) or PRIVATER_SCHLUESSEL.search(roh):
+            fund(3, "umgebungsvariable", name)
+    if r.umgebung.get("SSH_AUTH_SOCK"):
+        fund(4, "ssh_agent", "SSH_AUTH_SOCK")
+    main = main or main_zugang(r)
+    for port in main["ports"]:
+        fund(4, "netzweg_zu_main", f"Port {port}")
+    if not main["ok"] and not main["ports"]:
+        fund(4, "nicht_feststellbar", main["befund"])
+    return ([{"zeile": zeile, "art": art, "ok": not funde[zeile], "funde": funde[zeile][:20]} for zeile, art in PRUEFLISTE],
+            sorted(_ohne_token(p) for p in nicht_erlaubt)[:20])
+
+
 def einrichtung_pruefen(r):
     kernel = _lesen(r.osrelease).strip()
     pruefungen = [("wsl2", "microsoft" in kernel.lower() and "wsl2" in kernel.lower(), kernel or "Kernel nicht lesbar"),
@@ -721,6 +949,8 @@ def einrichtung_pruefen(r):
     aktive = aktive_laeufe(r)  # S-800: was einem laufenden Lauf gehört, ist kein Rest
     stand, vom_lauf = reste(r), laufreste(r, aktive)
     geheim, nicht_geprueft = zugangsdaten(r)
+    main_weg = main_zugang(r)
+    zeilen, nicht_erlaubt = pruefliste(r, aktive, main_weg)
 
     def liste(eintraege):
         return [{"id": kennung, "ok": ok, "befund": befund} for kennung, ok, befund in eintraege]
@@ -728,7 +958,8 @@ def einrichtung_pruefen(r):
     return {"ergebnis": "gruen" if all(ok for _, ok, _ in pruefungen) else "rot", "pruefungen": liste(pruefungen),
             "reste": stand, "keine_reste": keine_reste(stand),
             "ssh": liste(ssh_pruefungen(r)), "laufreste": vom_lauf, "ohne_laufreste": ohne_laufreste(vom_lauf), "aktive_laeufe": aktive,
-            "zugangsdaten": liste(geheim), "ohne_zugangsdaten": all(ok for _, ok, _ in geheim), "nicht_geprueft": nicht_geprueft}
+            "zugangsdaten": liste(geheim), "ohne_zugangsdaten": all(ok for _, ok, _ in geheim), "nicht_geprueft": nicht_geprueft,
+            "pruefliste": zeilen, "nicht_erlaubt": nicht_erlaubt, "main": main_weg, "schluessel_fingerprint": schluessel_fingerprint(r)}
 
 
 def _widerrufen(r):

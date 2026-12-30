@@ -34,7 +34,9 @@ MARKE = Path("/w/lauf.marke")
 LAUF_UMGEBUNG = {"PATH", "HOME", "TMPDIR", "LANG", "PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED"}
 ALLE_MARKEN = ("unix_ja", "inet_gesperrt", "inet6_gesperrt", "vsock_gesperrt", "fertig")
 BWRAP, K, T = 4000, 4001, 4002  # äußeres bwrap, Init des Namensraums (innen 1), Trampolin (innen 2)
-LAUF_1 = ["/bin/sh", "-c", "setsid /bin/sleep 10 </dev/null >/dev/null 2>&1 & /bin/sleep 10 </dev/null >/dev/null 2>&1 & exit 3"]
+LAUF_1 = ["/bin/sh", "-c", "setsid /bin/sh -c ': > session; exec /bin/sleep 10' </dev/null >/dev/null 2>&1 & s=$!; "
+          "/bin/sleep 10 </dev/null >/dev/null 2>&1 & n=0; "
+          "while [ ! -e session ]; do [ $n -lt 100 ] || { kill -9 $s; wait $s; exit 4; }; n=$((n+1)); /bin/sleep 0.05; done; exit 3"]
 LAUF_2 = ["/bin/sh", "-c", "/bin/sleep 10 </dev/null >/dev/null 2>&1 & exit 3"]
 
 
@@ -1426,7 +1428,9 @@ class U17bOhneCoaseHome(U6aTest):
 class S831Aufraeumen(unittest.TestCase):
     def test_aufraeumen_beendet_setsid_kind_und_wartet(self):
         vorher = schlaefer_zehn()
-        kind = ECHT_POPEN(LAUF_1, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        ordner = tempfile.mkdtemp()  # S-1702: LAUF_1 legt `session` im Arbeitsverzeichnis an
+        self.addCleanup(shutil.rmtree, ordner, ignore_errors=True)
+        kind = ECHT_POPEN(LAUF_1, cwd=ordner, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         self.assertEqual(kind.wait(timeout=10), 3)
         ende = time.monotonic() + 5
         while len(schlaefer_zehn() - vorher) < 2 and time.monotonic() < ende:
@@ -1459,6 +1463,82 @@ class S831Aufraeumen(unittest.TestCase):
         self.assertIn(rest_prozess.pid, uebrig)
         with self.assertRaises(AssertionError):
             self.assertEqual(uebrig, set(), "übrig gebliebene Prozesse")
+
+
+# --- S-1702: Fall 1 der Probe wartet auf die neue Session ---------------------
+
+class S1702Session(U6aTest):
+    """S-1702: Endet die Shell in Fall 1, bevor `setsid` gegriffen hat, beendet der Nachlauf den Prozess mit der Gruppe, und die Probe liest `exit 3` statt
+    `prozess_ueberlebt`, obwohl der Schutz wirkt. `setsid` ist hier ein Ersatz mit einstellbarer Verzögerung (läuft auch ohne util-linux), der Nachlauf ein
+    Ersatz mit derselben Regel wie der echte: Was in der Gruppe des Befehls ist, wird still beendet; wer eine eigene Gruppe hat, ist überlebend."""
+
+    def setUp(self):
+        super().setUp()
+        self.betrieb("linux")
+        self.frei = Path(tempfile.mkdtemp(dir=self.lauf_wurzel)).resolve()
+        ordner = Path(tempfile.mkdtemp(dir=self.temp)).resolve()
+        self.ersatz, self.pid_datei = ordner / "setsid", ordner / "pid"
+
+    def falsches_setsid(self, verzoegerung):
+        """Schreibt zuerst seine PID, wartet `verzoegerung` Sekunden in der Gruppe des Befehls und beginnt erst dann die eigene Session."""
+        self.ersatz.write_text(f"#!{sys.executable}\nimport os, sys, time\n"
+                               f"with open({str(self.pid_datei) + '.neu'!r}, 'w') as datei:\n    datei.write(str(os.getpid()))\n"
+                               f"os.rename({str(self.pid_datei) + '.neu'!r}, {str(self.pid_datei)!r})\n"
+                               f"time.sleep({verzoegerung})\nos.setsid()\nos.execv(sys.argv[1], sys.argv[1:])\n", encoding="utf-8")
+        self.ersatz.chmod(0o755)
+        patcher = mock.patch.object(prueflauf, "PFAD", f"{self.ersatz.parent}:{prueflauf.PFAD}")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def nachlauf(self, pid, marke):
+        if marke.name == "nachlauf-1.marke":
+            ende = time.monotonic() + 10
+            while not self.pid_datei.exists() and time.monotonic() < ende:
+                time.sleep(0.02)
+            kind = int(self.pid_datei.read_text(encoding="utf-8"))
+            try:
+                gruppe = os.getpgid(kind)
+            except ProcessLookupError:
+                gruppe = None
+            if gruppe == pid:
+                os.kill(kind, 9)
+            elif gruppe is not None:
+                return prueflauf._Befund("prozess_ueberlebt", 1, ["sleep 10"], "uebrig=1")
+        return frei_geben(pid, marke)
+
+    def probe(self, suche):
+        spion = Spion(trampolin=True)
+        prueflauf._DIAGNOSE.probe = ""  # der Schritt eines früheren Tests; sonst setzt ihn nur `sandbox_pruefen` zurück
+        with mock.patch.object(prueflauf.subprocess, "Popen", side_effect=spion), mock.patch.object(prueflauf, "_nachlauf_bwrap", side_effect=suche):
+            return prueflauf._nachlauf_probe(self.frei), spion
+
+    def test_s1702_verzoegertes_setsid_wird_abgewartet(self):
+        """k1. Am Stand vor S-1702 rot: Die Probe war False mit `nachlauf_1:exit 3`."""
+        self.falsches_setsid(2)
+        ergebnis, spion = self.probe(self.nachlauf)
+        self.assertEqual((ergebnis, prueflauf.probe_schritt()), (True, ""))
+        self.assertEqual(len(spion.aufrufe), 2)
+
+    def test_s1702_obergrenze_bleibt_rot(self):
+        """k2, Obergrenze: Greift `setsid` nie, endet Fall 1 nach der festen Zahl von Blicken mit 4; die Probe ist rot, der zweite Lauf startet nicht, und
+        das Kind ist beendet (es kann nicht später noch als überlebend zählen)."""
+        self.assertEqual((prueflauf.NACHLAUF_PROBE_SCHRITTE, prueflauf.NACHLAUF_PROBE_PAUSE_S), (100, "0.05"))
+        self.falsches_setsid(60)
+        with mock.patch.object(prueflauf, "NACHLAUF_PROBE_SCHRITTE", 40):
+            beginn = time.monotonic()
+            ergebnis, spion = self.probe(self.nachlauf)
+        self.assertEqual((ergebnis, prueflauf.probe_schritt()), (False, "nachlauf_1:exit 4"))
+        self.assertGreaterEqual(time.monotonic() - beginn, 40 * 0.05, "erst nach der Obergrenze")
+        self.assertEqual(len(spion.aufrufe), 1)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(self.pid_datei.read_text(encoding="utf-8")), 0)
+
+    def test_s1702_nachlauf_ohne_erkennung_bleibt_rot(self):
+        """k2, Gegenfall: Ein Nachlauf, der den überlebenden Prozess nicht erkennt und freigibt, macht die Probe weiter rot."""
+        self.falsches_setsid(0)
+        ergebnis, spion = self.probe(frei_geben)
+        self.assertEqual((ergebnis, prueflauf.probe_schritt()), (False, "nachlauf_1:exit 3"))
+        self.assertEqual(len(spion.aufrufe), 1)
 
 
 if __name__ == "__main__":

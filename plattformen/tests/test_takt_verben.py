@@ -14,6 +14,7 @@ from test_takt import TEXTE
 
 from nachweis import entscheidung_buchen
 
+from test_backlog import fortsetzungen_verbrauchen  # noqa: E402
 import backlog
 import dashboard
 import falsches_claude
@@ -312,12 +313,13 @@ class Fortsetzen(LauferTest):
     def test_rundengrenze_haelt_an_und_fortsetzen_gibt_genau_eine_runde(self):
         story = self.story_bereit()
         self.runden(story, takt.MAX_RUNDEN)
+        fortsetzungen_verbrauchen(story)
         with self.als("a1-autor-2"):
             self.nein(backlog.ziehen(story), "angehalten")
         self.assertEqual(self.umsetzung(takt.einmal()), [])
-        texte = self.meldungen("a1-po", story)  # VZ-7: Der T-PO setzt nicht fort; S-459 (E3): die Meldung geht nicht mehr an Gruender, sondern als Eskalation an T-PO
+        texte = self.meldungen("a1-po", story)  # VZ-7: aufgebraucht, der T-PO setzt nicht mehr fort; S-459 (E3): die Meldung geht nicht mehr an Gruender, sondern als Eskalation an T-PO
         self.assertEqual(len(texte), 1)
-        for teil in ("5 gezählte Runden", "Grenze 4", "setzt nicht fort", f"./firma story fortsetzen {story}"):
+        for teil in ("5 gezählte Runden", "Grenze 4", "setzt nicht mehr fort", f"./firma story fortsetzen {story}"):
             self.assertIn(teil, texte[0])
         self.assertNotIn("`entscheidung_buchen`", texte[0])
         with kern.lesen() as db:
@@ -354,11 +356,12 @@ class Fortsetzen(LauferTest):
         weiter selbst fort."""
         story = self.story_bereit()
         self.runden(story, takt.MAX_RUNDEN)
+        fortsetzungen_verbrauchen(story)
         self.assertEqual(self.umsetzung(takt.einmal()), [])
         self.assertEqual(self.meldungen("gruender", story), [])
         texte = self.meldungen("a1-po", story)
         self.assertEqual(len(texte), 1)
-        self.assertEqual(backlog.FORTSETZEN_MAX, 0, "VZ-7: fest 0, keine Option")
+        self.assertEqual(backlog.FORTSETZEN_MAX, 2, "VZ-7: fester Wert, keine Option")
         self.assertIn(f"höchstens {backlog.FORTSETZEN_MAX}, VZ-7", texte[0])
         self.assertIn(f"./firma story fortsetzen {story} --grund", texte[0])
         with kern.lesen() as db:
@@ -389,13 +392,14 @@ class Fortsetzen(LauferTest):
     def test_halt_ohne_wirkung(self):
         """Halt B: Der T-UT wird MAX_VERSUCHE-mal geweckt und zieht nicht. Die Meldung erreicht schon bisher den T-PO; neu ist der Weg heraus."""
         story = self.story_bereit()
+        fortsetzungen_verbrauchen(story)
         for _ in range(takt.MAX_VERSUCHE):
             self.assertEqual(self.umsetzung(takt.einmal()), [("a1-autor-1", story)])
         self.assertEqual(self.umsetzung(takt.einmal()), [])
         texte = self.meldungen("a1-po", story)
         self.assertEqual(len(texte), 1)
         self.assertIn(f"{takt.MAX_VERSUCHE}-mal ohne Wirkung", texte[0])
-        self.assertIn("setzt nicht fort", texte[0])
+        self.assertIn("setzt nicht mehr fort", texte[0])
         self.assertNotIn("gezählte Runden", texte[0])
         kennung = self.entscheidung(story)
         with self.als("a1-po"):
@@ -577,7 +581,8 @@ class Fortsetzen(LauferTest):
             self.ok(launcher.oeffnen("gruender"))
         with kern.lesen() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM fortsetzungen WHERE story = ?", (story,)).fetchone()[0], 1)
-            self.assertEqual((backlog.runden_grenze(db, story), backlog.fortsetzungen_rest(db, story)), (5, 0))
+            self.assertEqual((backlog.runden_grenze(db, story), backlog.fortsetzungen_rest(db, story)), (5, backlog.FORTSETZEN_MAX),
+                             "Die Fortsetzung durch Gruender verbraucht keine des T-PO")
 
 
 class Verwerfen(LauferTest):

@@ -458,7 +458,7 @@ def main(argumente=None):
     if not gut:
         print("REFUSED pruefung_rot: Die Firma ist erzeugt, die Prüfung nennt oben, was fehlt.", file=sys.stderr)
         return 1
-    print(f"DECIDED Firma steht. Nächster Schritt: cd {ziel}, dann den Schritten 4 bis 6 der Anleitung „Firma gründen“ folgen (eigenes Shell-Fenster: ./firma pruefumgebung bauen, ./firma lauf stabs-agent; mit eigener Session: ./firma stab, dann /initialisierung). Es läuft noch kein Agent.")
+    print(f"DECIDED Firma steht. Nächster Schritt: cd {ziel}, dann mit der Anleitung START.md bei Schritt 4 weitermachen. Es läuft noch kein Agent.")
     return 0
 
 

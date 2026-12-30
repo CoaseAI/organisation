@@ -1,4 +1,5 @@
-"""S-472 (Z-38 A-k23 Teil 6, OPL-39): was auf einen Menschen wartet, als Daten. Abgeleitet aus den Tabellen der Plattform, nur lesend.
+"""S-472 (Z-38 A-k23 Teil 6, OPL-39): was auf einen Menschen wartet, als Daten. Abgeleitet aus den Tabellen der Plattform.
+Lesend bis auf die Schreibwege aus S-1758: `mensch_warten`, `mensch_entschieden` und `onhold_setzen`.
 
 Ein Eintrag ist `{art, kennung, bezug, an, seit, alter_min, frist_min, grund}`, die ältesten zuerst. Als Mensch zählen Gruender, das Sparring und der Architekt
 (`uebergaenge_warten.json`, regel_wartezustand). Gesendet wird hier nichts: Meldungen zu Außenschritten sendet nur `takt._aussen_erinnern`.
@@ -25,7 +26,7 @@ GRUND_TERMIN = "wartet auf Termin"
 GRUND_STATUS = "wartet auf Mensch"
 GRUND_GRUENDER = "wartet auf Gründer"  # S-596 (G-37): Wortlaut aus k1
 VORFAHR_ENDE = ("abgenommen", "verworfen")  # S-596 (E1): ist ein Vorfahr so, fällt die Zeile weg
-STATUS = "wartet_mensch"  # S-733 legt ihn in den Tabellen an; hier nur gelesen, geschrieben wird er nirgends
+STATUS = "wartet_mensch"  # S-733 legt ihn in den Tabellen an; seit S-1758 schreibt ihn allein `mensch_warten`
 
 
 def schluessel(wer):
@@ -40,6 +41,74 @@ def wartet(db, gegenstand):
         return False
     zeile = db.execute("SELECT status FROM eintraege WHERE id = ? UNION ALL SELECT status FROM planungen WHERE id = ?", (gegenstand, gegenstand)).fetchone()
     return zeile is not None and zeile["status"] == STATUS
+
+
+def _lage(db, gegenstand):
+    """S-1758: (ebene, status) eines Eintrags oder einer Planung für die Schreibwege; unbekannt: `gegenstand_unbekannt`."""
+    zeile = db.execute("SELECT ebene, status FROM eintraege WHERE id = ? UNION ALL SELECT 'planung', status FROM planungen WHERE id = ?",
+                       (gegenstand, gegenstand)).fetchone()
+    if zeile is None:
+        raise kern.Verweigert("gegenstand_unbekannt", id=gegenstand)
+    return zeile["ebene"], zeile["status"]
+
+
+def mensch_warten(db, gegenstand):
+    """S-1758 (D-6): der Schreibweg nach wartet_mensch, in der offenen Transaktion `db` der Plattform. Erlaubt sind genau die Zeilen der Übergangstabelle
+    (Story aus gezogen oder in_arbeit, Ziel aus bereit, Planung aus freigegeben). Eine Story verliert dabei ihren Claim. Kein MCP- oder CLI-Verb."""
+    ebene, vorher = _lage(db, gegenstand)
+    uebergaenge.pruefen(ebene, vorher, STATUS)
+    if ebene == "planung":
+        db.execute("UPDATE planungen SET status = 'wartet_mensch', geaendert = ? WHERE id = ? AND status = ?", (kern.jetzt_iso(), gegenstand, vorher))
+    else:
+        db.execute("UPDATE eintraege SET status = 'wartet_mensch', claim_agent = NULL, claim_instanz = NULL, claim_ablauf = NULL, geaendert = ? "
+                   "WHERE id = ? AND status = ?", (kern.jetzt_iso(), gegenstand, vorher))
+    if ebene == "story":
+        import spur  # spät: menschwarten bleibt für die lesenden Wege ohne spur; der Aufruf steht in der Funktion der Schreibstelle (RS-13)
+        spur.uebergang(db, gegenstand, vorher, STATUS, "mensch_warten")
+    _belegen(db, gegenstand, ebene, vorher, STATUS, "mensch_warten")
+
+
+def mensch_entschieden(db, gegenstand, mensch):
+    """S-1758 (D-6): der Weg zurück aus wartet_mensch, nur für Gruender oder das Sparring im eigenen Terminal (`kern.mensch_pruefen`), nie auf dem Weg des Architekten. Story und Ziel gehen
+    nach bereit, die Planung nach freigegeben. Aus jedem anderen Status verweigert `wartet_nicht`: blockiert hat nach bereit seinen eigenen Ausgang."""
+    if kern.architekt_auftrag():  # keine Zeile in E-16: der Weg des Architekten gilt hier nicht
+        raise kern.Verweigert("nur_mensch_im_eigenen_terminal")
+    kern.mensch_pruefen(mensch)
+    ebene, vorher = _lage(db, gegenstand)
+    if vorher != STATUS:
+        raise kern.Verweigert("wartet_nicht", id=gegenstand, status=vorher)
+    nach = "freigegeben" if ebene == "planung" else "bereit"
+    uebergaenge.pruefen(ebene, vorher, nach)
+    if ebene == "planung":
+        db.execute("UPDATE planungen SET status = 'freigegeben', geaendert = ? WHERE id = ? AND status = ?", (kern.jetzt_iso(), gegenstand, vorher))
+    else:
+        db.execute("UPDATE eintraege SET status = 'bereit', geaendert = ? WHERE id = ? AND status = ?", (kern.jetzt_iso(), gegenstand, vorher))
+    if ebene == "story":
+        import spur  # spät, wie in `mensch_warten`
+        spur.uebergang(db, gegenstand, vorher, nach, "mensch_entschieden")
+    _belegen(db, gegenstand, ebene, vorher, nach, "mensch_entschieden")
+
+
+def onhold_setzen(db, gegenstand, mensch):
+    """S-1758: der Eingang nach onhold für Ziel (aus bereit) und Planung (aus freigegeben). onhold ist Endzustand ohne Ausgang, darum nur Gruender oder das
+    Sparring im eigenen Terminal. Eine Story erreicht onhold allein über `eskalation.staffel_ende`: `nur_ziel_und_planung`."""
+    if kern.architekt_auftrag():  # keine Zeile in E-16: der Weg des Architekten gilt hier nicht
+        raise kern.Verweigert("nur_mensch_im_eigenen_terminal")
+    kern.mensch_pruefen(mensch)
+    ebene, vorher = _lage(db, gegenstand)
+    if ebene not in ("ziel", "planung"):
+        raise kern.Verweigert("nur_ziel_und_planung", id=gegenstand, ebene=ebene)
+    uebergaenge.pruefen(ebene, vorher, "onhold")
+    if ebene == "planung":
+        db.execute("UPDATE planungen SET status = 'onhold', geaendert = ? WHERE id = ? AND status = ?", (kern.jetzt_iso(), gegenstand, vorher))
+    else:
+        db.execute("UPDATE eintraege SET status = 'onhold', geaendert = ? WHERE id = ? AND status = ?", (kern.jetzt_iso(), gegenstand, vorher))
+    _belegen(db, gegenstand, ebene, vorher, "onhold", "staffel_onhold")
+
+
+def _belegen(db, gegenstand, ebene, vorher, nach, ereignis):
+    """S-1758: Kettenzeile je Wechsel. Die Spur einer Story schreibt die rufende Funktion davor. `nachweis` steht als Letztes in der Transaktion."""
+    kern.nachweis(f"menschwarten.{ereignis}", {"id": gegenstand, "ebene": ebene, "von": vorher, "nach": nach}, db=db)
 
 
 def _aussenschritte(db, jetzt):

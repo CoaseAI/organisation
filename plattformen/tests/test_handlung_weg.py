@@ -6,6 +6,8 @@ from hilfe import FirmaTest
 import freigabe
 import handlung_weg
 import kern
+import partner_nachweis
+import partner_schalter
 
 TEXTE = dict(was="Was", warum="Warum", risiko="R1", rollback="Zurück", nachweis="Beleg")
 
@@ -26,12 +28,12 @@ class Tabelle(FirmaTest):
     def test_t02_sollwert_je_zeile(self):
         """T-02: Spalte Stab-Sitzung je Zeile; seit S-640 ja für alle, auch einspielen/update und E16-14 (Außenschritte, seit S-641 auch Architektenweg); kosten steht in der Zeile von budget."""
         for z in handlung_weg.E16:
-            self.assertIs(z["stab_sitzung"], z["id"] != "E16-15b", z["id"])  # S-696: `vollmacht setzen` nur im eigenen Terminal
+            self.assertIs(z["stab_sitzung"], z["id"] not in ("E16-15b", "E16-21"), z["id"])  # S-696: `vollmacht setzen`, S-1745: Bündel nur ohne Stab-Sitzung
         self.assertEqual(handlung_weg.ZEILEN["E16-04"]["arten"], ("budget", "kosten"))
         self.assertEqual(handlung_weg.ZEILEN["E16-09"]["cli"], ("einspielen", "update"))
         self.assertEqual((handlung_weg.ZEILEN["E16-14"]["bindung"], handlung_weg.ZEILEN["E16-14"]["cli"]),
                          (handlung_weg.ARCHITEKTENWEG, ("aussen.beginnen", "aussen.abschliessen", "aussen.ablehnen", "aussen.widerrufen", "aussen.ablegen")))
-        self.assertEqual(handlung_weg.STAB_SITZUNG_JA, frozenset(z["id"] for z in handlung_weg.E16) - {"E16-15b"})
+        self.assertEqual(handlung_weg.STAB_SITZUNG_JA, frozenset(z["id"] for z in handlung_weg.E16) - {"E16-15b", "E16-21"})
         ids = [z["id"] for z in handlung_weg.E16]
         self.assertEqual(len(ids), len(set(ids)))
 
@@ -85,6 +87,20 @@ class WegInDerKette(FirmaTest):
             with kern.im_kontext(kontext):
                 kern.nachweis("test.ohne_freigabe", {"x": 1})
             self.assertEqual(self.letzter("test.ohne_freigabe")["wie"]["weg"], erwartet)
+
+
+class PartnerHandlungen(FirmaTest):
+    """S-1630: Die Handlungen zum Partner-Austausch stehen mit eigenem Kettentyp in der Kette. Zugleich beobachtet die Suite org-plattform hier ihre
+    Aufrufstellen von `kern.nachweis` (abdeckung_zuordnung.json: "Rest"); die Weigerungen prüft test_partner_schalter.py."""
+
+    def test_s1630_schalten_vertrag_und_nachricht_in_der_kette(self):
+        with self.als(None):
+            self.ok(partner_schalter.einschalten_mensch("gruender", "P-901", "Probe"))
+            self.ok(partner_schalter.ausschalten_mensch("gruender", "P-901", "Probe"))
+            self.ok(partner_nachweis.vertrag_mensch("gruender", "P-901", ["a" * 64], "2026-01-02"))
+            self.ok(partner_nachweis.nachricht("P-901", "gesendet", "a" * 64, "2026-01-02T10:00:00+00:00", "2026-01-02T10:00:05+00:00"))
+        for art in ("partner.einschalten", "partner.ausschalten", "partner.vertrag", "partner.nachricht"):
+            self.assertEqual(self.letzter(art)["daten"]["kennung"], "P-901", art)
 
 
 class BindungVorZustand(FirmaTest):

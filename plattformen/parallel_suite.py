@@ -14,7 +14,12 @@ Phasen laufen nacheinander: erst die parallelen Prozesse, dann ein eigener Proze
 seine Beobachtungen, und der Prozess `zuletzt` lädt die aller vorherigen vor seinen Tests. Fehlt einem grünen Prozess die Übergabedatei, ist er rot
 (`uebergabe_fehlt`). Die Plattform liest jede Datei aus dem TMPDIR eines Prozesses ohne Links, auch nicht im Ordner davor (FR-181, Hinweis 2).
 
-Zeitlimit: Es gilt als Wanduhrzeit über alle Phasen. Eine spätere Phase bekommt nur den Rest; ist keiner da, startet sie nicht, das Ergebnis ist `fehler`
+Plätze im Kern-Budget (S-1718): Jeder Testprozess startet einzeln, sobald ein Platz für ihn frei ist; die Verteilung der Dateien auf die Prozesse steht vorher
+fest und hängt nicht davon ab. `seriell` und `zuletzt` beginnen erst, wenn alle Prozesse der Phase davor beendet sind; neben ihnen dürfen wie bisher andere
+Läufe der Firma rechnen.
+
+Zeitlimit: Es gilt als Laufzeit über alle Phasen, ohne das Warten auf Plätze: Musste ein Prozess einer Phase warten, zählt die Phase so lange wie ihr längster
+Prozess. Eine spätere Phase bekommt nur den Rest; ist keiner da, startet sie nicht, das Ergebnis ist `fehler`
 (`zeitlimit`), und die Ausgabe nennt die nicht gelaufenen Dateien.
 
 JUnit: unittest erzeugt keine Berichte, deshalb schreibt der Läufer je Prozess einen. Die Plattform führt sie zusammen: Die Zahlen müssen zur Summe des
@@ -117,7 +122,7 @@ UEBERGABE_NAME = "uebergabe.json"
 JUNIT_NAME = "junit.xml"
 EINGANG_NAME = "uebergabe-ein.json"  # im Platz des Prozesses `zuletzt`, von der Plattform geschrieben
 SERIELL, ZULETZT = "seriell", "zuletzt"
-NAHT_FELDER = ("pruefen", "beginn")  # RS-03n: Felder der Abbruch-Naht `prueflauf.ABBRUCH`, die `_gleichzeitig` an jeden Faden weitergibt
+NAHT_FELDER = ("pruefen", "beginn", "nachgewartet")  # RS-03n: Felder der Abbruch-Naht `prueflauf.ABBRUCH`, die `_gleichzeitig` an jeden Faden weitergibt
 _KENNZEICHEN = re.compile(r"^PARALLEL[ \t]*=(.*)$", re.MULTILINE)
 _WERT = re.compile(r"""[ \t]*(["'])(seriell|zuletzt)\1[ \t]*(#.*)?\r?""")
 _SAMMLER = re.compile(r"""^SAMMLER[ \t]*=[ \t]*(["'])module\1[ \t]*(#[^\n]*)?\r?$""", re.MULTILINE)  # U14c
@@ -871,6 +876,56 @@ def _erkennung_quelle():
 ERKENNUNG = _erkennung_quelle()
 
 
+def _verteilbar(dateien, start, einstufung):
+    """U17n: was der Firmenstand ausschließt, läuft auch seriell nicht; der Läufer schließt es zusätzlich selbst aus."""
+    if einstufung is None:
+        return dateien
+    ausgeschlossen = {os.path.normpath(d) for d in einstufung["dateien"]}
+    return [d for d in dateien if os.path.normpath(os.path.join(start, d)) not in ausgeschlossen]
+
+
+def bedarf(baum, pruefung, zahl, einstufung=None, auch_eine=False):
+    """S-1716: wie viele Testprozesse `laufen` mit diesem Export höchstens gleichzeitig startet, ohne etwas auszuführen (nur Namen und Kennzeichnung).
+    Nie weniger als `laufen` startet: Die Erkennung schiebt Dateien nur noch in die serielle Gruppe. `zahl`, wo sich das hier nicht sagen lässt (kein
+    Startordner im Export, Liste eines Sammlers)."""
+    teile = (einstufung["start"], einstufung["muster"]) if einstufung is not None else discover_teile(pruefung.get("befehl"))
+    if teile is None or not (Path(baum) / teile[0]).is_dir():
+        return zahl
+    start, muster = teile
+    dateien = dateien_finden(baum, start, muster)
+    if dateien is None:
+        return 1  # seriell
+    dateien = _verteilbar(dateien, start, einstufung)
+    if einstufung is None and len(dateien) == 1 and sammler_erkannt(Path(baum) / start / dateien[0]):
+        return zahl
+    if len(dateien) < (1 if auch_eine else 2):
+        return 1  # seriell
+    try:
+        parallel = sum(1 for d in dateien if kennzeichen(Path(baum) / start / d) is None)
+    except ValueError:
+        return 1  # `parallel_kennzeichnung`: es startet kein Test
+    return max(1, min(zahl, parallel))
+
+
+def _mit_platz(auftraege, belegung, behalten, zeiten):
+    """S-1718: Jeder Prozess einer Phase holt sich seinen Platz selbst und startet, sobald er ihn hat; endet er, gibt er ihn zurück (S-1716), den letzten
+    nicht, solange eine Phase aussteht (`behalten`). `zeiten` bekommt je gestartetem Prozess (Wartezeit, Laufzeit). Ein abgelöster Lauf wartet nicht weiter."""
+    if belegung is None:
+        return auftraege
+
+    def lauf(auftrag):
+        with belegung.platz(behalten, getattr(sys.modules.get("prueflauf"), "_abgeloest", None)) as gewartet:
+            if gewartet is None:
+                return "fehler", "abgeloest", ""
+            anfang = time.monotonic()
+            try:
+                return auftrag()
+            finally:  # auch bei einer Ausnahme: `_laufen` hat seine Prozesse dann schon beendet
+                zeiten.append((gewartet, time.monotonic() - anfang))
+
+    return [lambda a=a: lauf(a) for a in auftraege]
+
+
 def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausgabe_lesen, ausgabe_max, prozesse=None, einstufung=None, auch_eine=False):
     """Der parallele Lauf einer Prüfung. `exportieren(ziel)` legt den Commit ab, `einzellauf` ist `prueflauf._laufen`, `ausgabe_lesen` ist
     `prueflauf._ausgabe`, `ausgabe_max` die Lesegrenze von `unittest_befund`. Liefert (Ergebnis, Grund, Ausgabe) wie `_laufen` und legt genau eine Datei
@@ -886,9 +941,7 @@ def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausga
     dateien = dateien_finden(probe / "baum", start, muster)
     if dateien is None:
         return None
-    if einstufung is not None:  # U17n: was der Firmenstand ausschließt, läuft auch seriell nicht; der Läufer schließt es zusätzlich selbst aus
-        ausgeschlossen = {os.path.normpath(d) for d in einstufung["dateien"]}
-        dateien = [d for d in dateien if os.path.normpath(os.path.join(start, d)) not in ausgeschlossen]
+    dateien = _verteilbar(dateien, start, einstufung)
     sammler, verbraucht = None, 0.0  # verbraucht: Sekunden von Liste und Erkennung in der Sandbox, ohne Exporte (k7)
     if einstufung is None and len(dateien) == 1 and sammler_erkannt(probe / "baum" / start / dateien[0]):  # U14c: die Liste kommt vom Sammler
         sammler = dateien[0][:-3]
@@ -899,6 +952,8 @@ def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausga
         dateien = module_lesen(liste, probe / "baum") if ergebnis == "gruen" else None
         if dateien is None:
             return None  # rot oder ungültig: der serielle Lauf ist der Maßstab
+        if (belegung := kernbudget.aktuell()) is not None:  # S-1716: erst hier steht die Zahl der Dateien fest
+            belegung.verringern(max(1, min(zahl, len(dateien))))
     if len(dateien) < (1 if auch_eine else 2):  # S-849 (BF-444): `auch_eine` für den Volllauf mit JUnit; auch eine einzige Testdatei läuft im Läufer
         return None
     relativ = {d: d if sammler else f"{start}/{d}" for d in dateien}
@@ -931,8 +986,13 @@ def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausga
     phasen += [[(marke, gruppe)] for marke in (SERIELL, ZULETZT) if (gruppe := [d for d in dateien if marken[d] == marke])]
     mit_uebergabe = any(marken[d] == ZULETZT for d in dateien)
     prozesse, uebergaben, frei = [], [], probe  # prozesse: (marke, gruppe, platz, ergebnis, grund)
-    beginn = time.monotonic()
-    for phase in filter(None, phasen):
+    gelaufen, gewartet = 0.0, 0.0  # S-1718: Laufzeit der Phasen und die Verzögerung durch das Warten auf Plätze
+    belegung = kernbudget.aktuell()  # S-1716: die Plätze dieses Laufs, gelesen im aufrufenden Faden
+    phasen = [phase for phase in phasen if phase]
+    for nummer, phase in enumerate(phasen):
+        behalten = nummer + 1 < len(phasen)
+        if belegung is not None:
+            belegung.verringern(len(phase))
         plaetze = []
         for marke, gruppe in phase:
             platz = frei
@@ -951,17 +1011,21 @@ def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausga
                 (platz / EINSTUFUNG_DATEI).write_text(json.dumps(einstufung, ensure_ascii=False), encoding="utf-8")
                 argv = [programm, "-c", LAEUFER_EINSTUFUNG, einstufung["kennung"], eingang, *gruppe]
             plaetze.append((platz, argv))
-        # Wanduhrzeit über alle Phasen: Die erste hat das Zeitlimit ohne die Zeit von Liste und Erkennung in der Sandbox (Exporte zählen wie beim seriellen
-        # Lauf nicht mit), jede spätere den Rest.
-        if not prozesse:
-            beginn = time.monotonic()
-            rest = pruefung["zeitlimit_s"] - verbraucht
-        else:
-            rest = pruefung["zeitlimit_s"] - verbraucht - (time.monotonic() - beginn)
+        # Laufzeit über alle Phasen: Die erste hat das Zeitlimit ohne die Zeit von Liste und Erkennung in der Sandbox, jede spätere den Rest. Exporte zählen
+        # nicht mit, S-1718: das Warten auf einen Platz auch nicht. Jeder Prozess hat den Rest ab seinem eigenen Start.
+        rest = pruefung["zeitlimit_s"] - verbraucht - gelaufen
         if rest <= 0:
             stand = [("fehler", "zeitlimit", "")] * len(plaetze)
         else:
-            stand = _gleichzeitig([lambda p=platz, a=argv, r=rest: einzellauf(art, a, p / "baum", p, r, lesbar) for platz, argv in plaetze])
+            auftraege = [lambda p=platz, a=argv, r=rest: einzellauf(art, a, p / "baum", p, r, lesbar) for platz, argv in plaetze]
+            zeiten = []
+            anfang = time.monotonic()
+            stand = _gleichzeitig(_mit_platz(auftraege, belegung, behalten, zeiten))
+            dauer = time.monotonic() - anfang
+            if any(warten > 0 for warten, _ in zeiten):  # wären alle zugleich gestartet, hätte die Phase so lange gedauert wie ihr längster Prozess
+                laengste = max(laufzeit for _, laufzeit in zeiten)
+                gewartet, dauer = gewartet + max(0.0, dauer - laengste), laengste
+            gelaufen += dauer
         for (marke, gruppe), (platz, _), (ergebnis, grund, _) in zip(phase, plaetze, stand):
             summe = summe_lesen(platz.parent / f"{platz.name}.ausgabe", ausgabe_max)
             bericht = junit_lesen(_aus_tmp(platz, JUNIT_NAME, JUNIT_BYTES_MAX))
@@ -979,7 +1043,9 @@ def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausga
                 elif ergebnis == "gruen":  # Sonst sähen die Dateien `zuletzt` still weniger, als gelaufen ist
                     ergebnis, grund = "rot", "uebergabe_fehlt"
             prozesse.append((marke, gruppe, platz, ergebnis, grund, summe, bericht, rest > 0))
-    sekunden = verbraucht + time.monotonic() - beginn
+    sekunden = verbraucht + gelaufen
+    if belegung is not None:
+        belegung.gewartet += gewartet
     ergebnis, grund = zusammenfuehren([(p[3], p[4]) for p in prozesse])
     leer = einstufung is not None and ergebnis == "gruen" and sum(p[5][0] for p in prozesse) == 0
     if leer:  # U17n: wie der serielle Läufer der Einstufung („liefert keinen Test“), nie grün
@@ -1005,6 +1071,8 @@ def laufen(pruefung, art, programm, temp, lesbar, exportieren, einzellauf, ausga
                 zeile += f"Linux-Einstufung: {einstufung['kennung']} liefert keinen Test\n"
             ziel.write(f"\n{zeile}".encode("utf-8", errors="replace"))
         ziel.write(f"\n== zusammengeführt aus den JUnit-Berichten\n{namen_zusammenfuehren([p[6] for p in prozesse])}".encode("utf-8", errors="replace"))
+        if gewartet:  # S-1718: getrennt ausgewiesen
+            ziel.write(f"\nWartezeit auf Plätze im Kern-Budget mitten im Lauf: {gewartet:.1f} s, Laufzeit: {sekunden:.1f} s\n".encode("utf-8"))
         ziel.write(gemeinsame_summe([p[5] for p in prozesse], ergebnis != "gruen", sekunden).encode("utf-8"))
     junit = junit_zusammenfuehren([p[6] for p in prozesse])  # S-849: die echte JUnit des ganzen Laufs neben der Ausgabe (`prueflauf._junit_bytes`)
     if junit and len(junit) <= JUNIT_GESAMT_MAX:

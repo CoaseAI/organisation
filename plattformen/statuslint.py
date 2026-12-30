@@ -7,7 +7,9 @@ Der Lint liest den Code als Syntaxbaum und findet jede Stelle, die `status` in `
 Jede Stelle braucht eine Zeile im Register (`statuslint.json`) mit ihren Wegen (Ebene, von, nach). Jeder Weg muss in `uebergaenge.json` stehen.
 Was der Lint selbst aus dem Code liest, muss zum Register passen: das Ziel (Literal im SQL oder im Aufruf), ein `status = '…'` im WHERE und jeder `waechter`
 (Quelltext der Prüfung, die den Ausgangszustand begrenzt). Grenze: Dass ein Wächter vor der Schreibstelle wirkt, belegt der Lint nicht; das liest ein Mensch.
-SQL, dessen Tabelle oder Spalten erst zur Laufzeit entstehen, ist nur als Ausnahme mit Grund erlaubt. SQL, das nicht in einer Zeichenkette steht, sieht er nicht. SQL, das vor der Tabelle abbricht, erkennt er nur am Anfang der Zeichenkette oder nach `;`.
+SQL, dessen Tabelle oder Spalten erst zur Laufzeit entstehen, ist nur als Ausnahme mit Grund erlaubt.
+S-1758: Platzhalter der %-Formatierung (`%s`, `%(x)s`, `%d`) zählen wie die eines f-Strings. `getattr` auf einen Helfer ist ein `helfer_verweis`, ebenso
+`getattr` auf ein Modul mit Helfern, wenn der Name erst zur Laufzeit entsteht. `getattr` über ein anderes Objekt mit berechnetem Namen sieht er nicht. SQL, das nicht in einer Zeichenkette steht, sieht er nicht. SQL, das vor der Tabelle abbricht, erkennt er nur am Anfang der Zeichenkette oder nach `;`.
 
 RS-10 (S-735-E1): Dazu prüft er die Wartedaten. Jeder Wartezustand mit Frist in `uebergaenge.json` und `uebergaenge_warten.json` braucht ein gültiges Feld
 `empfaenger` (Befund `wartezustand_ohne_empfaenger`, `empfaenger_befunde`). Zustände mit `empfaenger` offen gibt `main` als Zeilen `hinweis` aus
@@ -37,6 +39,9 @@ _UPDATE = re.compile(r"\bupdate\s+(?:or\s+\w+\s+)?(?:main\.)?(eintraege\b|planun
 _INSERT = re.compile(r"\b(?:insert(?:\s+or\s+\w+)?|replace)\s+into\s+(?:main\.)?(eintraege\b|planungen\b|\{[^}]*\})", re.IGNORECASE)
 # SQL, das vor der Tabelle abbricht (die Tabelle wird angehängt): Anweisung am Anfang oder nach `;`, danach Leerraum. Das Wort „update" allein ist kein SQL.
 _ABGEBROCHEN = re.compile(r"(?:^|;)\s*(?:update(?:\s+or\s+\w+)?|(?:insert(?:\s+or\s+\w+)?|replace)\s+into)\s+\Z", re.IGNORECASE)
+
+
+_PROZENT = re.compile(r"%(?:\([^)]*\))?[-#0+]*(?:\*|\d+)?(?:\.(?:\*|\d+))?[sdirfxa]")  # S-1758: Platzhalter der %-Formatierung
 
 
 def laden():
@@ -84,6 +89,7 @@ class _Leser(ast.NodeVisitor):
 
     def __init__(self):
         self.weg, self.funktionen, self.sql, self.aufrufe, self.verweise, self.importe, self.aliase = [], {}, [], [], [], [], {}
+        self.getattrs = []  # S-1758: (Funktion, Name des Objekts oder None, Attribut oder None, wenn erst zur Laufzeit)
 
     def _funktion(self):
         return ".".join(self.weg) or "<modul>"
@@ -116,6 +122,9 @@ class _Leser(ast.NodeVisitor):
 
     def visit_Call(self, knoten):
         self.aufrufe.append((self._funktion(), knoten))
+        if isinstance(knoten.func, ast.Name) and knoten.func.id == "getattr" and len(knoten.args) >= 2:
+            objekt, attribut = knoten.args[0], knoten.args[1]
+            self.getattrs.append((self._funktion(), objekt.id if isinstance(objekt, ast.Name) else None, _text(attribut)))
         # Der Funktionsname eines Aufrufs ist kein Verweis; alles darunter wird normal gelesen.
         if isinstance(knoten.func, ast.Attribute):
             self.visit(knoten.func.value)
@@ -189,7 +198,8 @@ def _wert(ausdruck, fragezeichen_davor):
 def sql_schreibt(text):
     """Jede Schreibstelle in einer SQL-Zeichenkette, die `status` in eintraege oder planungen setzt oder deren Ziel sich nicht lesen lässt:
     [{tabelle, art: update|anlage|dynamisch, ziel, wo_status}]."""
-    roh = re.sub(r'["`\[\]]', "", text)
+    # S-1758: wie ein f-String-Platzhalter lesen, auch wenn die Vorlage erst woanders mit % gefüllt wird.
+    roh = _PROZENT.sub("{%}", re.sub(r'["`\[\]]', "", text))
     sauber = " ".join(roh.split())
     ergebnis = [{"tabelle": "", "art": "dynamisch"}] if _ABGEBROCHEN.search(roh) else []
     for treffer in _UPDATE.finditer(sauber):
@@ -331,6 +341,15 @@ def stellen(wurzel, register):
             paar = eigene.get(attr) if modul is None else (module.get(leser.aliase.get(modul, modul)), attr)
             if paar in kurznamen:
                 befunde.append(_befund("helfer_verweis", f"{datei}::{funktion}", helfer="::".join(paar)))
+        for funktion, objekt, attr in leser.getattrs:
+            modul = module.get(leser.aliase.get(objekt, objekt))
+            # Ein f-String behält seine Platzhalter als {…}: Der Name steht dann so wenig fest wie bei einer Variablen.
+            fest = attr is not None and "{" not in attr
+            for datei_h, name_h in kurznamen:
+                # Fester Name: jedes Objekt außer einem anderen Modul der Plattform. Berechneter Name: nur an einem Modul mit Helfern.
+                trifft = (name_h == attr and modul in (None, datei_h)) if fest else modul == datei_h
+                if trifft:
+                    befunde.append(_befund("helfer_verweis", f"{datei}::{funktion}", helfer=f"{datei_h}::{name_h}", ueber="getattr"))
         for modul, attr, funktion in leser.importe:
             if (module.get(modul), attr) in kurznamen:
                 befunde.append(_befund("helfer_verweis", f"{datei}::{funktion}", helfer=f"{module[modul]}::{attr}"))

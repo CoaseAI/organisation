@@ -831,7 +831,7 @@ class RS24SchwelleB(Basis):
 
     def test_rs24_schalter_nur_aus_der_datei(self):
         """k4: `plattformschalter.laden` liefert `vorbereitung_schwelle_b` nur bei genau {"ein": true}; ein ungültiger Wert ist aus und lässt die übrigen
-        Schlüssel gelten; ein gleichnamiger Schlüssel aus platforms.yaml fällt in `mischen` weg. Ausgeliefert fehlt er."""
+        Schlüssel gelten; ein gleichnamiger Schlüssel aus platforms.yaml fällt in `mischen` weg. Seit S-1199 ausgeliefert ein."""
         self.assertEqual((plattformschalter.SCHWELLE_B, ausfuehrbarkeit.SCHWELLE_B_SCHALTER), (self.SCHALTER, self.SCHALTER))
         self.assertIn(self.SCHALTER, plattformschalter.NUR_AUS_DER_DATEI)
         self.assertIn(self.SCHALTER, plattformschalter.SCHLUESSEL)
@@ -853,9 +853,10 @@ class RS24SchwelleB(Basis):
         geladen, gemischt = laden(basis, {"a": 1, self.SCHALTER: {"ein": True}})
         self.assertNotIn(self.SCHALTER, gemischt, "ein Schlüssel aus platforms.yaml fällt weg")
         self.assertFalse(ausfuehrbarkeit.schwelle_b_ein({"platforms": gemischt}))
-        self.assertNotIn(self.SCHALTER, plattformschalter.laden(PLATTFORMEN_ORDNER), "ausgeliefert fehlt er")
-        self.assertNotIn(self.SCHALTER, json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8")))
-        self.assertNotIn(self.SCHALTER, plattformschalter.mischen({"a": 1, self.SCHALTER: {"ein": True}}, PLATTFORMEN_ORDNER))
+        self.assertEqual(plattformschalter.laden(PLATTFORMEN_ORDNER)[self.SCHALTER], {"ein": True}, "ausgeliefert ein (S-1199)")
+        self.assertEqual(json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8"))[self.SCHALTER], {"ein": True})
+        self.assertEqual(plattformschalter.mischen({"a": 1, self.SCHALTER: {"ein": False}}, PLATTFORMEN_ORDNER)[self.SCHALTER], {"ein": True},
+                         "die Datei gewinnt")
 
     def test_rs24_wert_fail_closed(self):
         """k5: Ausgeliefert ist `eur` genau "0". Fehlt die Datei, ist sie unlesbar, fehlt `eur`, oder ist der Wert negativ, nicht endlich oder kein Text einer

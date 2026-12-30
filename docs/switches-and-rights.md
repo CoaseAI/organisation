@@ -27,6 +27,8 @@ session or agent run. Command names, switch keys and refusal codes are German id
 | `story_besetzen` | off | A team product owner may assign the building agent and the specialist reviewer of a story. |
 | `fortsetzen_k9` | off | The architect may resume a halted story only with a different target agent or with a new cause that the platform can prove. |
 | `geruest_pflicht` | off | In a product built from the scaffold, commits and measurement runs are refused if the branch does not contain the current scaffold. |
+| `buendel_schliessen` | off | A team product owner may book one of the team's own stories as done if it is proven to be contained in an accepted bundle story. |
+| `buendel_uebernehmen_architekt` | off | The architect may, under the delegation, take over a bundle for the product `organisation` that contains the current main branch (row `E16-21`). |
 | `mangel_verschieben` | off | A defect may be moved to another story, with the consent of the unit product owner. |
 | `zurueckstellung_vormerken` | off | A unit product owner may mark a criterion for deferral during planning. |
 | `eingangsfilter` | off | Text with a security finding is held back before it reaches a model. |
@@ -38,6 +40,7 @@ session or agent run. Command names, switch keys and refusal codes are German id
 | `eingriff_sperre` | off | A final report is refused if the story changed files it had not announced. |
 | `dublettensperre` | off | Creating a feature or story with the same content under the same goal is refused. |
 | `ein_lauf_je_agent` | off | The scheduler starts at most one model run per agent at a time. |
+| `teilauftrag_anlegen` | off | The product owner of an approved unit may create a sub-order of a story for a registered service provider. |
 
 ## Staff agent verbs: `./firma stab schalten <verb> an|aus`
 
@@ -116,15 +119,21 @@ Turn off with `./firma ticket ausschalten`.
 
 All are off when shipped and are set from the founder's own terminal, except where a row says otherwise.
 
+The request function behind `./firma anfrage einschalten` is shipped, switched off and not yet finished, because the fetchers are not built yet; see [playbooks/anfragekanaele-einrichten.md](../playbooks/anfragekanaele-einrichten.md) (in German).
+
+No switch sends a reply on its own: the founder releases each draft in their own terminal, for exactly one text and recipient (`anfrage antwort`, then `anfrage freigeben` with the checksum). A newer draft voids the release.
+
 <!-- switches: commands -->
 | Turn on | Turn off | When on |
 |---|---|---|
 | `./firma story-entsperren einschalten` | `./firma story-entsperren ausschalten` | The architect may unblock a blocked story. |
 | `./firma adhoc einschalten` | `./firma adhoc ausschalten` | The owner of an ad hoc task may close it. |
+| `./firma adhoc ersetzen-einschalten` | `./firma adhoc ersetzen-ausschalten` | The unit product owner may replace a stuck ad hoc task of their unit (owner archived or never woken) with a new one. Off when shipped, separate from closing and from re-slicing; the tool `adhoc_ersetzen` also has to be on the tool allow list. |
 | `./firma anfrage einschalten <eingang\|versand>` | `./firma anfrage ausschalten <eingang\|versand>` | One switch each for requests from outside: `eingang` lets them be accepted, `versand` lets replies reach the send gate. Takes a reason; sends nothing by itself. |
 | `./firma konsequenzimpuls einschalten` | `./firma konsequenzimpuls ausschalten` | The unit product owner and agility master may give a consequence impulse; works only together with `konsequenzautomat`. |
+| `./firma partner einschalten <Kennung>` | `./firma partner ausschalten <Kennung>` | One switch per partner, addressed only by a neutral identifier `P-<number>`: messages may be accepted and handed out and the partner's core may be started. Takes a reason; sends nothing by itself. |
 | `./firma p2 einschalten` | `./firma p2 ausschalten` | Multi-level review of plans started afterwards. `./firma p2 beitraege einschalten` and `./firma p2 impuls einschalten` add the tools for contributions and impulses. |
-| `./firma planpruefer einschalten` | `./firma planpruefer ausschalten` | An independent plan reviewer is required. |
+| `./firma planpruefer einschalten` | `./firma planpruefer ausschalten` | An independent plan reviewer is required. Possible only after a booked, passed probe run; the founder revokes it with `./firma planpruefer probelauf-widerrufen`. |
 | `./firma planpruefer werkzeug-einschalten` | `./firma planpruefer werkzeug-ausschalten` | The plan reviewer gets its tools and is woken by the scheduler. |
 | `./firma planpruefer option-b-einschalten` | `./firma planpruefer option-b-ausschalten` | Second way of approving a plan, which requires a passed blind review. |
 | `./firma planpruefer k6-einschalten` | `./firma planpruefer k6-ausschalten` | Criteria may be changed on an approved plan after a new review. |
@@ -163,14 +172,39 @@ Only the founder edits this file. A change takes effect after compiling.
 <!-- switches: plattform -->
 | Switch | Shipped | Effect |
 |---|---|---|
-| `wartefrist_auswerten` | off | When on, the scheduler acts on expired waiting periods. |
-| `aussen_bediener_architekt` | off | When on, the architect may be named as operator of external steps of the kinds tool, review and probe. |
-| `wartefrist_rolle_wecken` | off | When on, a role named in a waiting period is informed. |
-| `vorbereitung_schwelle_b` | off | When on, the cost threshold in `plattformen/schwelle_b.json` applies to preparation steps. |
+| `wartefrist_auswerten` | on | When on, the scheduler acts on expired waiting periods. |
+| `aussen_bediener_architekt` | on | When on, the architect may be named as operator of external steps of the kinds tool, review and probe. |
+| `zahl_nur_messlauf_ab` | on | A point in time, shipped as `2027-01-08T00:00:00+00:00`. Number criteria of stories set from then on only take results from a check script. Without the key the rule is off; an invalid value applies it to all. |
+| `wartefrist_rolle_wecken` | on | When on, a role named in a waiting period is informed. |
+| `vorbereitung_schwelle_b` | on | When on, the cost threshold in `plattformen/schwelle_b.json` applies to preparation steps. |
 | `linux_pruefort_verbinden` | off | When on, the connection to a Linux test machine is allowed. |
+| `story_neuschnitt_zustimmung` | off | When on, a team product owner may re-cut a story of their team that the consequence automaton has blocked, with a booked consent of the unit product owner to exactly this cut; the old story then ends. The consent is a decision entry whose decision field reads exactly `Zustimmung Neuschnitt <story>, Teile <S-a, S-b>, Stempel <NS-…>`; any later entry by the same owner that names the stamp and whose decision field does not read exactly that form withdraws it. A change to the old story or to a part voids the consent, even if the change is reverted. Only `{"ein": true}` turns it on. |
 | `beispielprodukt_ohne_pflicht` | off | Names example products whose stories get no mandatory checks. The organisation product can never be listed. |
-| `retro_kaskade` | on: `massnahme_beleg` | An improvement measure is only done with evidence. Retrospectives per goal and lessons by the unit are off. |
+| `retro_kaskade` | on: `massnahme_beleg`, `ein`, `lehren_einheit` | An improvement measure is only done with evidence. `ein` adds retrospectives per goal, `lehren_einheit` lets a unit book lessons; see below. |
 | `detail_leserechte` | empty | List of agents that may read the detail log. Empty means no agent. |
+| `lehren_sperre` | on | A team cannot report its planning as ready while it has overdue lessons from retrospectives. Only `{"ein": false}` turns it off; a missing or invalid value means on. |
+
+### Retrospectives per goal
+
+Retrospectives per goal are shipped on. A team holds a retrospective per stage and per plan, and every goal that is accepted or discarded gets retrospectives of its
+own on top: first by the teams, then by the units. Goals that ended before the switch was first turned on, or while it was off again, get none. `lehren_einheit`
+lets a unit book lessons in its retrospective. Without `ein`, only the retrospectives per stage and per plan remain.
+
+`ein` and `lehren_einheit` are only ever set together, and only the founder changes them.
+
+1. The shipped entry in `plattformen/plattformschalter.json` is exactly this. `frist_wochenschnitte` stays unset.
+
+   ```json
+   "retro_kaskade": {"massnahme_beleg": true, "ein": true, "lehren_einheit": true}
+   ```
+
+   A misspelled key or a value that is not `true` or `false` makes the platform ignore the whole entry: no retrospectives per goal, and every lesson deadline is refused
+   with `konfiguration_ungueltig`.
+2. To turn both off, set `ein` and `lehren_einheit` to `false` in one commit, change the **Shipped** cell of the row `retro_kaskade` above to `on:` followed by
+   `massnahme_beleg`, and adapt the tests that expect the shipped state (`internes Dokument`, `plattformen/tests/test_c_k9_retro.py`,
+   `plattformen/tests/test_retro_je_ziel.py`).
+3. Install that commit with `./firma einspielen --ref <commit> --mensch <founder-id>`, which also compiles. Like every new state of the platform it needs an approval
+   first, otherwise it is refused with `zustimmung_fehlt`.
 
 ## Gates stored in platform data files
 
@@ -229,6 +263,7 @@ delegation appears on more than one line.
 | `E16-15a` | terminal | yes | no | `vollmacht.widerrufen` |
 | `E16-15b` | terminal | no | no | `vollmacht.setzen` |
 | `E16-16` | architect | yes | no | `story.fortsetzen` |
+| `E16-21` | terminal | no | yes | `buendel.uebernehmen` |
 
 Lower-case names without a dot in the column Actions are kinds of release requests (`freigabe.erteilen`, `freigabe.ablehnen`), except `plan`, `kosten`, `einspielen`
 and `update`, which are also commands. For the kind `planung`, row `E16-01` covers granting; rejecting it is row `E16-01a`, which the delegation does not reach.
@@ -263,5 +298,5 @@ These are constants, not switches.
 <!-- limits -->
 | Limit | Value | Meaning |
 |---|---|---|
-| `FORTSETZEN_MAX` | 0 | How often a team product owner may resume a story halted at the round limit, at its cost cap or without effect. |
+| `FORTSETZEN_MAX` | 2 | How often a team product owner may resume a story halted at the round limit, at its cost cap or without effect. |
 | `MAX_RUNDEN` | 4 | Counted rounds of a story before the product owner has to decide. |

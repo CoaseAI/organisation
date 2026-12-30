@@ -14,6 +14,7 @@ from hilfe import kleines_modell, schreibe_json
 from test_launcher import LauferTest
 from test_prueflauf import PRODUKT, PrueflaufTest
 
+from test_backlog import fortsetzungen_verbrauchen  # noqa: E402
 import backlog
 import eskalation
 import fachreview
@@ -150,7 +151,7 @@ class Fortsetzen(Basis):
 
     def test_t27_fortsetzen_ohne_aenderung(self):
         """T-27 (Katalog v2.1): Das Sparring setzt bei eingeschaltetem Schalter ohne Zielagent und ohne Ursache fort: fortsetzen_ohne_aenderung.
-        Nicht gleich dem installierten T-27 (FORTSETZEN_MAX == 0), der bleibt als Regression (test_backlog.Fortsetzen)."""
+        Nicht gleich T-27 zu FORTSETZEN_MAX (seit S-1375 ist der Wert 2), der bleibt als Regression (test_backlog.Fortsetzen)."""
         self.k9_ein()
         story = self.story_bereit()
         self.runden(story, takt.MAX_RUNDEN)
@@ -269,6 +270,7 @@ class Eskalation(Basis):
     def test_eskalation_nach_staffel(self):
         story = self.story_bereit()
         self.runden(story, takt.MAX_RUNDEN)
+        fortsetzungen_verbrauchen(story)
         self.assertEqual(self.umsetzung(takt.einmal()), [])
         self.assertEqual(self.eskalationen(story), [("a1-po", "escalation.raise")], "erste Stufe der Staffel: T-PO")
         self.assertEqual(self.an_gruender(story), 0, "0 Nachrichten an den Gründer")
@@ -280,6 +282,7 @@ class Eskalation(Basis):
         daten["eskalation"][0]["ziel"] = "E-PO"
         story = self.story_bereit()
         self.runden(story, takt.MAX_RUNDEN)
+        fortsetzungen_verbrauchen(story)
         with self.mit_daten(daten):
             self.assertEqual(self.umsetzung(takt.einmal()), [])
         self.assertEqual(self.eskalationen(story), [("einheit-a-po", "escalation.raise")], "eine geänderte Zeile ändert das Ziel ohne Codeänderung")

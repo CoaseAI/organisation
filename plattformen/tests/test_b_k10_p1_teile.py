@@ -191,7 +191,7 @@ class S552ZielAnlegen(P1TeileTest):
 
     def test_negativ_ausgeliefert_ist_p1_aus_und_die_k2_datei_ohne_zeile(self):
         ausgeliefert = json.loads(zielphase.Path(zielphase.__file__).with_name("zielphase.json").read_text(encoding="utf-8"))
-        self.assertIn(ausgeliefert["schalter"], ("an", "aus"))  # S-1629: im Paket aus; „an“ im Arbeitsrepo: internes Dokument
+        self.assertIn(ausgeliefert["schalter"], ("an", "aus"))  # S-1629: im Paket aus; Arbeitsrepo (an oder aus): internes Dokument
         aus = self.home / "zielphase-aus.json"
         aus.write_text(json.dumps({**ausgeliefert, "schalter": "aus"}), encoding="utf-8")
         with mock.patch.object(zielphase, "DATEI", aus):
@@ -2080,7 +2080,7 @@ class K10Regel(P1TeileTest):
     def test_gerechneter_wert_besteht_und_bleibt_unveraendert(self):
         ziel = self.ziel_entwurf()
         antrag = self.ok(self.antrag(ziel, k10_hash=self.wert()))["id"]
-        self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel, "k10_hash": self.wert()})
+        self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel, "k10_hash": self.wert(), **self.gebunden(ziel)})
         self.ok(self.erteilen(antrag))
         self.assertEqual(self.status(ziel), "bereit")
 

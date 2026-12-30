@@ -14,6 +14,7 @@ Exit 0: alles belegt. 1: Prüfung rot, der Ordner bleibt zum Nachsehen liegen. 2
 import argparse
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -447,8 +448,8 @@ class Durchlauf:
         datei.write_text(text.replace("produkte: [coaseAI]", f"produkte: [{PRODUKT}]"), encoding="utf-8")
 
     def _zielphase_aus(self, quelle):
-        """S-869: Das Gerüst liefert den Schalter der Zielphase (P1) an aus. Der Probelauf stellt das Ziel noch ohne Zielvorgang zur Freigabe (Weg vor P1),
-        also steht der Schalter in der Kopie des Gerüsts auf aus; der Zielvorgang selbst ist in plattformen/tests/test_p1_probefirma.py gemessen."""
+        """S-1750: Das Gerüst liefert den Schalter der Zielphase (P1) ausgeschaltet. Der Probelauf stellt das Ziel ohne Zielvorgang zur Freigabe (Weg vor P1),
+        also setzt er den Schalter in der Kopie des Gerüsts unabhängig vom Stand auf aus; der Zielvorgang selbst ist in plattformen/tests/test_p1_probefirma.py gemessen."""
         datei = quelle / "plattformen" / "zielphase.json"
         daten = json.loads(datei.read_text(encoding="utf-8"))
         daten["schalter"] = "aus"
@@ -797,8 +798,10 @@ class Durchlauf:
 
         # 0.16.0, Baustein 3: Mit der Story ist der letzte Sprint des Teams fertig; im selben Durchgang läuft dessen Retro (Sitzung, Art retro).
         self.takt("feature_abnahme", EINHEIT_PO, feature, auch=("sitzung",))
-        retros = self.db("SELECT thema FROM termine WHERE von = 'takt'")
-        self.pruefe(len(retros) == 1 and retros[0]["thema"].startswith("Retro "), "Nach dem letzten Sprint legt der Takt die Retro des Teams an", retros)
+        retros = self.db("SELECT thema, runden FROM termine WHERE von = 'takt'")
+        # S-1640: Die Retro je Planung entsteht bei jeder Stellung von `retro_kaskade.ein`; die je Ziel (ausgeliefert an, S-1644) folgt erst nach einem abgenommenen oder verworfenen Ziel.
+        self.pruefe(len(retros) == 1 and re.fullmatch(r"Retro \S+ PL-[0-9]+", retros[0]["thema"]) is not None and retros[0]["runden"] == 2,
+                    "Nach dem letzten Sprint legt der Takt die Retro des Teams zur Planung an, keine je Ziel", retros)
         if not self.echt:  # 0.16.6, OPL-51 (Teil C): f1 trägt z1, ohne Messstand verweigert die Abnahme
             self.nein("zielkriterium_ohne_messstand", EINHEIT_PO, "backlog", "abnehmen", eintrag_id=feature, notiz="alle Kinder abgenommen")
             self.review_des_architekten(feature)

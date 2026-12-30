@@ -26,6 +26,7 @@ import hashlib
 import sqlite3
 
 import bus
+import detail
 import handlung_weg
 import kern
 import p2
@@ -78,6 +79,7 @@ def _frei(art, name):
 @kern.werkzeug("Rollenbeitrag zu einem Feature (E-AM, E-UT) oder einer Story (T-AM, T-UT) der mehrstufigen Planung P2 abgeben, text höchstens 4000 Zeichen. Die "
                "Rolle kommt aus dem Modell; er gilt nur für den heutigen Stand des Eintrags. Verweigert p2_beitrag_aus, solange der Gründer das Werkzeug nicht "
                "eingeschaltet hat.")
+@detail.ohne_zitat
 def p2_beitrag_abgeben(planung_id: str, eintrag_id: str, text: str):
     kern.ich()
     _frei("beitraege", "p2_beitrag_abgeben")
@@ -87,6 +89,7 @@ def p2_beitrag_abgeben(planung_id: str, eintrag_id: str, text: str):
 @kern.werkzeug("Impuls von außen vor Runde 3, andere Systematik vor Runde 4 einer Schleife von P2: der Stab für eine Einheit (ebene einheit), der E-PO für ein "
                "Team seiner Einheit (ebene team). Auf der Ebene team gilt der Impuls des E-PO erst, wenn der E-AM der Einheit ihn mit demselben Aufruf zum "
                "selben Text bestätigt. Verweigert p2_impuls_aus, solange der Gründer das Werkzeug nicht eingeschaltet hat.")
+@detail.ohne_zitat
 def p2_impuls_geben(planung_id: str, ebene: str, bezug: str, text: str):
     kern.ich()
     _frei("impuls", "p2_impuls_geben")

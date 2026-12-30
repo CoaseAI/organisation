@@ -1,0 +1,5 @@
+# Zugelassene Einheiten für Teilaufträge an Dienstleister (S-1500, Z-52, Vorlage v0.4 k2 und Begriff „Nur der Gründer“). Nur der E-PO einer hier genannten
+# Einheit legt einen Teilauftrag an. Eine Version, die diese Datei ändert, braucht die Freigabe des Gründers (zustimmung.py, A5). Geprüft vom Linter (LR36).
+# Ausgeliefert leer: Niemand ist zugelassen, bis der Gründer eine Einheit einträgt. Die Einheit O ist nie zulässig.
+einheiten: []
+offene_teilauftraege_je_dienstleister: 1

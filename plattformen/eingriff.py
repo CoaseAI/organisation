@@ -107,16 +107,25 @@ def vor_bericht(story_id, baeume):
     return abgleichen(story, lesen(baeume), pflicht=zeile is None or zeile["story_vorlage"] != "alt")
 
 
-def sperre_pruefen(db, befunde):
+def gedeckt(text, datei):
+    """Deckt eine Angabe aus `text` (Feld `aendert`) die Datei `<produkt>/<pfad>`, wie im Abgleich (`abgleichen`)?"""
+    produkt, _, pfad = datei.partition("/")
+    return any(wert and passt(wert, produkt, pfad) for wert, _, _ in _angaben(text))
+
+
+def sperre_pruefen(db, befunde, story=""):
     """S-876: Ist der k9-Schalter `eingriff_sperre` an und trägt der Abgleich einen Befund aendert/nicht_angekuendigt, verweigert der fertige Bericht
-    `eingriff_nicht_angekuendigt`. Nur dieser Befund sperrt, `unklar` und alle anderen nie. Ohne Abgleich (kein Arbeitsbaum) keine Sperre. Aus: ohne Wirkung."""
+    `eingriff_nicht_angekuendigt`. Nur dieser Befund sperrt, `unklar` und alle anderen nie. Ohne Abgleich (kein Arbeitsbaum) keine Sperre. Aus: ohne Wirkung.
+    S-1383: Die REFUSED-Zeile der Kette nennt Story und fehlende Dateien; nur sie belegt später, welche Datei fehlte (`backlog.ursache_seit_fortsetzung`)."""
     import backlog  # spät: backlog importiert dieses Modul
     if not befunde:
         return
     nicht = [b for b in befunde if b["feld"] == "aendert" and b["grund"] == "nicht_angekuendigt"]
     if nicht and backlog.schalter_an(backlog.EINGRIFF_SPERRE_SCHALTER, db):
-        raise kern.Verweigert("eingriff_nicht_angekuendigt", schluessel=backlog.EINGRIFF_SPERRE_SCHALTER, dateien=[b["wert"] for b in nicht[:20]],
-                              ersatz="Der Eingriff ändert Dateien, die `aendert` und `erzeugt` nicht nennen: Eintrag korrigieren (Pflichtfelder der Story) oder die Änderung zurücknehmen, dann erneut berichten.")
+        fehler = kern.Verweigert("eingriff_nicht_angekuendigt", schluessel=backlog.EINGRIFF_SPERRE_SCHALTER, dateien=[b["wert"] for b in nicht[:20]],
+                                 ersatz="Der Eingriff ändert Dateien, die `aendert` und `erzeugt` nicht nennen: Eintrag korrigieren (Pflichtfelder der Story) oder die Änderung zurücknehmen, dann erneut berichten.")
+        fehler.kette = {"story": story, "dateien": [b["wert"] for b in nicht[:200]]}
+        raise fehler
 
 
 def festhalten(db, story_id, runde, bericht, befunde, akteur=None):

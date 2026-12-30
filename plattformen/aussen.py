@@ -65,6 +65,7 @@ from pathlib import Path
 
 import archiv
 import bus
+import detail
 import ergebnisse
 import fachtabellen
 import fristuhr
@@ -97,7 +98,7 @@ OFFEN = ("anfrage", "in_arbeit")
 STATUS = (*OFFEN, "abgeschlossen", "abgelehnt")
 ENDE_EINTRAG = ("abgenommen", "verworfen")  # wie planung.ENDE; aussen importiert backlog nie (backlog importiert aussen), planung nur spät (0.13.0, Block 9)
 BEDIENER = ("gruender",)  # Eintrag 052: Wer einen Außenschritt ausführt, ist Gruender. Das Sparring kann nur ablehnen.
-# S-472, Nachbesserung (Befund 1; Hinweis des Architekten: abschaltbar, ausgeliefert aus, einschalten nur der Gründer): Mit dem Schalter des Gründers
+# S-472, Nachbesserung (Befund 1; Hinweis des Architekten: abschaltbar, einschalten nur der Gründer; seit S-1648 ausgeliefert ein): Mit dem Schalter des Gründers
 # `aussen_bediener_architekt` in plattformschalter.json nennt die anlegende Rolle bei werkzeug, review und probe auch den Architekten als Bediener. Dann wartet
 # der Schritt auf ihn (`bediener_wirksam`): Meldung an ihn, nach seiner Frist eine zweite an ihn, nie an den Stab. Nur, wenn sein Mandat den Schritt deckt
 # (`_mandat_pruefen` beim Anlegen); messung folgt dem Kriterium, sonstiges und go bedient er nie. Ohne Schalter gilt BEDIENER.
@@ -434,6 +435,18 @@ def _paket_pruefen(zeile):
             gefunden.append({"datei": pfad.relative_to(basis).as_posix(), "bytes": len(daten), "sha256": _sha(daten)})
     if sorted(gefunden, key=lambda d: d["datei"]) != erwartet or _liste_sha(erwartet) != zeile["paket_sha256"]:
         raise kern.Verweigert("paket_veraendert")
+
+
+def _antwort_tor_pruefen(db, zeile):
+    """S-1506: das Freigabe-Tor beim Beginnen, auch für einen älteren Schritt. Beide Wege nach in_arbeit (`_beginnen`, `go_pruefung_vermerken` mit ok) rufen es
+    in ihrer Transaktion, nach `_paket_pruefen`: Dateinamen und Inhalte kommen aus der festgehaltenen Kopie."""
+    if zeile["wirkung"] != "kundenkontakt":
+        return
+    import antwort_tor  # spät, wie beim Anlegen
+    basis = ordner(zeile["id"]) / "paket"
+    namen = [d["datei"] for d in json.loads(zeile["paket_dateien"])]
+    texte = (zeile["zweck"], zeile["erwartet"], zeile["paket"], *namen, *((basis / n).read_bytes().decode("utf-8", "replace") for n in namen))
+    antwort_tor.aussenschritt_pruefen(db, zeile["wirkung"], texte, zeile["von"], _eintrag(db, zeile["bezug"]))
 
 
 # --- Rechte ------------------------------------------------------------------
@@ -1114,6 +1127,7 @@ def _rueckzug_pruefen(db, wer, zeile):
 @kern.werkzeug("Einen selbst angelegten Außenschritt zurückziehen (S-502), solange ihn niemand begonnen hat und er beim Anlegen rueckzug anleger nennt. Nie go, "
                "review und ein Schritt zu einem Kriterium. grund Pflicht, er steht nur in der Tabelle. Ausgeschaltet, bis Gruender `aussen_rueckzug` in "
                "laufzeit/konfiguration.json setzt (sonst rueckzug_aus).")
+@detail.ohne_zitat
 def aussenschritt_zurueckziehen(aussenschritt_id: str, grund: str):
     wer = kern.ich()
     kern.pflicht(aussenschritt_id=aussenschritt_id, grund=grund)
@@ -1138,9 +1152,9 @@ def aussenschritt_zurueckziehen(aussenschritt_id: str, grund: str):
 @kern.werkzeug(
     "Außenschritt anlegen: Arbeit, die Netz, Docker oder ein Konto des Gründers braucht, führt Gruender außerhalb aus. art: werkzeug, messung, review, probe, sonstiges, go. "
     "bezug: Story, Feature, Epic oder Ziel. zweck: was und wozu, so dass ein Mensch es ohne Rückfrage ausführen kann. erwartet: welches Ergebnis in welcher Form zurückkommt. "
-    "paket: relativer Pfad unter werkstatt/ oder produkte/ (Datei oder Ordner), wird beim Anlegen festgehalten; leer ohne Paket. bediener: nur gruender "
-    "(werkzeug, messung, review und probe darf auch der Architekt bedienen, Mandat 0.5; S-472: nur wenn der Gründer den Schalter aussen_bediener_architekt "
-    "eingeschaltet hat, bei werkzeug, review und probe auch unternehmensarchitekt, dann wartet der Schritt auf ihn, nie auf den Stab; ausgeliefert aus). "
+    "paket: relativer Pfad unter werkstatt/ oder produkte/ (Datei oder Ordner), wird beim Anlegen festgehalten; leer ohne Paket. bediener: nur gruender, "
+    "außer S-472: bei werkzeug, review und probe ist auch unternehmensarchitekt zulässig (werkzeug, messung, review und probe darf auch der Architekt "
+    "bedienen, Mandat 0.5), solange der Schalter aussen_bediener_architekt ein ist, dann wartet der Schritt auf ihn, nie auf den Stab. "
     "wirkung: Pflicht, die Wirkung nach außen, genau einer der Werte keine, veroeffentlichung, kundenkontakt, zahlung, merge (ohne Wert "
     "pflichtfeld_leer:wirkung, anderer Wert wirkung_ungueltig). "
     "S-496, alles Pflicht: bediener; faellig: wann das Ergebnis da sein soll, Datum oder Zeitpunkt in der Zukunft (ISO, ohne Zone UTC); ablauf: was nach "
@@ -1164,6 +1178,7 @@ def aussenschritt_zurueckziehen(aussenschritt_id: str, grund: str):
     "S-527: `kriterium` <Eintrag>:<Schlüssel>, nur bei art messung: was gemessen wird, am Bezug oder darunter und von außen zu messen; der Abschluss schreibt "
     "dessen Ergebnis. Gelten die Messregeln, ist es bei art messung Pflicht (kriterium_fehlt)."
 )
+@detail.ohne_zitat
 def aussenschritt_anlegen(art: str, bezug: str, zweck: str, erwartet: str, paket: str = "", bediener: str = "", wirkung: str = "",
                          faellig: str = "", ablauf: str = "", rueckzug: str = "", ergebnis_typ: str = "",
                          vorbereitung_planung: str = "", kosten_eur: str = "", kriterium: str = ""):
@@ -1215,6 +1230,9 @@ def aussenschritt_anlegen(art: str, bezug: str, zweck: str, erwartet: str, paket
             _anlegerecht(db, wer, _eintrag(db, bezug), m)  # noch einmal unter der Sperre: Status und Claim können sich geändert haben
             kosten = _vorbereitung(db, wer, bezug, art, vorbereitung_planung, kosten_eur, erwartet, m)
             _kriterium_pruefen(db, art, bezug, kriterium)
+            import antwort_tor  # spät: antwort_tor lädt tickets und den Eingang, die bus laden
+            antwort_tor.aussenschritt_pruefen(db, wirkung, (zweck, erwartet, quelle_text, *(t for n, d in gelesen for t in (n, d.decode("utf-8", "replace")))),
+                                              wer["id"], _eintrag(db, bezug))  # S-1506
             if sperre:  # ADR 135: noch einmal unter der Sperre, eine spätere Messung kann inzwischen abgeschlossen sein
                 _go_sperre_pruefen(db, bezug, gelesen, paket_sha)
             ausschluesse = _paket_ausschluesse(db, bezug, kriterium, quelle_text, dateien)
@@ -1445,6 +1463,7 @@ def aussenschritt_beginnen(aussenschritt_id: str):
                  "0.15.0: Hat der Schritt ein Kriterium (Messung der Planung), ist `status` Pflicht (erfuellt, nicht_erfuellt oder offen), `wert` der gemessene "
                  "Wert; daraus wird ein Ergebnis je Kriterium (Quelle aussenschritt). Ohne Kriterium bleiben beide leer, außer der Ergebnistyp des Schritts "
                  "verlangt sie (S-496: zahl braucht `wert`, urteil braucht `status`, datei eine Datei; sonst ergebnis_typ_verletzt).")
+@detail.ohne_zitat
 def aussenschritt_abschliessen(aussenschritt_id: str, dateien: list = None, notiz: str = "", status: str = "", wert: str = ""):
     wer = kern.ich()
     _nur_architekt(wer, "aussen.abschliessen")
@@ -1455,6 +1474,7 @@ def aussenschritt_abschliessen(aussenschritt_id: str, dateien: list = None, noti
 
 @kern.werkzeug("Nur Architekt (Mandat 0.5): einen Außenschritt nicht ausführen, aus anfrage oder in_arbeit. " + ARCHITEKT_GRENZEN_TEXT
                + " grund Pflicht, er steht nur in der Tabelle. Die anfragende Rolle bekommt eine Nachricht.")
+@detail.ohne_zitat
 def aussenschritt_ablehnen(aussenschritt_id: str, grund: str):
     wer = kern.ich()
     _nur_architekt(wer, "aussen.ablehnen")
@@ -1475,6 +1495,7 @@ def aussenschritt_ablehnen(aussenschritt_id: str, grund: str):
                "budget, organisation oder ziel (ausserhalb_go_vorab); ohne Go vorab go_vorab_fehlt. S-1033 (Z41-k5, K10): `regeln` sind die Regel-IDs deines Einwands "
                "(PK-1 bis PK-6 des Paket-Linters, WA-b, WA-c, WA-d, WA-e, WA-i des Playbooks Webauftritt, Abschnitt 4), je Befund eine; eine unbekannte ID "
                "verweigert regel_unbekannt, bei ergebnis ok muss die Liste leer sein (regeln_bei_ok). Ein Einwand ohne Regel wird nicht verweigert, zählt aber in K10.")
+@detail.ohne_zitat
 def go_pruefung_vermerken(aussenschritt_id: str, ergebnis: str, notiz: str, regeln: list = None):
     m = kern.modell()
     wer = kern.ich(m)
@@ -1505,6 +1526,7 @@ def go_pruefung_vermerken(aussenschritt_id: str, ergebnis: str, notiz: str, rege
             gelesen = _go_paket(zeile)  # wie bei Gruender: Kopie und Quelle neu gerechnet, sonst paket_geaendert
             _go_beginn_pruefen(db, zeile)  # S-1367: eine seit dem Anlegen abgeschlossene Messung zählt
             _paket_pruefen(zeile)
+            _antwort_tor_pruefen(db, zeile)
             _paket_ausschluesse(db, zeile["bezug"], zeile["kriterium"], zeile["paket"], json.loads(zeile["paket_dateien"]))
             if paketlinter.gilt("linter", zeile["erstellt"]):  # S-601: neu gerechnet aus der festgehaltenen Kopie; ein Befund bleibt möglich
                 paketlinter.go_verlangen(gelesen, zeile["zweck"], zeile["paket"])
@@ -1530,8 +1552,12 @@ def go_pruefung_vermerken(aussenschritt_id: str, ergebnis: str, notiz: str, rege
             frueher = [z["id"] for z in db.execute("SELECT id FROM aussenschritte WHERE art = 'go' AND id != ? AND go_sha256 = ? AND go_von = ? AND go_widerrufen = '' "
                                                    "AND status IN ('in_arbeit', 'abgeschlossen') ORDER BY rowid", (aussenschritt_id, summe, GO_VORAB))]
             if frueher:
-                text += (f" Zum selben Paket gilt schon ein Go aus dem Go vorab an {', '.join(frueher)} (dort war ok vermerkt); es bleibt gültig, "
-                         f"bis du es widerrufst: `./firma aussen widerrufen {frueher[0]} --grund \"…\" --mensch gruender`.")
+                hinweis = (f"Zum selben Paket gilt schon ein Go aus dem Go vorab an {', '.join(frueher)} (dort war ok vermerkt); es bleibt gültig, "
+                           f"bis du es widerrufst: `./firma aussen widerrufen {frueher[0]} --grund \"…\" --mensch gruender`.")
+                text += f" {hinweis}"
+                # S-1742: Die Meldung zu diesem Schritt schließt mit seinem Ende (`bus.erledigte_meldungen_schliessen`), das frühere Go gilt dann weiter. Der
+                # Hinweis darauf steht darum auch für sich, unter dem Vermerk GP-n (hat dort kein Ende): Er bleibt offen, bis der Gründer ihn erledigt.
+                bus.systemnachricht(db, wer["id"], "gruender", "info.system.notice", kennung, f"Befund {kennung} an {aussenschritt_id}: {hinweis}")
         nachricht = bus.systemnachricht(db, wer["id"], "gruender", "info.system.notice", aussenschritt_id, text)
         daten = {"id": aussenschritt_id, "bezug": bezug, "go_pruefung": kennung, "ergebnis": ergebnis, "planung": planung_id,
                  "notiz_sha256": _sha(notiz.encode("utf-8")), "nachricht": nachricht, "regeln": sorted(set(regeln))}
@@ -1651,6 +1677,7 @@ def _lesen_architekt(angabe, name, grenze):
     "Schreiben; committen musst du selbst, mit `commit_erstellen`. auspacken=true (S-594): datei ist ein Archiv (tar, auch gz, bz2, xz, oder zip), ziel ein Ordner "
     "im Arbeitsbaum oder (O189) genau die Produktwurzel werkstatt/<story>/<produkt> (ohne Schrägstrich am Ende; …/ und …/. verweigern ziel_ungueltig); "
     "alle Dateien des Archivs landen sortiert darunter oder keine. Links, Ausbruch aus dem Ordner und unzulässige Namen verweigern das ganze Archiv.")
+@detail.ohne_zitat
 def aussen_uebernehmen(aussenschritt_id: str, datei: str, story: str, fence: int, ziel: str, auspacken: bool = False):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2183,6 +2210,7 @@ def _beginnen(akteur, bedient_von, mensch, aussenschritt_id, pruefen=None):
             _go_beginn_pruefen(db, zeile)  # S-1367
             go = {"go_sha256": zeile["paket_sha256"], "go_planung": _planung_id(db, zeile["bezug"])}
         _paket_pruefen(zeile)
+        _antwort_tor_pruefen(db, zeile)
         _paket_ausschluesse(db, zeile["bezug"], zeile["kriterium"], zeile["paket"], json.loads(zeile["paket_dateien"]))
         vorbereitung = _vorbereitung_kette(db, zeile, bedient_von, "aussen.beginnen")
         jetzt = kern.jetzt_iso()

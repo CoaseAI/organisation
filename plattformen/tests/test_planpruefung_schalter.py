@@ -1,4 +1,4 @@
-"""S-486 (Z-38 A-k7; G-24): Der Planprüfer ist ohne Testkatalog (Z41-k6) aus; an nur durch eine Entscheidung des Gründers danach."""
+"""S-486 (Z-38 A-k7; G-24), S-1676 (V1): Der Planprüfer ist ohne gebuchten, bestandenen Probelauf aus; an nur durch eine Entscheidung des Gründers danach."""
 import contextlib
 import contextvars
 import io
@@ -6,9 +6,9 @@ import unittest
 
 from hilfe import FirmaTest
 from test_handlung_weg import architekt
+from test_planpruefer_probelauf import Probe
 
 import cli
-import ergebnisse
 import kern
 import planpruefung
 
@@ -21,79 +21,43 @@ def befehl(*argumente):
     return ausgabe.getvalue()
 
 
-class Schalter(FirmaTest):
-    def katalog(self, status="erfuellt", ziel_status="bereit"):
-        with kern.transaktion() as db:
-            db.execute("INSERT OR REPLACE INTO eintraege (id, ebene, fuer_wen, was, wozu, konsequenz, qualitaet, status, ersteller, erstellt, geaendert) "
-                       "VALUES ('Z-41', 'ziel', 'f', 'w', 'z', 'k', 'q', ?, 'mensch:gruender', ?, ?)", (ziel_status, kern.jetzt_iso(), kern.jetzt_iso()))
-            db.execute("INSERT OR IGNORE INTO kriterien (eintrag, schluessel, version, messbar, pruefart, gesetzt_von, ts) "
-                       "VALUES ('Z-41', 'Z41-k6', 1, 'Testkatalog bestanden', 'urteil', 'mensch:gruender', ?)", (kern.jetzt_iso(),))
-            if status:
-                ergebnisse.ergebnis_schreiben(db, "Z-41", "Z41-k6", status, ergebnisse.QUELLEN[0], "Beleg", "mensch:gruender")
+class Schalter(Probe, FirmaTest):
+    def setUp(self):
+        super().setUp()
+        self.probe_vorbereiten()
 
-    def an(self):
-        with kern.lesen() as db:
-            return planpruefung.eingeschaltet(db)
-
-    def einschalten(self, mensch="gruender", grund="Testkatalog bestanden"):
+    def einschalten(self, grund="Probelauf bestanden", mensch="gruender"):
         with self.als(None):
             return planpruefung.einschalten_mensch(mensch, grund)
 
     def test_standard_aus(self):
         self.assertFalse(self.an())
 
-    def test_ohne_testkatalog_bleibt_er_aus(self):
-        self.nein(self.einschalten(), "testkatalog_fehlt")
-        self.katalog(status="")
-        self.nein(self.einschalten(), "testkatalog_fehlt")
-        self.katalog(status="nicht_erfuellt")
-        self.nein(self.einschalten(), "testkatalog_fehlt")
-        self.katalog(ziel_status="entwurf")
-        self.nein(self.einschalten(), "testkatalog_fehlt")
+    def test_ohne_probelauf_bleibt_er_aus(self):
+        self.nein(self.einschalten(), "probelauf_fehlt")
         self.assertFalse(self.an())
-
-    def test_ein_anderes_kriterium_des_ziels_genuegt_nicht(self):
-        self.katalog(status="nicht_erfuellt")
-        for schluessel in ("k6", "Z41-k6k"):
-            with kern.transaktion() as db:
-                db.execute("INSERT INTO kriterien (eintrag, schluessel, version, messbar, pruefart, gesetzt_von, ts) "
-                           "VALUES ('Z-41', ?, 1, 'anderes', 'urteil', 'mensch:gruender', ?)", (schluessel, kern.jetzt_iso()))
-                ergebnisse.ergebnis_schreiben(db, "Z-41", schluessel, "erfuellt", ergebnisse.QUELLEN[0], "Beleg", "mensch:gruender")
-        self.assertEqual(self.nein(self.einschalten(), "testkatalog_fehlt")["daten"]["kriterium"], "Z-41:Z41-k6")
 
     def test_schalter_allein_genuegt_nicht(self):
         with kern.transaktion() as db:
             db.execute("INSERT INTO planpruefer_schalter (id, stand, grund, mensch, ts) VALUES ('PS-1', 'an', 'g', 'gruender', ?)", (kern.jetzt_iso(),))
         self.assertFalse(self.an())
 
-    def test_testkatalog_allein_schaltet_nicht_ein(self):
-        self.katalog()
+    def test_probelauf_allein_schaltet_nicht_ein(self):
+        self.durchlauf()
         self.assertFalse(self.an())
 
-    def test_gruender_schaltet_nach_testkatalog_ein_und_aus(self):
-        self.katalog()
+    def test_gruender_schaltet_nach_probelauf_ein_und_aus(self):
+        self.durchlauf()
         self.ok(self.einschalten())
         self.assertTrue(self.an())
-        self.assertNotIn("Testkatalog bestanden", str(self.letzter("planpruefer.einschalten")["daten"]))
+        self.assertNotIn("Probelauf bestanden", str(self.letzter("planpruefer.einschalten")["daten"]))
         with self.als(None):
             self.ok(planpruefung.ausschalten_mensch("gruender", "Befund"))
         self.assertFalse(self.an())
 
-    def test_neuer_oder_geaenderter_testkatalog_schaltet_aus(self):
-        self.katalog()
-        self.ok(self.einschalten())
-        self.katalog(status="nicht_erfuellt")
-        self.assertFalse(self.an())
-        self.katalog()
-        self.assertTrue(self.an())
-        with kern.transaktion() as db:
-            db.execute("INSERT INTO kriterien (eintrag, schluessel, version, messbar, pruefart, gesetzt_von, ts) "
-                       "VALUES ('Z-41', 'Z41-k6', 2, 'neu', 'urteil', 'mensch:gruender', ?)", (kern.jetzt_iso(),))
-        self.assertFalse(self.an())
-
     def test_nur_der_gruender_im_eigenen_terminal(self):
-        self.katalog()
-        self.nein(self.einschalten("sparring"), "nur_gruender_terminal")
+        self.durchlauf()
+        self.nein(self.einschalten(mensch="sparring"), "nur_gruender_terminal")
         for aufruf in (planpruefung.einschalten_mensch, planpruefung.ausschalten_mensch):
             with self.als("stabs-agent"):
                 self.nein(aufruf("gruender", "g"), "nur_gruender_terminal")
@@ -103,15 +67,15 @@ class Schalter(FirmaTest):
         self.assertFalse(self.an())
 
     def test_ohne_grund_verweigert(self):
-        self.katalog()
+        self.durchlauf()
         for grund in ("", "  ", None):
             self.nein(self.einschalten(grund=grund), "pflichtfeld_leer:grund")
 
 
 class Befehl(Schalter):
-    """S-486: derselbe Weg über `./firma planpruefer`."""
+    """S-486: derselbe Weg über `./firma planpruefer`; die Plattformaufrufe des Probelaufs bleiben Werkzeuge."""
 
-    def einschalten(self, mensch="gruender", grund="Testkatalog bestanden"):
+    def einschalten(self, grund="Probelauf bestanden", mensch="gruender"):
         with self.als(None):
             return befehl("planpruefer", "einschalten", "--mensch", mensch, "--grund", grund or "")
 
@@ -122,10 +86,9 @@ class Befehl(Schalter):
         if isinstance(antwort, dict):
             return super().nein(antwort, grund)
         self.assertTrue(antwort.startswith(f"REFUSED {grund}"), antwort)
-        return {"daten": {"kriterium": "Z-41:Z41-k6"}}
 
     def test_ausschalten_ueber_den_befehl_und_nie_durch_einen_agenten(self):
-        self.katalog()
+        self.durchlauf()
         self.ok(self.einschalten())
         self.assertTrue(self.an())
         for agent in ("stabs-agent", "unternehmensarchitekt"):
@@ -134,6 +97,13 @@ class Befehl(Schalter):
         self.assertTrue(self.an())
         with self.als(None):
             self.ok(befehl("planpruefer", "ausschalten", "--grund", "g"))
+        self.assertFalse(self.an())
+
+    def test_probelauf_widerrufen_ueber_den_befehl(self):
+        probe = self.durchlauf()["probe"]
+        self.ok(self.einschalten())
+        with self.als(None):
+            self.ok(befehl("planpruefer", "probelauf-widerrufen", probe, "--grund", "g"))
         self.assertFalse(self.an())
 
 

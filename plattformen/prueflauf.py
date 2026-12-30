@@ -51,6 +51,7 @@ import socket
 import stat
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -148,6 +149,8 @@ NACHLAUF_MAX_S = 3  # So lange wird gesucht und beendet. Wer dann noch lebt, sta
 # Freigabe öffnet sie O_RDWR|O_NONBLOCK, schreibt NACHLAUF_FREIGABE und hält den Deskriptor bis zum Ende des Laufs offen (`_freigeben`,
 # `_freigabe_schliessen`), damit das Byte auch dann ankommt, wenn T die FIFO erst nach der Freigabe öffnet. Fehlt die FIFO, endet `read` sofort mit
 # Fehler und T mit dem Code des Befehls; ohne Freigabe ist das nie grün (`_Nachlauf.ende`).
+NACHLAUF_PROBE_SCHRITTE = 100  # S-1702: Obergrenze der Probe, so oft sieht Fall 1 nach der neuen Session; danach ist sie rot.
+NACHLAUF_PROBE_PAUSE_S = "0.05"  # Abstand der Blicke, als Argument von /bin/sleep
 NACHLAUF_DATEI = "nachlauf"
 NACHLAUF_WEITER = "weiter"
 NACHLAUF_FREIGABE = b"\n"  # ein Byte, eine Zeile: `read` kehrt zurück, auch wenn der Deskriptor der Freigabe noch offen ist
@@ -1942,9 +1945,16 @@ def _nachlauf_probe(frei):
     `nachlauf_<n>:ausnahme:<Typ>`.
     U17b (Notfallpatch Linux): Jede andere Weigerung aus `_laufen` macht die Probe rot, `nachlauf_<n>:<grund>`, statt aus ihr herauszulaufen. So etwa ohne
     COASE_HOME: Die STOP-Prüfung in `_laufen` (`kern.stop_aktiv`) verweigert dann `kein_coase_home`, und die Probe ist fail-closed rot
-    (`nachlauf_1:kein_coase_home`), nie grün. Checked by: tests/test_u6a_bwrap_nachlauf.py (U17bOhneCoaseHome)."""
-    faelle = ((["/bin/sh", "-c", "setsid /bin/sleep 10 </dev/null >/dev/null 2>&1 & /bin/sleep 10 </dev/null >/dev/null 2>&1 & exit 3"],
-               ("fehler", "prozess_ueberlebt")),
+    (`nachlauf_1:kein_coase_home`), nie grün. Checked by: tests/test_u6a_bwrap_nachlauf.py (U17bOhneCoaseHome).
+    S-1702: In Fall 1 endet die Shell erst, wenn die neue Session besteht. Das Kind legt `session` in `platz` erst nach `setsid` an; sonst beendet der
+    Nachlauf es unter Last noch mit der Gruppe, und die Probe läse `exit 3`, obwohl der Schutz wirkt. Höchstens NACHLAUF_PROBE_SCHRITTE Blicke im Abstand
+    NACHLAUF_PROBE_PAUSE_S; dann beendet die Shell das Kind und endet mit 4, die Probe ist rot (`nachlauf_1:exit 4`), ohne Wiederholung.
+    Checked by: tests/test_u6a_bwrap_nachlauf.py (S1702Session)."""
+    eigene_session = ("setsid /bin/sh -c ': > session; exec /bin/sleep 10' </dev/null >/dev/null 2>&1 & s=$!; "
+                      "/bin/sleep 10 </dev/null >/dev/null 2>&1 & n=0; "
+                      f"while [ ! -e session ]; do [ $n -lt {NACHLAUF_PROBE_SCHRITTE} ] || {{ kill -9 $s; wait $s; exit 4; }}; "
+                      f"n=$((n+1)); /bin/sleep {NACHLAUF_PROBE_PAUSE_S}; done; exit 3")
+    faelle = ((["/bin/sh", "-c", eigene_session], ("fehler", "prozess_ueberlebt")),
               (["/bin/sh", "-c", "/bin/sleep 10 </dev/null >/dev/null 2>&1 & exit 3"], ("rot", "exit 3")))
     nummer = 0
     try:
@@ -2206,6 +2216,17 @@ def temp_wurzel(betriebsart=None, umgebung=None):
     return None
 
 
+# S-1733 (FR-596 B3): Fehler beim Entpacken, die der Inhalt des Commits auslöst (Name zu lang oder nicht darstellbar, Datei steht einem Ordner im Weg).
+EXPORT_ERRNO_COMMIT = frozenset({errno.ENAMETOOLONG, errno.ENOTDIR, errno.EISDIR, errno.EEXIST, errno.EILSEQ})
+
+
+def _export_grund(fehler):
+    """S-1733: `export_unvollstaendig` (nicht Infrastruktur, zählt wie rot), wenn die Ursache im Commit liegt, etwa ein absoluter oder aus dem Baum zeigender
+    Symlink, den der Filter von `tarfile` abweist. Sonst `export_fehlgeschlagen`."""
+    abgewiesen = isinstance(fehler, getattr(tarfile, "FilterError", ()))
+    return "export_unvollstaendig" if abgewiesen or (isinstance(fehler, OSError) and fehler.errno in EXPORT_ERRNO_COMMIT) else "export_fehlgeschlagen"
+
+
 def _export(ordner, commit, ziel):
     """Der Commit selbst, nicht der Arbeitsbaum: Was nicht committet ist, zählt nicht, und der Arbeitsbaum bleibt unberührt."""
     git_konfiguration_pruefen(ordner)  # `git archive` wendet Filter aus der Konfiguration an
@@ -2221,13 +2242,13 @@ def _export(ordner, commit, ziel):
                     for mitglied in tar:
                         teile = Path(mitglied.name).parts
                         if Path(mitglied.name).is_absolute() or ".." in teile or not (mitglied.isfile() or mitglied.isdir()):
-                            raise _Fehler("export_fehlgeschlagen")
+                            raise _Fehler("export_unvollstaendig")  # S-1733: ein Link oder Pfad im Commit
                         tar.extract(mitglied, ziel)
         finally:
             kind.stdout.close()
             code = kind.wait(timeout=120)
-    except (OSError, tarfile.TarError, subprocess.SubprocessError):
-        raise _Fehler("export_fehlgeschlagen") from None
+    except (OSError, tarfile.TarError, subprocess.SubprocessError) as fehler:
+        raise _Fehler(_export_grund(fehler)) from None
     if code != 0:
         raise _Fehler("export_fehlgeschlagen")
     _export_vollstaendig(ordner, commit, ziel)
@@ -2359,6 +2380,13 @@ def beginnt(gewartet_s):
     haken = getattr(ABBRUCH, "beginn", None)
     if haken is not None and haken(int(gewartet_s * 1000)) is False:
         raise _Fehler("abgeloest")
+
+
+def nachgewartet(gewartet_s):
+    """S-1718: Wartezeit auf Plätze mitten im Lauf. `ABBRUCH.nachgewartet(ms)` (gesetzt von `messlauf.ausfuehren`, je Thread) zählt sie zu `gewartet_ms`."""
+    haken = getattr(ABBRUCH, "nachgewartet", None)
+    if haken is not None:
+        haken(int(gewartet_s * 1000))
 
 
 def _unter_geraeten(pfad):
@@ -2529,6 +2557,23 @@ def _seriell_vorbereiten(pruefung, programm, baum, temp, auswahl, junit, umfang=
     return argumente, platz
 
 
+def _platzbedarf(pruefung, baum, temp, zahl, umfang, auch_eine):
+    """S-1716: die Plätze, die ein verteilter Lauf im Kern-Budget belegt, aus einem eigenen Export des Commits (`parallel_suite.bedarf`, führt nichts aus).
+    Im Zweifel `zahl`: lieber zu viele Plätze als zu wenige; denselben Fehler meldet danach der Lauf."""
+    if zahl <= 1:
+        return zahl
+    platz = None
+    try:
+        platz = Path(tempfile.mkdtemp(prefix="bedarf-", dir=temp)).resolve()
+        _export(baum["ordner"], baum["commit"], platz / "baum")
+        return parallel_suite.bedarf(platz / "baum", pruefung, zahl, umfang, auch_eine)
+    except (OSError, _Fehler):
+        return zahl
+    finally:
+        if platz is not None:
+            shutil.rmtree(platz, ignore_errors=True)
+
+
 def _einzeln(kriterium, m, baum, sandbox, temp, schon, auswahl=(), junit=False, ut_junit=False):
     """Ein Kriterium auf einem Arbeitsbaum. Die Reihenfolge der Gründe: erst was der T-UT ändern kann, dann Modell und Sandbox. `auswahl` (Patch 0.16.3,
     Teil 2, nur über `commit_pruefen`, schon geprüft): statt der Argumente der Suite `python3 -m pytest <auswahl> -q -rA`, gleiche Sandbox, Umgebung und
@@ -2577,7 +2622,8 @@ def _einzeln(kriterium, m, baum, sandbox, temp, schon, auswahl=(), junit=False, 
                 umfang = einstufung_umfang(pruefung)
                 if umfang is None or umfang["kennung"] != pruefung[EINSTUFUNG_FELD]:
                     raise _Fehler(EINSTUFUNG_UNGUELTIG)
-            with kernbudget.belegen(zahl) as wartezeit:  # S-642: erst alle Prozesse im Budget, dann Start
+            bedarf = _platzbedarf(pruefung, baum, temp, zahl, umfang, ut_voll)  # S-1716: nur so viele Plätze wie echte Prozesse
+            with kernbudget.einzeln(), kernbudget.belegen(bedarf) as wartezeit:  # S-642, S-1718: Start mit dem ersten Platz, dann je Prozess einer
                 gewartet += wartezeit
                 beginnt(wartezeit)
                 uhr, exporte = time.monotonic(), [0.0]
@@ -2592,10 +2638,17 @@ def _einzeln(kriterium, m, baum, sandbox, temp, schon, auswahl=(), junit=False, 
                 gemessen = parallel_suite.laufen(pruefung, sandbox.art, programm, temp, lesbar, exportieren, _laufen, _ausgabe, AUSGABE_DATEI_MAX, zahl,
                                                  **({"einstufung": umfang} if umfang is not None else {}), **({"auch_eine": True} if ut_voll else {}))
                 if gemessen is None:  # nur seriell findet sicher alle Dateien. U14c (k7): eine Uhr, ein Beginn, im selben Budget; der Rückfall hat nur den Rest
+                    belegung = kernbudget.aktuell()
+                    if belegung is not None:  # S-1716: seriell ist ein Prozess
+                        belegung.verringern(1)
                     rest = pruefung["zeitlimit_s"] - max(0.0, time.monotonic() - uhr - exporte[0])  # ohne die Exporte, auch nicht den eigenen
                     argumente, platz = _seriell_vorbereiten(pruefung, programm, baum, temp, auswahl, junit,
                                                             **({"umfang": umfang} if umfang is not None else {}))
                     gemessen = _laufen(sandbox.art, argumente, platz / "baum", platz, rest, lesbar) if rest > 0 else ("fehler", "zeitlimit", "")
+                belegung = kernbudget.aktuell()
+                if belegung is not None and belegung.gewartet:  # S-1718: Warten mitten im Lauf zählt nicht zur Messzeit
+                    gewartet += belegung.gewartet
+                    nachgewartet(belegung.gewartet)
             schon[schluessel] = gemessen
         if schluessel not in schon:  # Zwei Kriterien mit derselben Prüfung auf demselben Commit: ein Lauf.
             argumente, platz = _seriell_vorbereiten(pruefung, programm, baum, temp, auswahl, junit)
@@ -3137,6 +3190,131 @@ def _junit_bytes(temp):
         return b""
 
 
+# --- S-1788: Messordner abgebrochener Läufe -------------------------------------------------------------------------------------------------------------
+# Ein abgebrochener Prozess räumt sein Temp nicht weg. Gelöscht wird später nur, was nachweislich von dieser Firma stammt und nachweislich niemand nutzt; jeder
+# Zweifel lässt den Ordner liegen. Die Herkunft steht in `laufzeit/messordner/`, außerhalb von /tmp: Dorthin schreibt kein geprüfter Code, ein Name oder eine
+# Marke im Ordner selbst belegte nichts.
+MESSORDNER_PRAEFIX = "coase-zustimmung-"
+MESSORDNER_REGISTER = "messordner"
+PROC = Path("/proc")
+
+
+def _prozess_start(pid):
+    """Startzeit in Ticks seit dem Systemstart (Feld 22 von /proc/<pid>/stat). FileNotFoundError: den Prozess gibt es nicht."""
+    return int((PROC / str(pid) / "stat").read_bytes().rsplit(b")", 1)[1].split()[19])
+
+
+def _systemstand():
+    """(Kennung des Systemstarts, PID-Namensraum): Nur darin sagt eine PID etwas."""
+    return (PROC / "sys" / "kernel" / "random" / "boot_id").read_text().strip(), os.readlink(PROC / "self" / "ns" / "pid")
+
+
+def messordner_anmelden(temp):
+    """Hält fest, dass `temp` diesem Prozess gehört. Liefert den Eintrag oder None (ohne /proc, nicht schreibbar): Dann bleibt der Ordner nach einem Abbruch liegen.
+    Der Lauf hängt daran nie."""
+    try:
+        stand = os.lstat(temp)
+        boot, raum = _systemstand()
+        daten = {"pfad": str(temp), "dev": stand.st_dev, "ino": stand.st_ino, "pid": os.getpid(), "start": _prozess_start(os.getpid()), "boot": boot,
+                 "pidns": raum, "angelegt": int(float((PROC / "uptime").read_text().split()[0]) * os.sysconf("SC_CLK_TCK"))}
+        eintrag = kern.laufzeit() / MESSORDNER_REGISTER / f"{temp.name}.json"
+        eintrag.parent.mkdir(parents=True, exist_ok=True)
+        kern.json_schreiben(eintrag, daten)
+        return eintrag
+    except (OSError, ValueError, IndexError) as fehler:
+        print(f"prueflauf messordner: nicht angemeldet ({type(fehler).__name__})", file=sys.stderr, flush=True)
+        return None
+
+
+def _in_benutzung(ordner, angelegt):
+    """True: ein Prozess nutzt `ordner`. False: keiner. None: nicht sicher feststellbar. `angelegt` (Ticks): Ein Prozess desselben Nutzers, den der Kern nicht lesen
+    lässt, zählt als unklar, wenn er nach dem Ordner begann; ein älterer (etwa `(sd-pam)`) stammt nicht aus dem Lauf."""
+    ziel = os.path.realpath(ordner)
+
+    def drin(pfad):
+        return pfad == ziel or pfad.startswith(ziel + "/")
+
+    unklar = False
+    try:
+        prozesse = [p for p in PROC.iterdir() if p.name.isdigit()]
+    except OSError:
+        return None
+    for prozess in prozesse:
+        try:
+            if os.fsencode(ziel) in (prozess / "cmdline").read_bytes():
+                return True
+            if any(drin(os.readlink(prozess / name)) for name in ("cwd", "root", "exe") if os.path.lexists(prozess / name)):
+                return True
+            for fd in (prozess / "fd").iterdir():
+                try:
+                    if drin(os.readlink(fd)):
+                        return True
+                except FileNotFoundError:
+                    continue
+            if os.fsencode(ziel + "/") in (prozess / "maps").read_bytes() or os.fsencode(ziel) in (prozess / "environ").read_bytes():
+                return True
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # der Prozess ist weg oder hat keines davon (Zombie, Kernfaden)
+        except OSError:
+            try:
+                if prozess.stat().st_uid == os.getuid() and _prozess_start(prozess.name) >= angelegt:
+                    unklar = True  # ein anderer Nutzer kommt in den Ordner (0700) nicht hinein
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            except (OSError, ValueError, IndexError):
+                unklar = True
+    return None if unklar else False
+
+
+def _traegt_einhaengepunkt(ordner):
+    """True, wenn unter `ordner` etwas eingehängt ist: `rmtree` stiege hinein und löschte außerhalb."""
+    ziel = os.path.realpath(ordner)
+    for zeile in (PROC / "self" / "mountinfo").read_text().splitlines():
+        punkt = zeile.split()[4].encode().decode("unicode_escape")
+        if punkt == ziel or punkt.startswith(ziel + "/"):
+            return True
+    return False
+
+
+def _messordner_raeumbar(daten):
+    """True nur, wenn Herkunft und Nichtnutzung sicher sind."""
+    ordner = Path(daten["pfad"])
+    if not ordner.is_absolute() or not ordner.name.startswith(MESSORDNER_PRAEFIX):
+        return False
+    stand = os.lstat(ordner)
+    if not stat.S_ISDIR(stand.st_mode) or (stand.st_dev, stand.st_ino, stand.st_uid) != (daten["dev"], daten["ino"], os.getuid()):
+        return False  # Symlink, Datei oder ein anderer Ordner unter demselben Namen
+    boot, raum = _systemstand()
+    if daten["boot"] == boot:
+        if daten["pidns"] != raum:
+            return False
+        try:
+            if _prozess_start(daten["pid"]) == daten["start"]:
+                return False  # der Lauf lebt
+        except FileNotFoundError:
+            pass
+    angelegt = daten["angelegt"] if daten["boot"] == boot else 0
+    return _in_benutzung(ordner, angelegt) is False and not _traegt_einhaengepunkt(ordner)
+
+
+def messordner_raeumen():
+    """Für den Start des Dauerlaufs: entfernt die angemeldeten Ordner abgebrochener Läufe. Ein Fehler steht im Protokoll, der nächste Ordner kommt dran.
+    Symlinks im Ordner entfernt `rmtree` selbst, nie ihr Ziel."""
+    entfernt = 0
+    for eintrag in sorted((kern.laufzeit() / MESSORDNER_REGISTER).glob("*.json")):
+        try:
+            daten = json.loads(eintrag.read_text(encoding="utf-8"))
+            if not os.path.lexists(daten["pfad"]):
+                eintrag.unlink()
+            elif _messordner_raeumbar(daten):
+                shutil.rmtree(daten["pfad"])
+                eintrag.unlink()
+                entfernt += 1
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as fehler:
+            print(f"prueflauf messordner: {eintrag.stem} bleibt ({type(fehler).__name__})", file=sys.stderr, flush=True)
+    return f"{entfernt} Ordner abgebrochener Messläufe entfernt" if entfernt else ""
+
+
 def commit_pruefen(pruefung, produkt, commit, m, auswahl=None, neue_faelle=False, junit=False, module=False):
     """Eintrag 052, Teil D: eine benannte Prüfung auf genau einem Commit von `produkte/<produkt>`, ohne Story. Derselbe Weg wie ein Kriterium (`_einzeln`):
     Export des Commits, Sandbox ohne Netz mit Probe, Prüfumgebung nur lesend. Ohne Sandbox `fehler`/`sandbox_fehlt`, nie grün. STOP verweigert mit `stop`.
@@ -3183,9 +3361,10 @@ def commit_pruefen(pruefung, produkt, commit, m, auswahl=None, neue_faelle=False
         angefordert, gelaufen = set(gelaufen), mit_neuen(gelaufen, umsetzung)
         ergaenzt = len({e.split("::")[0] for e in set(gelaufen) - angefordert})  # Dateien, aus denen etwas dazukam
     m = _einstufung(m, pruefung, baum, gelaufen)  # U13bb (F1): unter linux und wsl die Suite nach der Linux-Einstufung, ohne die Mac-only-Fälle
-    temp = Path(tempfile.mkdtemp(prefix="coase-zustimmung-", **_temp_ziel())).resolve()  # U14c (RAM-Temp) und U6c (k3): nie unter /dev
-    befund, fehlend, voll, ut_junit, junit_daten = {}, None, None, False, b""
+    temp = Path(tempfile.mkdtemp(prefix=MESSORDNER_PRAEFIX, **_temp_ziel())).resolve()  # U14c (RAM-Temp) und U6c (k3): nie unter /dev
+    befund, fehlend, voll, ut_junit, junit_daten, angemeldet = {}, None, None, False, b"", None
     try:
+        angemeldet = messordner_anmelden(temp)  # S-1788
         sandbox = _Sandbox(temp)
         mit_junit = bool(junit and ist_pytest(eintrag))
         # S-849: unittest schreibt keine XML; der Läufer der Verteilung legt die echte JUnit der ganzen Suite neben die Ausgabe (nie bei einer Auswahl),
@@ -3213,6 +3392,8 @@ def commit_pruefen(pruefung, produkt, commit, m, auswahl=None, neue_faelle=False
                       **({"neu_mitgelaufen": ergaenzt} if ergaenzt else {})}
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+        if angemeldet is not None and not os.path.lexists(temp):  # S-1788: ein Rest bleibt angemeldet und wird später geräumt
+            angemeldet.unlink(missing_ok=True)
     if zeile["ergebnis"] == "gruen" and tuple(eintrag.get("befehl", ())[:3]) == UNITTEST:
         grund = unittest_summe(zeile["ausgabe"])
         if grund:
@@ -3263,7 +3444,9 @@ def _zurueckgeben(db, eintrag, grund, art="prueflauf", kriterium="", *, codes, g
     )
     # RS-13 (F-212): Spur und Code des Übergangs, auch für integration.zurueckgeben und _nicht_eingearbeitet, vor jeder weiteren Zeile
     spur.uebergang(db, eintrag["id"], eintrag["status"], "zurueck", "zurueckgeben")
-    ergebnisse.rueckgabe_schreiben(db, eintrag["id"], eintrag["runde"] + 1, art, "takt", kriterium=kriterium, automatisch=True, grund=grund, ursache=ursache)
+    kennung = ergebnisse.rueckgabe_schreiben(db, eintrag["id"], eintrag["runde"] + 1, art, "takt", kriterium=kriterium, automatisch=True, grund=grund, ursache=ursache)
+    if gezaehlt:  # S-1658: die übrigen Rückgaben des Takts zählen schon nicht (`auto_rueckgaben`); S-1733: ohne `von` belegt das Warten nichts
+        konsequenzautomat.einordnen(db, eintrag, kennung, wartet)
     kern.nachweis("prueflauf.zurueckgeben", {"id": eintrag["id"], "grund": grund, "runde": eintrag["runde"] + 1, "art": art, "ursache": ursache,
                                              **({"kriterium": kriterium} if kriterium else {}),
                                              **({"ereignis": "rueckgabe_warten", **wartet} if wartet else {})},

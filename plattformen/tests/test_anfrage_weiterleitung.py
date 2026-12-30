@@ -152,15 +152,82 @@ class Freitext(Weiterleitung):
 
 
 class Schalter(Weiterleitung):
-    def test_bei_ausgeschaltetem_eingang_wird_nichts_angenommen(self):
-        kennung = self.je_kanal()[0]
+    def ausschalten(self):
         with self.als(None):
             self.ok(anfrage_schalter.ausschalten_mensch("gruender", "eingang", "Probe"))
+
+    def einschalten(self):
+        with self.als(None):
+            self.ok(anfrage_schalter.einschalten_mensch("gruender", "eingang", "Probe"))
+
+    def bestand_und_aus(self):
+        """Ein Ticket mit Text, eines in der Beratung, dann der Eingang aus."""
+        offen, beratung = self.je_kanal()[:2]
+        self.ok(self.klassifizieren(beratung, "beratung", SATZ))
+        self.ausschalten()
+        return offen, beratung
+
+    def ohne_inhalt(self, antwort):
+        roh = json.dumps(antwort, ensure_ascii=False)
+        self.assertNotIn(FREITEXT, roh)
+        self.assertNotIn(SATZ, roh)
+
+    def test_aus_q7_liest_keinen_text(self):
+        for kennung in self.bestand_und_aus():
+            with self.subTest(kennung=kennung), self.als("q7-triage-1"):
+                self.ohne_inhalt(self.nein(weiterleitung.anfrage_text_lesen(kennung), "anfrage_eingang_aus"))
+
+    def test_aus_q8_liest_keine_liste(self):
+        self.bestand_und_aus()
+        for agent in ("q8-antwort-1", "q8-po"):
+            with self.subTest(agent=agent):
+                self.ohne_inhalt(self.nein(self.q8(agent=agent), "anfrage_eingang_aus"))
+
+    def test_aus_q8_liest_kein_einzelnes_ticket(self):
+        offen, beratung = self.bestand_und_aus()
+        for agent in ("q8-antwort-1", "q8-po"):
+            for kennung in (beratung, offen):
+                with self.subTest(agent=agent, kennung=kennung):
+                    self.ohne_inhalt(self.nein(self.q8(kennung, agent), "anfrage_eingang_aus"))
+
+    def test_aus_q8_bekommt_beim_text_weiter_die_rollenweigerung(self):
+        offen, _ = self.bestand_und_aus()
+        for agent in ("q8-antwort-1", "q8-po"):
+            with self.subTest(agent=agent), self.als(agent):
+                self.nein(weiterleitung.anfrage_text_lesen(offen), "anfrage_freitext_gesperrt")
+
+    def test_aus_andere_rollen_bekommen_weiter_die_rollenweigerung(self):
+        offen, _ = self.bestand_und_aus()
+        for agent in ("a1-autor-1", "stabs-agent", "q7-po"):
+            with self.subTest(agent=agent), self.als(agent):
+                self.nein(weiterleitung.anfrage_text_lesen(offen), "anfrage_nur_triage")
+                self.nein(weiterleitung.anfrage_beratung_lesen(), "anfrage_nur_beratung")
+
+    def test_wieder_an_lesen_q7_und_q8_wie_bisher(self):
+        offen, beratung = self.bestand_und_aus()
+        self.einschalten()
+        with self.als("q7-triage-1"):
+            self.assertIn(FREITEXT, self.ok(weiterleitung.anfrage_text_lesen(offen))["text"])
+        self.assertEqual([t["ticket"] for t in self.ok(self.q8())["tickets"]], [beratung])
+        self.assertEqual(self.ok(self.q8(beratung))["zusammenfassung"], SATZ)
+
+    def test_wieder_an_bleiben_vertraulich_und_nicht_zugewiesen(self):
+        offen, _ = self.bestand_und_aus()
+        self.einschalten()
+        self.nein(self.q8(offen), "anfrage_nicht_zugewiesen")
+        self.ok(self.klassifizieren(offen, "sicherheit"))
+        with self.als("q7-triage-1"):
+            self.nein(weiterleitung.anfrage_text_lesen(offen), "anfrage_vertraulich")
+
+    def test_bei_ausgeschaltetem_eingang_wird_nichts_angenommen(self):
+        kennung = self.je_kanal()[0]
+        self.ausschalten()
         self.nein(self.klassifizieren(kennung, "beratung", SATZ), "anfrage_eingang_aus")
         with self.assertRaises(kern.Verweigert) as fehler:
             anfrage_eingang.annehmen("email", {"roh": eingang.mail(RUMPF)})
         self.assertEqual(fehler.exception.grund, "anfrage_eingang_aus")
         self.assertEqual(self.zeile(kennung)["status"], "neu")
+        self.einschalten()  # S-1693: Auch das Lesen ist bei ausgeschaltetem Eingang zu
         self.assertEqual(self.ok(self.q8())["tickets"], [])
 
 

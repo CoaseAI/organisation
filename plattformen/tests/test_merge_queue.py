@@ -333,6 +333,9 @@ class OhneEinarbeiten(QueueTest):
                  "playbook": (wurzel / "playbooks/story-bearbeitung.md").read_text(encoding="utf-8"),
                  "ablauf": (wurzel / "structure/weg-einer-story.md").read_text(encoding="utf-8"), "schnittstellen": abschnitt}
         nur_konflikt = re.compile(r"wegen (eines )?Konflikt|an einem Konflikt|Konflikt (gescheitert|scheiterte)|nur bei (einem )?Konflikt")
+        # S-1705: die Ausnahme des Architekten im Wortlaut, in jedem Text neben der alten Regel.
+        ausnahme = ("Ausnahme: Ist ein voller Lauf am eigenen Commit aus einem Grund der Umgebung rot (zum Beispiel sandbox_fehlt) und der Hauptzweig "
+                    "inzwischen weiter, arbeitet der Umsetzer ihn ohne Rückgabe ein und misst den neuen Commit voll.")
         for name, text in texte.items():
             with self.subTest(text=name):
                 self.assertIn("nur nach einer Rückgabe, deren Text es verlangt", text)
@@ -340,6 +343,7 @@ class OhneEinarbeiten(QueueTest):
                 self.assertNotRegex(text, nur_konflikt)
                 self.assertNotIn("sonst verweigert `bericht_abgeben`", text)
                 self.assertNotIn("vor dem fertigen Bericht Pflicht", text)
+                self.assertIn(ausnahme, text)
         # Kein Widerspruch zu den Rückgabetexten: nach geändertem Stand verlangt keiner das Einarbeiten.
         self.assertNotIn("einarbeiten_anfordern", integration.grund_stand(["Kopf"]))
         self.assertIn("einarbeiten_anfordern", integration.grund_hauptzweig("S-1", []))
@@ -430,15 +434,20 @@ KLASSE_3 = frozenset("""hauptzweig_reserviert pflicht_messlauf kein_hauptzweig s
     objekte_zeitlimit objekte_ungeprueft etappenlauf_rot""".split())  # etappenlauf_rot: S-473 k1 (T-99, Merge-Stopp)
 # Die Quellen, für die die Liste abschließend ist, und die Funktionen, deren Gründe eine Quelle durchreicht.
 QUELLEN = ((integration, "einarbeitbar"), (integration, "_feste_pruefungen"), (integration, "einarbeiten"), (integration, "objekte_verlangen"),
-           (mergequeue, "verlangen"), (takt, "_nach_dem_bericht"), (takt, "_einarbeiten"), (takt, "_einarbeiten_frei"))
+           (mergequeue, "verlangen"), (takt, "_nach_dem_bericht"), (takt, "_einarbeiten"), (takt, "_einarbeiten_frei"),
+           # S-1784: Teile von `einarbeiten`, seit der Takt außerhalb der Schreibtransaktion rechnet und mergt
+           (integration, "einarbeiten_ohne_sperre"), (integration, "ohne_git_buchen"), (integration, "_noch_frei"), (integration, "_gescheitert"),
+           (integration, "_buchen_nach_bericht"))
 HILFEN = ((integration, "objekte_verweigern"),  # aus objekte_verlangen
           (integration, "firmen_identitaet"),  # `fehler.grund` an _nicht_eingearbeitet
           (prueflauf, "_unsicher"))  # git_konfiguration_unsicher aus den git-Aufrufen
 # Gründe, die der Code als Ausdruck durchreicht, und woher sie kommen (unten aufgelöst). Jeder andere Ausdruck lässt den Test fehlschlagen.
 DURCHGEREICHT = {
-    "einarbeiten": ["rueckgabe: fehler.grund",  # firmen_identitaet
-                    "rueckgabe: gescheitert[0]['grund']",  # die Einträge mit "grund" in einarbeiten
+    "einarbeiten": ["raise MergeFaellig(True, pruefungen, identitaet, alt, baeume, pflichten)",  # kein Grund: fängt einarbeiten_ohne_sperre (S-1784)
+                    "rueckgabe: fehler.grund",  # firmen_identitaet
+                    "rueckgabe: gescheitert[0]['grund']",  # die Einträge mit "grund" in _gescheitert
                     "rueckgabe: nein[0]['grund']"],  # einarbeitbar und _feste_pruefungen
+    "einarbeiten_ohne_sperre": ["rueckgabe: gescheitert[0]['grund']"],  # _gescheitert
     "_feste_pruefungen": ["eintrag: fehler.grund"],  # nur die Gründe aus `fehler.grund not in (...)`
     "objekte_verlangen": ["raise befund['fehler']"],  # Weigerung aus objekte_vorab, ein git-Aufruf
 }
@@ -506,11 +515,11 @@ class Klassenliste(unittest.TestCase):
         for name in quellen:
             if name != "einarbeitbar":
                 self.assertEqual(je[name]["nein"], set(), name)
-            if name not in ("einarbeiten", "_feste_pruefungen", "einarbeitbar"):
+            if name not in ("einarbeiten", "_feste_pruefungen", "einarbeitbar", "_gescheitert"):
                 self.assertEqual(je[name]["eintrag"] | je[name]["rueckgabe"], set(), name)
         nein = je["einarbeitbar"]["nein"] | je["einarbeitbar"]["eintrag"]
         feste = je["_feste_pruefungen"]["filter"] | je["_feste_pruefungen"]["eintrag"]
-        schritt = je["einarbeiten"]["rueckgabe"] | je["einarbeiten"]["eintrag"]
+        schritt = je["einarbeiten"]["rueckgabe"] | je["einarbeiten"]["eintrag"] | je["_gescheitert"]["eintrag"]
         identitaet = je["firmen_identitaet"]["verweigert"]
         rueckgabe = nein | feste | schritt | identitaet
         self.assertEqual(rueckgabe - set(integration.GRUENDE_EINARBEITEN), set(), "Nein-Grund ohne Text in GRUENDE_EINARBEITEN")

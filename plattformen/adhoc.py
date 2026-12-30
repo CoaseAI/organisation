@@ -17,6 +17,8 @@ der Konsequenzautomat (S-582, `konsequenzautomat.impuls_geben`), er ruft hier nu
 import hashlib
 import math
 import sqlite3
+import threading
+from datetime import datetime
 from pathlib import PurePosixPath
 
 import bus
@@ -145,8 +147,10 @@ def zum_konsequenzimpuls(db, akteur, impuls, story, adhoc):
 
 
 def impuls_erfuellt(db, impuls):
-    """Jeder Adhoc des Konsequenzimpulses ist abgenommen, und es gibt mindestens MINDEST_ADHOC. Ein Impuls ohne Adhoc ist nie erfüllt."""
-    stati = [z["status"] for z in db.execute("SELECT e.status FROM adhoc a JOIN eintraege e ON e.id = a.id WHERE a.impuls = ?", (impuls,))]
+    """Jeder Adhoc des Konsequenzimpulses ist abgenommen, und es gibt mindestens MINDEST_ADHOC. Ein Impuls ohne Adhoc ist nie erfüllt. S-1664: Ein ersetzter
+    Adhoc (Zeile in `adhoc_ersetzungen`) zählt nicht, an seiner Stelle zählt sein Ersatz; anders verworfene zählen weiter als offen."""
+    stati = [z["status"] for z in db.execute("SELECT e.status FROM adhoc a JOIN eintraege e ON e.id = a.id WHERE a.impuls = ? "
+                                             "AND a.id NOT IN (SELECT alt FROM adhoc_ersetzungen)", (impuls,))]
     return bool(impuls) and len(stati) >= MINDEST_ADHOC and all(s == "abgenommen" for s in stati)
 
 
@@ -256,19 +260,26 @@ def abschliessen_mensch(mensch, adhoc_id, beleg):
     return {"id": adhoc_id, "status": "abgenommen"}
 
 
-def _schalten(mensch, grund, stand):
-    """Eine Entscheidung des Gründers über das Schließen. Erst der Weg (`nur_gruender_terminal`: nie Architekt, Dauerauftrag, Vollmacht, Stab-Sitzung, Lauf oder
-    Agent), dann der Mensch, dann der Grund. Der Grund steht nur in der Tabelle, die Kette trägt sha256."""
+# Je Schaltertabelle eine feste Anweisung: Ein Tabellenname zur Laufzeit wäre für `statuslint` SQL, dessen Ziel er nicht lesen kann.
+_SCHALTER_SQL = {"adhoc_schalter": "INSERT INTO adhoc_schalter (id, stand, grund, mensch, ts) VALUES (?, ?, ?, ?, ?)",
+                 "adhoc_ersetzen_schalter": "INSERT INTO adhoc_ersetzen_schalter (id, stand, grund, mensch, ts) VALUES (?, ?, ?, ?, ?)"}
+
+
+def _schalten(mensch, grund, stand, tabelle="adhoc_schalter", vorsatz="", kennung_art="AHS"):
+    """Eine Entscheidung des Gründers über das Schließen oder (S-1664, `vorsatz` ersetzen-) das Ersetzen. Erst der Weg (`nur_gruender_terminal`: nie Architekt,
+    Dauerauftrag, Vollmacht, Stab-Sitzung, Lauf oder Agent), dann der Mensch, dann der Grund. Der Grund steht nur in der Tabelle, die Kette trägt sha256."""
     import planung
-    art = "adhoc.einschalten" if stand == SCHLIESSEN_AN else "adhoc.ausschalten"
+    # Nur feste Texte: Aus einem zusammengesetzten Text liest der Abgleich des Registers k11-widerruf den Kettentyp nicht.
+    art = (("adhoc.ersetzen-einschalten" if stand == SCHLIESSEN_AN else "adhoc.ersetzen-ausschalten") if vorsatz
+           else ("adhoc.einschalten" if stand == SCHLIESSEN_AN else "adhoc.ausschalten"))
     handlung_weg.nur_gruender_terminal(mensch, art)
     akteur = kern.mensch_pruefen(mensch)
     kern.pflicht(grund=grund)
     if len(grund) > planung.GO_TEXT_MAX:
         raise kern.Verweigert("text_zu_lang:grund", hoechstens=planung.GO_TEXT_MAX)
     with kern.transaktion() as db:
-        kennung = kern.neue_id(db, "AHS")
-        db.execute("INSERT INTO adhoc_schalter (id, stand, grund, mensch, ts) VALUES (?, ?, ?, ?, ?)", (kennung, stand, grund, mensch, kern.jetzt_iso()))
+        kennung = kern.neue_id(db, kennung_art)
+        db.execute(_SCHALTER_SQL[tabelle], (kennung, stand, grund, mensch, kern.jetzt_iso()))
         kern.nachweis(art, {"id": kennung, "stand": stand, "grund_sha256": hashlib.sha256(grund.encode("utf-8")).hexdigest()}, akteur=akteur, db=db)
     return {"id": kennung, "stand": stand}
 
@@ -283,3 +294,155 @@ def einschalten_mensch(mensch, grund):
 def ausschalten_mensch(mensch, grund):
     """`./firma adhoc ausschalten --grund …`, derselbe Weg. Danach verweigern Werkzeug und Befehl wieder `adhoc_schliessen_aus`."""
     return _schalten(mensch, grund, SCHLIESSEN_AUS)
+
+
+# --- S-1664: eine festgefahrene Adhoc durch eine neue ersetzen, eigener Schalter, ausgeliefert aus -----------------------------
+# Bestellung E-PO O (N-26389), „nie geweckt“ nach der Entscheidung des Architekten vom 27.12.2026 (N-26393). Kein Weg streicht eine Adhoc ohne gültigen Ersatz:
+# Alt und neu ändern sich in derselben Transaktion. Checked by: tests/test_adhoc_ersetzen.py.
+ERSETZEN_ERSATZ = "Das Ersetzen schaltet nur der Gründer im eigenen Terminal ein: ./firma adhoc ersetzen-einschalten --grund \"…\" --mensch gruender."
+# Feste Positivliste (k3): die Gründe eines verweigerten Weckens (`launcher.lauf`), die am Eigner selbst liegen. Jeder andere Grund, auch ein unbekannter, und
+# ein gestarteter Lauf sind kein Beleg.
+MIT_GELEGENHEIT = ("keine_agentendatei", "profil_unbekannt")
+
+
+def ersetzen_an(db):
+    """An nur, wenn die letzte Zeile in `adhoc_ersetzen_schalter` genau `an` sagt, sonst aus (fail-closed). Liest nur."""
+    try:
+        zeile = db.execute("SELECT stand FROM adhoc_ersetzen_schalter ORDER BY rowid DESC LIMIT 1").fetchone()
+        return zeile is not None and zeile["stand"] == SCHLIESSEN_AN
+    except (sqlite3.Error, IndexError, KeyError, TypeError):
+        return False
+
+
+def ersetzen_pruefen(db):
+    if not ersetzen_an(db):
+        raise kern.Verweigert("adhoc_ersetzen_aus", ersatz=ERSETZEN_ERSATZ)
+
+
+def _lauf_offen(db, agent):
+    return db.execute("SELECT 1 FROM sperren WHERE agent = ? AND ablauf > ?", (agent, kern.jetzt_iso())).fetchone() is not None
+
+
+def _gelegenheit_belegt(agent, grund):
+    """Zum Zeitpunkt des Weckversuchs: ohne STOP, mit einem Grund aus MIT_GELEGENHEIT und ohne laufenden Lauf des Eigners."""
+    if kern.stop_aktiv() or grund not in MIT_GELEGENHEIT:
+        return False
+    with kern.lesen() as db:
+        return not _lauf_offen(db, agent)
+
+
+def _gelegenheiten_schreiben(belege):
+    if not belege:
+        return
+    with kern.transaktion() as db:
+        for beleg in belege:
+            db.execute("INSERT OR IGNORE INTO adhoc_gelegenheiten (adhoc, empfaenger, ts) VALUES (?, ?, ?)", beleg)
+
+
+class Gelegenheiten:
+    """Die Belege eines Takt-Durchgangs, dass ein Eigner hätte geweckt werden können. Geschrieben wird erst, wenn der Durchgang abgeschlossen ist (k3); bricht er
+    ab oder steht dann STOP, zählt keiner. Ein abgekoppelter Lauf, der erst nach dem Abschluss endet, schreibt sofort. Was die Weckbremse hält oder der Takt aus
+    anderem Grund überspringt, kommt hier nie an. Ob der Eigner geweckt wurde, sagt `laeufe`, nicht dieser Beleg."""
+
+    def __init__(self):
+        self._schloss, self._offen, self._abgeschlossen = threading.Lock(), [], None  # None: der Durchgang läuft noch
+
+    def melden(self, kennung, agent, grund):
+        """Nach einem Weckversuch an `kennung` (`takt._starten`)."""
+        if not _gelegenheit_belegt(agent, grund):
+            return
+        beleg = (kennung, agent, kern.jetzt_iso())
+        with self._schloss:
+            if self._abgeschlossen is None:
+                self._offen.append(beleg)
+                return
+            if not self._abgeschlossen:
+                return
+        _gelegenheiten_schreiben([beleg])
+
+    def abschliessen(self):
+        """Am Ende eines vollständigen Durchgangs. Ein zweiter Aufruf und ein Aufruf nach `abbrechen` tun nichts."""
+        with self._schloss:
+            if self._abgeschlossen is not None:
+                return
+            self._abgeschlossen = not kern.stop_aktiv()
+            belege, self._offen = (self._offen if self._abgeschlossen else []), []
+        _gelegenheiten_schreiben(belege)
+
+    def abbrechen(self):
+        """Der Durchgang endet ohne Abschluss: Kein Beleg zählt, auch kein späterer. Nach `abschliessen` ohne Wirkung."""
+        with self._schloss:
+            if self._abgeschlossen is None:
+                self._abgeschlossen, self._offen = False, []
+
+
+def noch_bereit(kennung):
+    """Wartet die Adhoc noch auf ihren Eigner? Der Takt fragt vor dem Lauf und der Launcher noch einmal unter der Sperre des Laufs: Eine inzwischen ersetzte oder geschlossene weckt niemanden."""
+    with kern.lesen() as db:
+        return db.execute("SELECT 1 FROM eintraege WHERE id = ? AND ebene = 'adhoc' AND status = 'bereit'", (kennung,)).fetchone() is not None
+
+
+def _festgefahren(db, zeile, m):
+    """Aus den Daten der Plattform, nie aus einer Angabe des Aufrufers: `eigner_archiviert` (Empfänger kein gültiger mehr, wie `_ohne_eigner`) oder
+    `eigner_nie_geweckt`. Sonst Weigerung `eigner_wurde_geweckt` (ein Lauf seit dem Anlegen oder gerade offen) oder `nicht_festgefahren` (keine Gelegenheit belegt)."""
+    eigner = zeile["empfaenger"]
+    try:
+        bus.empfaenger_gueltig(eigner, m)
+    except kern.Verweigert:
+        return "eigner_archiviert"
+    seit = datetime.fromisoformat(zeile["erstellt"])
+    if _lauf_offen(db, eigner) or any(datetime.fromisoformat(z["start"]) >= seit
+                                      for z in db.execute("SELECT start FROM laeufe WHERE agent = ?", (eigner,))):
+        raise kern.Verweigert("eigner_wurde_geweckt", id=zeile["id"])
+    if db.execute("SELECT 1 FROM adhoc_gelegenheiten WHERE adhoc = ? AND empfaenger = ?", (zeile["id"], eigner)).fetchone() is None:
+        raise kern.Verweigert("nicht_festgefahren", id=zeile["id"])
+    return "eigner_nie_geweckt"
+
+
+def ersetzen(db, kennung, was, erwartet, erwartet_typ, empfaenger, grund, akteur):
+    """In der offenen Transaktion: Die Adhoc `kennung` endet als verworfen, die neue steht an derselben blockierten Story und demselben Impuls. Verweigert in dieser
+    Reihenfolge `adhoc_ersetzen_aus`, `pflichtfeld_leer:<id|grund>`, `ersatz_fehlt`, `pflichtfeld_leer:<Feld des Ersatzes>`, `adhoc_unbekannt`, `status_falsch`,
+    `fremde_einheit` (E-PO einer anderen Einheit), `nur_e_po`, `eigner_wurde_geweckt`, `nicht_festgefahren`, `eigner_unveraendert`, `erwartet_platzhalter` und alles
+    aus `anlegen`. Der Grund steht nur in `adhoc_ersetzungen`, die Kette trägt sha256. Liefert (neue Kennung, Feststellung)."""
+    import planung
+    ersetzen_pruefen(db)
+    kern.pflicht(id=kennung, grund=grund)
+    if not any(isinstance(w, str) and w.strip() for w in (was, erwartet, erwartet_typ, empfaenger)):
+        raise kern.Verweigert("ersatz_fehlt")
+    kern.pflicht(was=was, erwartet=erwartet, erwartet_typ=erwartet_typ, empfaenger=empfaenger)
+    zeile = db.execute("SELECT a.*, e.status, e.erstellt, s.einheit, s.status AS story_status FROM adhoc a JOIN eintraege e ON e.id = a.id "
+                       "JOIN eintraege s ON s.id = a.blockiert WHERE a.id = ? AND e.ebene = 'adhoc'", (kennung,)).fetchone()
+    if zeile is None:
+        raise kern.Verweigert("adhoc_unbekannt", id=kennung)
+    if zeile["status"] != "bereit":
+        raise kern.Verweigert("status_falsch", status=zeile["status"])
+    if zeile["story_status"] in planung.ENDE:
+        raise kern.Verweigert("status_falsch", status=zeile["story_status"])
+    m = kern.modell()
+    e_pos = planung.einheiten(m)
+    if e_pos.get(zeile["einheit"]) != akteur:
+        raise kern.Verweigert("fremde_einheit" if akteur in e_pos.values() else "nur_e_po", einheit=zeile["einheit"])
+    feststellung = _festgefahren(db, zeile, m)
+    if empfaenger == zeile["empfaenger"]:
+        raise kern.Verweigert("eigner_unveraendert", empfaenger=empfaenger)
+    if _platzhalter(erwartet):
+        raise kern.Verweigert("erwartet_platzhalter")
+    neu = anlegen(db, akteur, was, erwartet, empfaenger, zeile["blockiert"], zeile["impuls"], erwartet_typ)
+    db.execute("UPDATE eintraege SET status = 'verworfen', geaendert = ? WHERE id = ? AND ebene = 'adhoc' AND status = 'bereit'", (kern.jetzt_iso(), kennung))
+    db.execute("INSERT INTO adhoc_ersetzungen (alt, neu, grund, feststellung, akteur, ts) VALUES (?, ?, ?, ?, ?, ?)",
+               (kennung, neu, grund, feststellung, akteur, kern.jetzt_iso()))
+    kern.nachweis("adhoc.ersetzen", {"alt": kennung, "neu": neu, "blockiert": zeile["blockiert"], "impuls": zeile["impuls"], "feststellung": feststellung,
+                                     "akteur": akteur, "grund_sha256": hashlib.sha256(grund.encode("utf-8")).hexdigest()}, db=db)
+    return neu, feststellung
+
+
+@kern.antwortet
+def ersetzen_einschalten_mensch(mensch, grund):
+    """`./firma adhoc ersetzen-einschalten --grund …`: nur der Gründer im eigenen Terminal."""
+    return _schalten(mensch, grund, SCHLIESSEN_AN, "adhoc_ersetzen_schalter", "ersetzen-", "AHE")
+
+
+@kern.antwortet
+def ersetzen_ausschalten_mensch(mensch, grund):
+    """`./firma adhoc ersetzen-ausschalten --grund …`, derselbe Weg. Danach verweigert das Werkzeug wieder `adhoc_ersetzen_aus`."""
+    return _schalten(mensch, grund, SCHLIESSEN_AUS, "adhoc_ersetzen_schalter", "ersetzen-", "AHE")

@@ -247,10 +247,12 @@ SICHERUNG = ("sicherung",)
 # S-1497: Absenderangaben und zurückgehaltener Text der Anfragen von außen (`anfrage_eingang.ORDNER`), für jeden Agenten verdeckt. Er liegt unter
 # `laufzeit/pruefung`, dessen Lesen die Sandbox schon sperrt (`denyRead`).
 ANFRAGE = ("laufzeit", "pruefung", "anfrage_gesperrt")
+# S-1676: die eingebauten Fehler eines Probelaufs (`planpruefung._loesung_pfad`), die Lösung für den geprüften Planprüfer. Kein Agent liest sie.
+PROBELAUF = ("laufzeit", "pruefung", "probelauf")
 # S-1498: die bereinigten Texte der Anfragen (`anfrage_eingang._text_pfad`). Kein Agent liest die Dateien: Der Weg ist `anfrage_text_lesen`, der Q8 verweigert.
 ANFRAGE_TEXTE = ("laufzeit", "anfrage_texte")
 VERDECKT = {ANFRAGE_TEXTE: "anfrage_freitext_verdeckt", ANKER: "anker_verdeckt", INJEKTIONSREGISTER: "injektionsregister_verdeckt", DETAIL: "detail_verdeckt", UMZUG: "umzug_verdeckt",
-            ANFRAGE: "anfrage_gesperrt_verdeckt", SICHERUNG: "sicherung_verdeckt"}
+            ANFRAGE: "anfrage_gesperrt_verdeckt", PROBELAUF: "probelauf_verdeckt", SICHERUNG: "sicherung_verdeckt"}
 FIRMA_NAMEN = {"firma", "firma.cmd", "cli.py"}
 # S-731: die Startdateien der Firma. Als Befehl nur die Dateien selbst in der Wurzel der Firma (`Pruefung._firma_datei`).
 FIRMA_DATEIEN = {"firma", "firma.cmd"}
@@ -595,6 +597,7 @@ class Pruefung:
         self.verdeckt.append(UMZUG)  # U15c: ohne Ausnahme, auch mit Leserecht auf das Detailprotokoll
         self.verdeckt.append(ANFRAGE)  # S-1497: ohne Ausnahme
         self.verdeckt.append(ANFRAGE_TEXTE)  # S-1498: ohne Ausnahme
+        self.verdeckt.append(PROBELAUF)  # S-1676: ohne Ausnahme, auch nicht für die Prüfzelle
         self.verdeckt.append(SICHERUNG)  # S-1616: ohne Ausnahme; nach UMZUG, damit dessen Regel dort genannt wird
         self.detail_frei = detail.darf_lesen(ich, m, teil)
         self.detail_gelesen = set()  # Ziele im Detailprotokoll, die ein Agent mit Leserecht nennt: je Ziel ein Nachweis `detail.lesen` (S-616)
@@ -2208,6 +2211,7 @@ HINWEISE = {
     "sicherung_verdeckt": "`sicherung/` (Archive und Datenkopien, darin die Anfragetexte) liest kein Agent. Geprüft werden sie mit `./firma pruefen`.",
     # S-1497
     "anfrage_freitext_verdeckt": "`laufzeit/anfrage_texte/` (Texte der Anfragen von außen) liest kein Agent als Datei. Die Triage nutzt anfrage_text_lesen, Q8 nutzt anfrage_beratung_lesen.",
+    "probelauf_verdeckt": "`laufzeit/pruefung/probelauf/` (die eingebauten Fehler des Probelaufs) liest kein Agent. Den Probelauf rechnet die Plattform (`probelauf_buchen`).",
     "anfrage_gesperrt_verdeckt": "`laufzeit/pruefung/anfrage_gesperrt/` (Absenderangaben und zurückgehaltene Anfragen) liest kein Agent. Darüber entscheidet der Gründer.",
     # U17f
     **{regel: ("SendMessage und ListAgents gehen nur in der Stab-Sitzung, die Gruender mit `./firma stab` gestartet hat, und nur, wenn der Gründer den Schalter "

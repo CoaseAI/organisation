@@ -82,7 +82,9 @@ WARTEFRIST = "wartefrist"
 # Nachbesserung S-502 (H-46 Ablauf): ein Außenschritt über seiner Fälligkeit mit `ablauf` eskalieren (`takt._aussen_ablauf`). Ihr Anlass hält, solange ein
 # Schritt am Bezug offen ist, dessen Marke `aussen_erinnert:<AS-n>:ablauf` gilt, und seit ihr eine Nachricht an den Stab dazu hinausging (`_AUSSEN_ABLAUF_HAELT`).
 AUSSEN_ABLAUF = "aussen_ablauf"
-ANLASS_GRUENDE = ("retro_frist", "aussen_frist", "stab_verb", P1_WEIGERUNG, AGENT_CODE, WARTEFRIST, AUSSEN_ABLAUF)  # S-574: sie enden mit ihrem Anlass (`anlass_beenden`)
+# S-1666: die Eskalation nach den Tagesmahnungen (`takt._mahnen`). Ihr Anlass hält, solange die Marke `mahnung:<Gegenstand>` steht.
+MAHNUNG = "mahnung"
+ANLASS_GRUENDE = ("retro_frist", "aussen_frist", "stab_verb", P1_WEIGERUNG, AGENT_CODE, WARTEFRIST, AUSSEN_ABLAUF, MAHNUNG)  # S-574: sie enden mit ihrem Anlass (`anlass_beenden`)
 VORLAEUFIG = ("barriere_frist", *ANLASS_GRUENDE)  # S-574: Gründe, die von selbst enden; sie ersetzen nie einen Grund, der eine Entscheidung braucht
 AUSGAENGE = ("geloest", "onhold")  # wartet_mensch ist kein Ende (D-6)
 PLATTFORM = "takt"
@@ -229,6 +231,11 @@ _AUSSEN_ABLAUF_HAELT = ("SELECT 1 FROM aussenschritte a JOIN takt_versuche v ON 
                         "AND n.von = 'takt' AND n.an = ? AND n.code NOT LIKE 'info.%' AND n.erstellt >= v.zustand)")
 
 
+# S-1666: Eine eskalierte Mahnung am Gegenstand selbst oder an einem seiner Außenschritte (Marke mahnung:<Gegenstand>, JSON) ist noch nicht erledigt.
+_MAHNUNG_HAELT = ("SELECT 1 FROM takt_versuche WHERE (schluessel = 'mahnung:' || ?1 OR schluessel IN (SELECT 'mahnung:' || id FROM aussenschritte WHERE bezug = ?1)) "
+                  "AND json_extract(zustand, '$.eskaliert')")
+
+
 def _anlass_haelt(db, zeile):
     """Läuft noch die Retro, wartet noch ein gemeldeter Außenschritt am Gegenstand, oder ist eine `escalation.raise` dazu bei einem Empfänger offen?"""
     gegenstand = zeile["gegenstand"]
@@ -238,6 +245,7 @@ def _anlass_haelt(db, zeile):
         (_WARTEFRIST_HAELT, (gegenstand,)),
         (_WARTEFRIST_AUSSEN_HAELT, (gegenstand,)),
         (_AUSSEN_ABLAUF_HAELT, (gegenstand, kern.STAB_AGENT)),
+        (_MAHNUNG_HAELT, (gegenstand,)),
         ("SELECT 1 FROM nachrichten n JOIN eskalation_empfaenger e ON e.an = n.an WHERE e.eskalation = ? AND n.vorgang = ? AND n.code = 'escalation.raise' "
          "AND n.status = 'offen'", (zeile["id"], gegenstand))))
 
@@ -246,6 +254,13 @@ def _zu_ende(db, gegenstand=""):
     marken = ", ".join("?" * len(ANLASS_GRUENDE))
     return [z for z in db.execute(f"SELECT * FROM eskalationen WHERE ende = '' AND nachricht = '' AND grund IN ({marken}) AND (? = '' OR gegenstand = ?) ORDER BY rowid",
                                   (*ANLASS_GRUENDE, gegenstand, gegenstand)).fetchall() if not _anlass_haelt(db, z)]
+
+
+def mahnung_beendet(db, gegenstand):
+    """S-1666: Die Marke einer Mahnung ist gefallen. Beendet die Eskalation aus einer Mahnung am Gegenstand, außer ein anderer Anlass hält sie noch."""
+    for zeile in _zu_ende(db, gegenstand):
+        if zeile["grund"] == MAHNUNG:
+            beenden(db, gegenstand, "anlass_beendet", MAHNUNG)
 
 
 def anlass_beenden():
@@ -311,7 +326,7 @@ def melden(db, von, gegenstand, grund, an, vorgang, text):
 
 def _liegt_bei(db, von, gegenstand, an, seit):
     """Hat `an` eine unbeantwortete `escalation.raise` der Plattform zum Gegenstand, unmittelbar oder zu einem seiner Außenschritte (Vorgang `aussen_frist:<AS-n>`
-    oder, Nachbesserung S-735, `wartefrist:<AS-n>:<Zustand>`)? Nachbesserung S-735 (dritte Prüfung, Befund 1): ebenso die Frist eines Wartezustands am
+    oder, Nachbesserung S-735, `wartefrist:<AS-n>:<Zustand>`, seit S-1666 auch `mahnung:<AS-n>` und `mahnung:<Gegenstand>`)? Nachbesserung S-735 (dritte Prüfung, Befund 1): ebenso die Frist eines Wartezustands am
     Gegenstand selbst (Vorgang `wartefrist:<Gegenstand>:<Zustand>`, etwa einer Story, einer Planung, einer Freigabe oder eines Termins). Vom Absender `von` selbst (ein
     Stab-Verb steht unter dem Stab) zählt eine nur, wenn `an` am Gegenstand schon Empfänger war, `seit`. Die eines anderen Agenten zählt nie."""
     import bus
@@ -319,9 +334,10 @@ def _liegt_bei(db, von, gegenstand, an, seit):
     eigene = f"wartefrist:{gegenstand}:"
     return db.execute("SELECT 1 FROM nachrichten WHERE an = ? AND code = 'escalation.raise' AND status = 'offen' AND (vorgang = ? OR vorgang IN "
                       "(SELECT 'aussen_frist:' || id FROM aussenschritte WHERE bezug = ?) OR vorgang IN "
-                      "(SELECT 'wartefrist:' || id || ':' || status FROM aussenschritte WHERE bezug = ?) OR substr(vorgang, 1, ?) = ?) "
+                      "(SELECT 'wartefrist:' || id || ':' || status FROM aussenschritte WHERE bezug = ?) OR vorgang = 'mahnung:' || ? OR vorgang IN "
+                      "(SELECT 'mahnung:' || id FROM aussenschritte WHERE bezug = ?) OR substr(vorgang, 1, ?) = ?) "
                       f"AND (von IN ({', '.join('?' * len(sender))}) OR (von = ? AND ? <= erstellt))",
-                      (an, gegenstand, gegenstand, gegenstand, len(eigene), eigene, *sender, von, seit)).fetchone() is not None
+                      (an, gegenstand, gegenstand, gegenstand, gegenstand, gegenstand, len(eigene), eigene, *sender, von, seit)).fetchone() is not None
 
 
 # --- Runde, Frist, Antwort und Abschluss (S-598) ---------------------------

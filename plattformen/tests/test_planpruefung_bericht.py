@@ -1,12 +1,14 @@
 """S-485 (Z-38 A-k7; G-31, k7-Bericht, k7-Impuls-Rueckgabe): Auslöser im Takt, Bericht in der Vorlage, Bericht am Impuls."""
 import copy
 import datetime
+import hashlib
 import unittest
 from unittest import mock
 
 import test_planfreigabe as basis
 from test_handlung_weg import architekt
 
+import backlog
 import freigabe
 import handlung_weg
 import kern
@@ -14,6 +16,28 @@ import planpruefer
 import planpruefung
 import planung
 import takt
+
+
+class S1739Texte(unittest.TestCase):
+    FELD = "nicht_pruefbar: true, nicht nur einen Freitext"
+
+    def test_wecktext_und_werkzeugtexte_nennen_das_feld(self):
+        texte = {"wecktext": planpruefung._auftrag_text("PL-1", "a" * 64),
+                 **{v.__name__: v.werkzeug["description"] for v in (backlog.planpruefung_lesen, backlog.pruefung_abgeben, backlog.pruefung_kriterium_abgeben)}}
+        for name, text in texte.items():
+            with self.subTest(text=name):
+                self.assertIn(self.FELD, text)
+        self.assertNotIn(self.FELD, backlog.probelauf_material.werkzeug["description"], "Gegenfall: ein Werkzeug ohne Bericht")
+
+    def test_fingerabdruck_wird_berechnet_wie_bisher(self):
+        """S-1739 (e): Checkliste, Prüfauftrag samt Wecktext und Modell, je für sich. Gegenfall: ein anderer Wecktext ändert nur den Prüfauftrag."""
+        liste, vorlage = planpruefer.checkliste(), planpruefung._auftrag_text("{kennung}", "{plan_hash}")
+        soll = {"checkliste": planpruefer._sha([liste["version"], liste["regeln"]]), "pruefauftrag": planpruefer._sha([liste["auftrag"], vorlage]),
+                "modell": "m"}
+        self.assertEqual(planpruefung._fingerabdruck("m"), soll)
+        anders = planpruefer.fingerabdruck("anderer Weckauftrag", "m")
+        self.assertEqual([f for f in soll if soll[f] != anders[f]], ["pruefauftrag"])
+        self.assertEqual(planpruefer._sha(["ä", 1]), hashlib.sha256('["ä",1]'.encode()).hexdigest(), "die Rechnung selbst, ohne `_sha` gebildet")
 
 
 class Ausloeser(basis.MitAntrag):
@@ -178,7 +202,7 @@ class Rueckgabe(basis.MitAntrag):
 
     def test_impuls_traegt_bericht_und_regel(self):
         kennung = self.ok(self.bericht("nicht_bestanden", [basis.befund()]))["id"]
-        self.assertEqual(self.grund(), f"zu groß (Planprüfung {kennung}, nicht_bestanden: R-20)")
+        self.assertEqual(self.grund(), f"zu groß (Planprüfung {kennung}, nicht_bestanden: PF-2)")
 
     def test_ohne_passenden_bericht_bleibt_der_grund(self):
         self.ok(self.bericht("nicht_bestanden", [basis.befund()]))

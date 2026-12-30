@@ -11,6 +11,8 @@ Gruenders Vorgabe: „Wir müssen immer zu jederzeit wissen, wer was wann wie ge
 
 Checked by: tests/test_detail.py, tests/test_nachweis_detaildaten.py.
 """
+import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -134,6 +136,150 @@ def _summen(dateien):
             continue
 
 
+# --- Zitatsperre (S-1730) ----------------------------------------------------
+# Wortlaut, den ein Agent aus dem Detailprotokoll gelesen haben kann, geht nicht weiter; die Fundstelle (`<Tag>#<Kennung>`) schon. Gelesen ist, was seine
+# `detail.lesen`-Einträge der Kette nennen. Als Wortlaut zählen ZITAT_WOERTER aufeinanderfolgende Wörter aus der Eingabe eines fremden Satzes. Nicht erkannt:
+# kürzere Stücke, Umschreibungen, Kodierungen, Stücke in mehreren Aufrufen und Tage, die nach der Frist gelöscht sind. Nicht gesperrt sind Sätze, die erst nach
+# dem Lesen entstanden, und der Wortlaut von Kriterien: Den liest der Prüfer im Backlog. Checked by: `zitat_fundstelle`, `ohne_zitat`, `lauf_sperren`;
+# tests/test_detail_zitatsperre.py.
+ZITAT_WOERTER = 6
+MASKIERT = re.compile(r'\\[ntr]|\\*"')  # Umbrüche und Anführungszeichen, maskiert wie in einer Zeile der Tagesdatei oder nicht
+LESEN_DAUER = timedelta(minutes=15)  # Gebucht wird vor dem Aufruf. So lange danach kann er noch gelesen haben; ein Bash-Aufruf endet nach höchstens 10 Minuten.
+WORTRAND = re.compile(r"^\W+|\W+$")
+ZITAT_ERSATZ = "Nenne aus dem Detailprotokoll nur die Fundstelle, nie den Wortlaut."
+
+
+def _texte(wert, schluessel=True):
+    if isinstance(wert, str):
+        yield wert
+    elif isinstance(wert, dict):
+        for name, inhalt in wert.items():
+            if schluessel:
+                yield from _texte(name)
+            yield from _texte(inhalt, schluessel)
+    elif isinstance(wert, (list, tuple)):
+        for inhalt in wert:
+            yield from _texte(inhalt, schluessel)
+
+
+def _woerter(text):
+    return [w for w in (WORTRAND.sub("", t) for t in MASKIERT.sub(" ", text).casefold().split()) if w]
+
+
+def _folgen(wert, verbunden=False):
+    """Alle Folgen aus ZITAT_WOERTER Wörtern je Text in `wert`, ohne Groß- und Kleinschreibung, Umbrüche und Satzzeichen am Wortrand. Ein Pfad ist ein Wort.
+    `verbunden`: auch über die Grenze zweier Texte hinweg, damit ein auf Felder verteiltes Zitat auffällt."""
+    texte = [_woerter(text) for text in _texte(wert)]
+    if verbunden:
+        texte.append([wort for text in _texte(wert, schluessel=False) for wort in _woerter(text)])
+    return {" ".join(woerter[i:i + ZITAT_WOERTER]) for woerter in texte for i in range(len(woerter) - ZITAT_WOERTER + 1)}
+
+
+def _gelesene_dateien(agent):
+    """(Tagesdatei, Ende des Lesens) je Tag, dessen Lesen die Kette für `agent` nennt; das späteste Lesen zählt. `aufrufe` trägt keinen Inhalt. Ist eine Zeit nicht
+    lesbar, bleibt das Ende leer: Dann zählt jeder Satz."""
+    ende = {}
+    for e in _kette_detail():
+        if e.get("art") == "detail.lesen" and e.get("agent") == agent:
+            ziel, bis = str(e["daten"].get("verweis")), _zeit(e.get("ts"))
+            bis = bis and bis + LESEN_DAUER
+            ende[ziel] = bis if ziel not in ende else bis and ende[ziel] and max(bis, ende[ziel])
+    dateien = {}
+    for tag, datei in _tagesdateien():
+        zeiten = [ende[ziel] for ziel in ("alle", datei.stem) if ziel in ende]
+        if zeiten:
+            dateien[datei] = max(zeiten) if all(zeiten) else None
+    return dateien
+
+
+def _zeit(text):
+    try:
+        zeit = datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return zeit if zeit.tzinfo else None
+
+
+def _fremde_eingaben(agent, datei, ende):
+    """(Kennung, Eingabe) je fremdem Satz, den `agent` bis `ende` gelesen haben kann. Eine kaputte Zeile zählt als Rohtext, eine unlesbare Datei ist ein Fehler
+    (fail-closed); fehlt sie, hat der Takt sie nach der Frist gelöscht."""
+    try:
+        zeilen = datei.read_bytes().splitlines()
+    except FileNotFoundError:
+        return
+    for zeile in zeilen:
+        try:
+            satz = json.loads(zeile)
+        except ValueError:
+            satz = None
+        if not isinstance(satz, dict):
+            yield "", zeile.decode("utf-8", "replace")
+            continue
+        zeit = _zeit(satz.get("ts"))
+        if satz.get("agent") != agent and not (ende and zeit and zeit > ende):
+            yield satz.get("tool_use_id"), satz.get("eingabe")
+
+
+def _kriterien_folgen():
+    with contextlib.closing(kern.verbinden()) as db:
+        return _folgen([z["messbar"] for z in db.execute("SELECT messbar FROM kriterien")])
+
+
+def zitat_fundstelle(agent, wert):
+    """Die Fundstelle, wenn `wert` Wortlaut aus einem Satz enthält, den `agent` gelesen haben kann, sonst leer. Nur K5 kann ein Leserecht haben (`leserechte`);
+    ein später entzogenes Recht hebt die Sperre nicht auf. Eigene Sätze zählen nicht: Dort steht, was der Agent selbst geschrieben hat."""
+    if ((kern.modell().get("agents") or {}).get(agent) or {}).get("chain_link") != "K5":
+        return ""
+    gesucht = _folgen(wert, verbunden=True)
+    if not gesucht:
+        return ""
+    erlaubt = None
+    for datei, ende in _gelesene_dateien(agent).items():
+        for kennung, eingabe in _fremde_eingaben(agent, datei, ende):
+            treffer = gesucht & _folgen(eingabe)
+            if treffer:
+                erlaubt = _kriterien_folgen() if erlaubt is None else erlaubt
+                if treffer - erlaubt:
+                    return verweis(kennung, datei.stem) or datei.stem
+    return ""
+
+
+def ohne_zitat(funktion):
+    """Unter `@kern.werkzeug`: REFUSED `detail_zitat`, bevor das Werkzeug wirkt, wenn ein Argument gelesenen Wortlaut trägt. Die Weigerung nennt die Fundstelle."""
+    @functools.wraps(funktion)
+    def gesperrt(*args, **kwargs):
+        k = kern.kontext_oder_none()
+        fundstelle = zitat_fundstelle(k["agent"], [args, kwargs]) if k else ""
+        if fundstelle:
+            raise kern.Verweigert("detail_zitat", fundstelle=fundstelle, ersatz=ZITAT_ERSATZ)
+        return funktion(*args, **kwargs)
+    gesperrt.zitatsperre = True  # Die Vollständigkeit prüft tests/test_detail_zitatsperre.py
+    return gesperrt
+
+
+def lauf_sperren(agent, ergebnis):
+    """Der Laufbericht (`ergebnis.json` und die Antwort von `launcher.lauf`), an Ort und Stelle: Ein Feld mit gelesenem Wortlaut wird durch die Fundstelle
+    ersetzt, die Eingabe einer Verweigerung durch ihre Summe. Scheitert die Prüfung, bleibt bei K5 kein Text stehen."""
+    def ersetzt(wert):
+        try:
+            fundstelle = zitat_fundstelle(agent, wert)
+        except Exception as fehler:  # fail-closed; nur der Typ: Eine Meldung könnte Pfade enthalten
+            print(f"detail: Laufbericht nicht geprüft ({type(fehler).__name__})", file=sys.stderr)
+            return "zurückgehalten: nicht geprüft" if isinstance(wert, (str, list, dict)) else ""
+        return f"zurückgehalten: Wortlaut aus dem Detailprotokoll, Fundstelle {fundstelle}" if fundstelle else ""
+
+    if not ersetzt(ergebnis):  # Regelfall: ein Durchgang für den ganzen Bericht
+        return
+    for feld, wert in list(ergebnis.items()):
+        if feld == "permission_denials":
+            ergebnis[feld] = [{**d, "tool_input": {"nur_summe": groesse_und_hash(d.get("tool_input"))}} if isinstance(d, dict) and ersetzt(d.get("tool_input")) else d
+                              for d in wert]
+        elif isinstance(wert, (str, list, dict)):
+            hinweis = ersetzt(wert)
+            if hinweis:
+                ergebnis[feld] = hinweis
+
+
 def saetze_je_teil(lauf):
     """{Teil-Identität: Anzahl der Sätze} eines Laufs, ohne Inhalte (`./firma trace`). Eine fehlende oder gelöschte Tagesdatei zählt nicht."""
     zahl = {}
@@ -238,6 +384,25 @@ def groesse_und_hash(ausgabe):
     return {"bytes": len(roh), "sha256": hashlib.sha256(roh).hexdigest()}
 
 
+# S-1501: Werkzeuge, deren Eingabe vertraulich ist. Vom Aufruf bleibt nur die Ticketnummer, alles andere als Größe und sha256, auch ein falsch benanntes Argument:
+# Das Detailprotokoll lesen Prüfer, die für die Meldung nicht berechtigt sind. Verglichen wird der Name ohne Server, denn auch ein Aufruf am falschen Server
+# schreibt einen Satz. `launcher._ergebnis_lesen` nutzt dieselbe Regel für `permission_denials` in ergebnis.json. Checked by:
+# tests/test_anfrage_vertraulich.py (Ablage).
+NUR_SUMME = frozenset({"anfrage_entwurf_anlegen", "probelauf_material"})  # S-1676: Die Fehler des Probelaufs sind die Lösung für den Planprüfer (K5 liest mit)
+TICKET_FORM = re.compile(r"TK-[0-9]{1,12}")
+
+
+def nur_summe(werkzeug):
+    return str(werkzeug).rsplit("__", 1)[-1] in NUR_SUMME
+
+
+def eingabe_als_summe(eingabe):
+    ticket = eingabe.get("ticket_id") if isinstance(eingabe, dict) else None
+    if not isinstance(ticket, str) or not TICKET_FORM.fullmatch(ticket):
+        return {"nur_summe": groesse_und_hash(eingabe)}
+    return {"ticket_id": ticket, "nur_summe": groesse_und_hash({k: w for k, w in eingabe.items() if k != "ticket_id"})}
+
+
 def verweis(tool_use_id, tag=None):
     """Verweis auf einen Detailsatz für das Feld `detail` der Kette: `<Tag>#<tool_use_id>`."""
     return f"{tag or kern.jetzt().date().isoformat()}#{tool_use_id}" if tool_use_id else ""
@@ -248,12 +413,14 @@ def satz_schreiben(werkzeug, phase, status, eingabe=None, tool_use_id="", teil="
     Kontext ist der, der handelt: {agent, lauf, sitzung, teil}. Liefert den Verweis `<Tag>#<tool_use_id>`."""
     k = kontext if kontext is not None else kern.kontext_oder_none() or {}
     jetzt = kern.jetzt()
+    if nur_summe(werkzeug):  # Hinter dem Doppelpunkt kann ein Argumentname stehen (`parameter_unbekannt:<Name>`), den der Aufrufer frei wählt.
+        status = str(status).split(":", 1)[0]
     satz = {
         "ts": jetzt.isoformat(timespec="milliseconds"), "agent": k.get("agent", ""), "run": k.get("lauf", ""), "sitzung": k.get("sitzung", ""), "teil": teil or k.get("teil", ""),
         "prozess": kern.prozess_name(), "phase": phase, "werkzeug": sicherung.bereinigen(str(werkzeug))[:128], "tool_use_id": kennung(tool_use_id), "status": sicherung.bereinigen(str(status))[:200],
     }
     if eingabe is not None:
-        satz["eingabe"] = eingabe_bereinigt(eingabe)
+        satz["eingabe"] = eingabe_als_summe(eingabe) if nur_summe(werkzeug) else eingabe_bereinigt(eingabe)
     if ausgabe is not None:
         satz["ausgabe"] = groesse_und_hash(ausgabe)
     if sitzung_claude:

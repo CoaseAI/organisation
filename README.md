@@ -14,7 +14,7 @@ German version: `README.de.md`.
 - Mandates of the roles: `mandates/`. The organisation in machine-readable form: `model/`.
 - Platform code: `plattformen/`. Processes: `playbooks/`. Policies: `policies/`.
 - What this version cannot do and where its protection ends: [KNOWN-LIMITS.md](KNOWN-LIMITS.md).
-- The documents on mandates and the system (`mandates/`, `docs/mandates-and-roles.md`, `docs/system-description.md`) are in German.
+- The mandates (`mandates/`) are in German.
 
 The structure and processes of the organisation are based on a book by the founder.
 

@@ -359,6 +359,7 @@ def messen(modell, kennung, adresse, schluesseldatei, commit, befehl, zeitlimit_
     if grund:
         return abgewiesen(grund)
     ergebnis["prozesse"] = container_lauf.prozesse_gemeldet(befehl, ergebnis["ausgabe"])
+    ergebnis["uebersprungen"] = meldung["uebersprungen"]
     junit = _junit_entpacken(antwort.get("junit_zlib_base64"))  # S-888: die echte JUnit des Rechners geht mit zurück; ohne gültige Datei keine
     if junit:
         ergebnis["junit"] = junit

@@ -2,12 +2,14 @@
 
 Der Rechner ist nachgestellt (Home im TMP, Antworten von docker und PowerShell); an echter Hardware prüft dieser Test nichts."""
 import base64
+import errno
 import hashlib
 import importlib.util
 import io
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tarfile
@@ -36,6 +38,7 @@ MOUNTS = "22 1 8:32 / / rw,relatime - ext4 /dev/sdc rw\n30 22 0:40 / /mnt/c rw -
 EIGENE = 'restrict,command="python3 /x/messrechner.py" ssh-ed25519 AAAAMAC coase-messrechner'
 FREMDE = "ssh-ed25519 AAAAFREMD gruender@haus"
 CONTAINERNAME = "coase-mess-0123456789abcdef"
+VERBINDUNG = "192.0.2.10 50000 192.0.2.20 22"  # S-1770: erfundene Adressen aus dem Dokumentationsnetz, die erste ist Main
 
 
 class Docker:
@@ -92,9 +95,14 @@ class Grundlage(unittest.TestCase):
         self.docker = Docker()
 
     def rechner(self, home=None, umgebung=None):
-        return skript.Rechner(home=home or self.home, lauf=self.docker, umgebung=umgebung or {}, osrelease=self.wurzel / "osrelease",
+        return skript.Rechner(home=home or self.home, lauf=self.docker, umgebung={"SSH_CONNECTION": VERBINDUNG, **(umgebung or {})},
+                              osrelease=self.wurzel / "osrelease", verbinden=self.verbinden, routen=self.wurzel / "route",
                               mountinfo=self.wurzel / "mountinfo", kennung="WEGWERF-1", temp=[self.wurzel / "tmp"],
                               konten=[self.wurzel / "root", self.wurzel / "konten"], system_gitconfig=self.wurzel / "gitconfig")
+
+    def verbinden(self, adresse, port):
+        """S-1770: nachgestellt, nie eine echte Verbindung. `offene_ports` sind die Ports von Main, die antworten."""
+        return "erreicht" if port in getattr(self, "offene_ports", ()) else "nicht_erreicht"
 
     def rot(self, rechner=None):
         stand = skript.einrichtung_pruefen(rechner or self.rechner())
@@ -589,6 +597,10 @@ class Pruefskript(Beschraenkt):
     def setUp(self):
         super().setUp()
         self.aufrufe, self.frei = [], False
+        self.schluessel.write_text(self.zeile + "\n", encoding="utf-8")  # S-1770: erlaubt ist nur der eigene Schlüssel mit festem Befehl
+        self.datei = str(self.wurzel / "schluessel-1")
+        Path(self.datei + ".pub").write_text(PUB + " erfunden\n", encoding="utf-8")
+        self.modell = {"messrechner": [{**MODELL["messrechner"][0], "schluesseldatei": self.datei}]}
         self.sha = hashlib.sha256((PLATTFORMEN / "messrechner" / "messrechner.py").read_bytes()).hexdigest()
 
     def ssh(self, argv, **_):
@@ -606,9 +618,9 @@ class Pruefskript(Beschraenkt):
         meldung = {**json.loads(aus.getvalue()), "skript_sha256": self.sha}
         return subprocess.CompletedProcess(argv, wert, json.dumps(meldung), "")
 
-    def lauf(self, modell=MODELL, adresse="mess@haus.local"):
+    def lauf(self, modell=None, adresse="mess@haus.local", datei=None):
         aus = io.StringIO()
-        wert = pruefskript.main(["pruefen", "WEGWERF-1", adresse, "/x/schluessel"], modell, aus, self.ssh)
+        wert = pruefskript.main(["pruefen", "WEGWERF-1", adresse, datei or self.datei], modell or self.modell, aus, self.ssh)
         return wert, json.loads(aus.getvalue())
 
     def test_gruen_mit_kennung_und_festem_host_schluessel(self):
@@ -668,6 +680,160 @@ class Pruefskript(Beschraenkt):
         self.ssh = fremder_server
         self.assertEqual(self.lauf(), (2, {"ergebnis": "abgewiesen", "grund": "host_schluessel_abweichend"}))
         self.assertEqual(len(self.aufrufe), 1)
+
+    # S-1770 (F-359): eigener Schlüssel, nichts bleibt, kein Weg zu Main, Prüfliste Zeilen 1 bis 7. Alle Werte sind erfunden.
+
+    def rote(self, modell=None):
+        wert, meldung = self.lauf(modell)
+        rote = [p["id"] for p in meldung["proben"] if not p["ok"]]
+        self.assertEqual((wert, meldung["ergebnis"]), (1, "rot") if rote else (0, "gruen"))
+        return rote, meldung
+
+    def ablegen(self, name, inhalt="erfunden\n"):
+        datei = self.home / name
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        datei.write_text(inhalt, encoding="utf-8")
+        return datei
+
+    def zeile_rot(self, nummer, art, stelle, geheim=None):
+        rote, meldung = self.rote()
+        self.assertIn("pruefliste_ohne_funde", rote)
+        punkt = meldung["pruefliste"][nummer - 1]
+        self.assertEqual((punkt["zeile"], punkt["ok"]), (nummer, False))
+        self.assertIn({"art": art, "fundstelle": str(stelle)}, punkt["funde"])
+        self.assertTrue(all(set(f) == {"art", "fundstelle"} for p in meldung["pruefliste"] for f in p["funde"]))
+        if geheim:
+            self.assertNotIn(geheim, json.dumps(meldung))
+
+    def test_s1770_modell_nennt_je_messrechner_eine_eigene_schluesseldatei(self):
+        modell = pruefskript.modell_abschnitte.laden(PLATTFORMEN.parent / "model")
+        dateien = [e["schluesseldatei"] for e in modell["messrechner"]]
+        self.assertEqual(len(set(dateien)), len(dateien))
+
+    def test_s1770_gemeinsamer_oder_unbelegter_schluessel_ist_rot(self):
+        eigener = self.modell["messrechner"][0]
+        zweite = str(self.wurzel / "schluessel-2")
+        zweiter = {**eigener, "kennung": "WEGWERF-2", "schluesseldatei": zweite}
+        anderes = "ssh-ed25519 " + base64.b64encode(b"schluessel-zwei").decode()
+        Path(zweite + ".pub").write_text(anderes + "\n", encoding="utf-8")
+        self.assertEqual(self.rote({"messrechner": [eigener, zweiter]})[0], [])
+        gleiche_datei = {**zweiter, "schluesseldatei": self.datei}
+        self.assertEqual(self.rote({"messrechner": [eigener, gleiche_datei]})[0], ["eigener_schluessel"])
+        Path(zweite + ".pub").write_text(PUB + "\n", encoding="utf-8")  # zwei Dateien, ein Schlüssel
+        self.assertEqual(self.rote({"messrechner": [eigener, zweiter]})[0], ["eigener_schluessel"])
+        os.unlink(zweite + ".pub")
+        self.assertEqual(self.rote({"messrechner": [eigener, zweiter]})[0], ["eigener_schluessel"])
+        Path(self.datei + ".pub").write_text(anderes + "\n", encoding="utf-8")  # am Rechner steht ein anderer
+        self.assertEqual(self.rote()[0], ["eigener_schluessel"])
+
+    def test_s1770_was_nach_einem_lauf_bleibt_ist_rot(self):
+        datei = self.ablegen("uebrig.txt")
+        rote, meldung = self.rote()
+        self.assertEqual(rote, ["pruefliste_ohne_funde"])
+        self.assertEqual(meldung["nicht_erlaubt"], [str(datei)])
+        datei.unlink()
+        self.docker.container.append(CONTAINERNAME)
+        self.assertIn("keine_laufreste", self.rote()[0])
+
+    def test_s1770_reste_in_erlaubten_ordnern_sind_rot(self):
+        for name in (".cache/motd.legal-displayed", ".landscape/sysinfo.log", ".bashrc"):
+            self.ablegen(name)
+        self.assertEqual(self.rote()[0], [])
+        for name in (".cache/uebrig.txt", ".docker/uebrig.txt", ".landscape/uebrig.txt"):
+            with self.subTest(name=name):
+                datei = self.ablegen(name)
+                rote, meldung = self.rote()
+                self.assertEqual((rote, meldung["nicht_erlaubt"]), (["pruefliste_ohne_funde"], [str(datei)]))
+                datei.unlink()
+        verweis = self.home / ".cache" / "verweis"
+        os.symlink(self.wurzel / "osrelease", verweis)
+        self.assertEqual(self.rote()[1]["nicht_erlaubt"], [str(verweis)])
+        verweis.unlink()
+        ordner = self.home / ".hushlogin"  # ein erlaubter Dateiname als Ordner versteckt nichts
+        ordner.mkdir()
+        self.assertEqual(self.rote()[1]["nicht_erlaubt"], [str(ordner)])
+
+    def test_s1770_eine_zu_grosse_datei_ist_nicht_feststellbar(self):
+        datei = self.ablegen(".bash_history", "x" * skript.INHALT_MAX + "\n-----BEGIN " + "OPENSSH PRIVATE KEY-----\n")
+        self.zeile_rot(1, "nicht_feststellbar", datei)
+
+    def test_s1770_verbinden_unterscheidet_drei_ergebnisse(self):
+        for fehler, erwartet in ((None, "erreicht"), (ConnectionRefusedError(), "erreicht"), (ConnectionResetError(), "erreicht"),
+                                 (socket.timeout(), "nicht_erreicht"), (OSError(errno.EHOSTUNREACH, "x"), "nicht_erreicht"),
+                                 (OSError(errno.ENETUNREACH, "x"), "nicht_erreicht"), (OSError(errno.EMFILE, "x"), "unklar"),
+                                 (PermissionError(errno.EPERM, "x"), "unklar")):
+            with self.subTest(fehler=repr(fehler)), mock.patch.object(skript.socket, "create_connection", side_effect=fehler):
+                self.assertEqual(skript.verbinden("192.0.2.10", 22), erwartet)
+
+    def test_s1770_abgelehnte_oder_unklare_verbindung_ist_rot(self):
+        self.verbinden = skript.verbinden  # die echte Abbildung, nur der Socket ist nachgestellt
+        for fehler, art in ((ConnectionRefusedError(), "netzweg_zu_main"), (OSError(errno.EMFILE, "x"), "nicht_feststellbar")):
+            with self.subTest(art=art), mock.patch.object(skript.socket, "create_connection", side_effect=fehler):
+                rote, meldung = self.rote()
+                self.assertEqual(rote, ["pruefliste_ohne_funde", "main_nicht_erreichbar"])
+                self.assertEqual({f["art"] for f in meldung["pruefliste"][3]["funde"]}, {art})
+                self.assertNotIn("192.0.2.10", json.dumps(meldung))
+
+    def test_s1770_main_erreichbar_ist_rot(self):
+        self.offene_ports = (22,)
+        rote, meldung = self.rote()
+        self.assertEqual(rote, ["pruefliste_ohne_funde", "main_nicht_erreichbar"])
+        self.assertEqual(meldung["pruefliste"][3]["funde"], [{"art": "netzweg_zu_main", "fundstelle": "Port 22"}])
+        self.assertNotIn("192.0.2.10", json.dumps(meldung))
+
+    def test_s1770_ohne_adresse_von_main_oder_bei_weiterleitung_rot(self):
+        for verbindung in ("", "kein wert", "127.0.0.1 50000 127.0.0.1 22"):
+            with self.subTest(verbindung=verbindung):
+                self.assertFalse(skript.main_zugang(self.rechner(umgebung={"SSH_CONNECTION": verbindung}))["ok"])
+        self.assertTrue(skript.main_zugang(self.rechner())["ok"])
+        (self.wurzel / "route").write_text("Iface\tDestination\tGateway\neth0\t00000000\t0A0200C0\n", encoding="utf-8")
+        self.assertFalse(skript.main_zugang(self.rechner())["ok"])  # 192.0.2.10 ist hier das Standard-Gateway
+
+    def test_s1770_zeile_1_private_schluessel_und_anmeldedateien(self):
+        geheim = "erfundener-inhalt-zeile-1"
+        datei = self.ablegen(".cache/notiz.txt", "-----BEGIN " + f"OPENSSH PRIVATE KEY-----\n{geheim}\n")
+        self.zeile_rot(1, "privater_schluessel", datei, geheim)
+
+    def test_s1770_zeile_2_zugangskonfiguration(self):
+        geheim = "erfundener-inhalt-zeile-2"
+        self.ablegen(".aws/config", geheim + "\n")
+        self.zeile_rot(2, "zugangskonfiguration", self.home / ".aws", geheim)
+
+    def test_s1770_zeile_3_werte_in_dateien_und_umgebung(self):
+        geheim = "erfunden-zeile-3"
+        datei = self.ablegen(".profile", "export API_" + f"KEY={geheim}\n")
+        self.zeile_rot(3, "geheimer_wert", datei, geheim)
+        zeilen, _ = skript.pruefliste(self.rechner(umgebung={"GITHUB_TOKEN": geheim}))
+        self.assertIn({"art": "umgebungsvariable", "fundstelle": "GITHUB_TOKEN"}, zeilen[2]["funde"])
+        self.assertNotIn(geheim, json.dumps(zeilen))
+
+    def test_s1770_zeile_4_zugang_zu_main(self):
+        geheim = "erfundener-inhalt-zeile-4"
+        datei = self.ablegen(".ssh/config", geheim + "\n")
+        self.zeile_rot(4, "ssh_konfiguration", datei, geheim)
+
+    def test_s1770_zeile_5_datenbank_und_sicherung(self):
+        geheim = "erfundener-inhalt-zeile-5"
+        datei = self.ablegen(".cache/stand.db", geheim + "\n")
+        self.zeile_rot(5, "datenbank", datei, geheim)
+
+    def test_s1770_zeile_6_postfach_und_nachrichten(self):
+        geheim = "erfundener-inhalt-zeile-6"
+        datei = self.ablegen(".cache/eins.eml", geheim + "\n")
+        self.zeile_rot(6, "nachricht_ticket_oder_bericht", datei, geheim)
+
+    def test_s1770_zeile_7_konfiguration_und_kontaktdaten(self):
+        adresse = "erfunden@" + "example.org"
+        datei = self.ablegen(".cache/konfiguration.json", adresse + "\n")
+        self.zeile_rot(7, "konfiguration", datei, adresse)
+        self.zeile_rot(7, "kontaktadresse", datei, adresse)
+
+    def test_s1770_ein_wert_im_dateinamen_wird_nicht_gemeldet(self):
+        token = "ghp_" + "a" * 24
+        self.ablegen(f".cache/{token}.eml")
+        rote, meldung = self.rote()
+        self.assertIn("pruefliste_ohne_funde", rote)
+        self.assertNotIn(token, json.dumps(meldung))
 
 
 class AktiveLaeufe(Pruefskript):
@@ -1026,7 +1192,7 @@ RECHNER_2 ={"kennung": "rechner-beispiel-3","betriebssystem": "windows11-wsl2", 
              "stichprobe_n": 5,
              "parallel": 8,  # S-791: MR2 8 Plätze (Wort Gruender 09.12.)
              "laeufe": 2, "warten_s": 60,  # S-796; S-797: 2, der Messrechner hat je Lauf einen Platz
-             "adresse": "konto-beispiel-2@192.0.2.3", "schluesseldatei": "~/.ssh/beispiel2_ed25519"}  # Befund Architekt 9.12. 11:44
+             "adresse": "konto-beispiel-2@192.0.2.3", "schluesseldatei": "~/.ssh/beispiel3_ed25519"}  # S-1770; Befund Architekt 9.12. 11:44
 
 
 class VergabeRechner2(FirmaTest):
@@ -1059,7 +1225,12 @@ class VergabeRechner2(FirmaTest):
 
     def test_vergabe_nimmt_rechner_2_ohne_gueltige_nachweise_nicht(self):
         kennung = RECHNER_2["kennung"]
-        eintrag, modell, zeile = RECHNER_2, self.modell, self.zeile
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        datei = str(Path(ordner.name) / "schluessel-2")
+        Path(datei + ".pub").write_text(PUB + "\n", encoding="utf-8")
+        eintrag, zeile = {**RECHNER_2, "schluesseldatei": datei}, self.zeile
+        modell = {"platforms": {**self.platforms, "messrechner": [eintrag]}}
         skript_sha = hashlib.sha256((PLATTFORMEN / "messrechner" / skript.SKRIPT).read_bytes()).hexdigest()
 
         def am_rechner(name, einrichtung):
@@ -1071,7 +1242,9 @@ class VergabeRechner2(FirmaTest):
                 if argv[-1] != "einrichtung_pruefen":
                     return subprocess.CompletedProcess(argv, 2, json.dumps({"rechner": name, "grund": "unterbefehl_unbekannt"}), "")
                 stand = {"rechner": name, "skript_sha256": skript_sha, "ssh": [{"ok": True, "befund": "ok"}] * 3, "ohne_laufreste": True,
-                         "ohne_zugangsdaten": True, "zugangsdaten": [{"id": "x", "ok": True, "befund": "keine"}], "ergebnis": einrichtung}
+                         "ohne_zugangsdaten": True, "zugangsdaten": [{"id": "x", "ok": True, "befund": "keine"}], "ergebnis": einrichtung,
+                         "schluessel_fingerprint": pruefskript.fingerprint(PUB), "nicht_erlaubt": [], "main": {"ok": True, "befund": "Main nicht erreichbar"},
+                         "pruefliste": [{"zeile": z, "art": a, "ok": True, "funde": []} for z, a in skript.PRUEFLISTE]}
                 return subprocess.CompletedProcess(argv, 0 if einrichtung == "gruen" else 1, json.dumps(stand), "")
             return ssh
 
@@ -1107,7 +1280,7 @@ class ZweitePacht(FirmaTest):
         self.addCleanup(self.rechner.doCleanups)
         platforms = pruefskript.modell_abschnitte.laden(PLATTFORMEN.parent / "model")
         self.eintrag = {**RECHNER_2, "kennung": "WEGWERF-1", "host_schluessel": HOSTKEY, "host_fingerprint": MODELL["messrechner"][0]["host_fingerprint"],
-                        "adresse": "mess@haus.local", "laeufe": 2}
+                        "adresse": "mess@haus.local", "laeufe": 2, "schluesseldatei": self.rechner.datei}
         self.modell = {"platforms": {**platforms, "messrechner": [self.eintrag]}}
         kern.konfiguration_setzen(messlauf_fernvergabe=True)
         with kern.transaktion() as db:

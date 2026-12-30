@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hinweis": "S-403 (G-59; Z-38 A-k20): Daten der Zustandserkennung. Die Schwellen (Minuten) sind Annahmen und gelten, bis Gruender oder der Architekt sie ändert. frist_min null: Die Begründung wartet auf einen Fakt, ohne eigene Frist. frist_aus: Frist je Wartezustand aus uebergaenge_warten.json. Ein Grund, der hier fehlt, rechtfertigt kein Warten. S-471, S-473: Die Frist von etappenlauf_offen und nachmessung zählt ab dem letzten Fortschritt der Messung, ein hängender Lauf fällt auf; etappenlauf_rot und etappenlauf_nacharbeit (Lauf ohne Ergebnis, in seiner Etappe ist eine andere Story offen, die vorankommen kann: weder Entwurf noch Release-Story, vor dem Ziehen nur wenn ziehbar, und in keinem ihrer Produkte vom Merge-Stopp gehalten) warten auf die Nacharbeit und haben keine. S-524, S-539: planlinter_* und messplan_* verlangen eine Handlung, darum 60 Minuten (Annahme) ab Beginn der Sperre laut wartezeiten, danach die Eskalation. S-404: fakt heißt, die Plattform weckt, sobald das Gemerkte nicht mehr vorliegt; reaktionen.neustarts ist die Zahl der Neustarts eines hängenden Laufs je Status und Runde. S-405: Eine stehende Story weckt bei der ersten negativen Prüfung die nächste Rolle; nach negativ_bis_eskalation Prüfungen im Abstand von mindestens pruefabstand_min eskaliert die Plattform an die erste Zeile von eskalation (S-458: Stufen T-PO, E-PO, Stab mit Frist je Stufe; die Rolle löst bus.plattform_senden zum Gegenstand auf). Der Wächter außerhalb des Takts meldet an waechter.an, wenn der Herzschlag älter als herzschlag_max_min ist. S-733 (D-6): wartet_mensch prüft Is-alive nicht (nicht_geprueft), also beginnt dort keine Stufe T-PO, E-PO, Stab; an den Gründer erinnert takt._mensch_erinnern. S-734 (H-17): blockiert prüft Is-alive ebenfalls nicht; seine Frist steht in uebergaenge.json (wartezustaende), kein Code setzt den Zustand bis S-467.",
+  "hinweis": "S-403 (G-59; Z-38 A-k20): Daten der Zustandserkennung. Die Schwellen (Minuten) sind Annahmen und gelten, bis Gruender oder der Architekt sie ändert. frist_min null: Die Begründung wartet auf einen Fakt, ohne eigene Frist. frist_aus: Frist je Wartezustand aus uebergaenge_warten.json. Ein Grund, der hier fehlt, rechtfertigt kein Warten. S-471, S-473: Die Frist von etappenlauf_offen und nachmessung zählt ab dem letzten Fortschritt der Messung, ein hängender Lauf fällt auf; etappenlauf_rot und etappenlauf_nacharbeit (Lauf ohne Ergebnis, in seiner Etappe ist eine andere Story offen, die vorankommen kann: weder Entwurf noch Release-Story, vor dem Ziehen nur wenn ziehbar, und in keinem ihrer Produkte vom Merge-Stopp gehalten) warten auf die Nacharbeit und haben keine. S-524, S-539: planlinter_* und messplan_* verlangen eine Handlung, darum 60 Minuten (Annahme) ab Beginn der Sperre laut wartezeiten, danach die Eskalation. S-404: fakt heißt, die Plattform weckt, sobald das Gemerkte nicht mehr vorliegt; reaktionen.neustarts ist die Zahl der Neustarts eines hängenden Laufs je Status und Runde. S-405: Eine stehende Story weckt bei der ersten negativen Prüfung die nächste Rolle; nach negativ_bis_eskalation Prüfungen im Abstand von mindestens pruefabstand_min eskaliert die Plattform an die erste Zeile von eskalation (S-458: Stufen T-PO, E-PO, Stab mit Frist je Stufe; die Rolle löst bus.plattform_senden zum Gegenstand auf). Der Wächter außerhalb des Takts meldet an waechter.an, wenn der Herzschlag älter als herzschlag_max_min ist. S-733 (D-6): wartet_mensch prüft Is-alive nicht (nicht_geprueft), also beginnt dort keine Stufe T-PO, E-PO, Stab; an den Gründer erinnert takt._mensch_erinnern. S-734 (H-17): blockiert prüft Is-alive ebenfalls nicht; seine Frist steht in uebergaenge.json (wartezustaende), kein Code setzt den Zustand bis S-467. S-1647: Eine vom Konsequenzautomaten gesperrte Story hat keine eigene Frist und keinen Wartegrund in gruende: Es gilt stillstand_min. Außer zurueckgestellt und der Übergabe (frist_min von uebergabe) rechtfertigt nichts ihr Warten, auch kein offener Termin und keine offene Adhoc-Aufgabe ohne lebenden Lauf. sperre: eskalation_ab ist die Stufe, bei der ihre Eskalation beginnt (E-PO, danach Stab, nie der T-PO), sofort eskaliert schon die erste negative Prüfung; alle anderen Stories behalten negativ_bis_eskalation.",
   "schwellen": {"stillstand_min": 10, "pruefabstand_min": 10, "herzschlag_max_min": 15},
   "nicht_geprueft": ["entwurf", "wartet_mensch", "blockiert"],
   "erwartet": {
@@ -12,6 +12,7 @@
     "geprueft_aussen": {"ereignis": "abnehmen", "akteur": "T-PO"}
   },
   "reaktionen": {"neustarts": 1, "negativ_bis_eskalation": 2},
+  "sperre": {"eskalation_ab": "E-PO", "sofort": true},
   "eskalation": [
     {"ziel": "T-PO", "code": "escalation.raise", "fristen": {"planung_min": 30, "umsetzung": "negativ_bis_eskalation", "mensch_min": 1440}},
     {"ziel": "E-PO", "code": "escalation.raise", "fristen": {"planung_min": 30, "umsetzung": "negativ_bis_eskalation", "mensch_min": 1440}},
@@ -46,5 +47,17 @@
     "hauptzweig_reserviert": {"frist_min": null, "fakt": true},
     "konfiguration_ungueltig": {"frist_min": null, "fakt": true},
     "uebergabe": {"frist_min": 10}
+  },
+  "ohne_frist": {
+    "zurueckgestellt": "Die Rückstellung (Verb defer) trägt ihr eigenes Ende; Is-alive wartet, bis sie aufgehoben ist.",
+    "ohne_planung": "Die Story steht in keiner Planung. Wann eine Planung sie aufnimmt, ist nicht festgelegt; geweckt wird am Fakt.",
+    "planung_nicht_freigegeben": "Fakt ist die Freigabe der Planung. Ein offener Freigabeantrag hat seine Frist in uebergaenge_warten.json (freigabe.offen).",
+    "vorgaenger_offen": "Fakt ist das Ende der Vorgängerin; sie hat als eigener Gegenstand ihre Fristen.",
+    "abhaengigkeit_offen": "Fakt ist das Ende des Features, von dem das eigene laut angenommener Abhängigkeit abhängt; seine Stories haben ihre Fristen.",
+    "staffel_fenster_voll": "Fakt ist ein freier Platz im Fenster des gestaffelten Starts; die belegenden Stories haben ihre Fristen.",
+    "etappenlauf_rot": "Der Etappenlauf hat kein Ergebnis; die Story wartet auf die Nacharbeit an einer anderen Story der Etappe, die ihre eigenen Fristen hat.",
+    "etappenlauf_nacharbeit": "Wie etappenlauf_rot: Fakt ist die Nacharbeit an einer anderen Story der Etappe, die ihre eigenen Fristen hat.",
+    "hauptzweig_reserviert": "Fakt ist das Ende der Reservierung. Der Grund gilt nur, solange der Halter das Warten trägt (S-1337); sonst zählt er als abgelaufen.",
+    "konfiguration_ungueltig": "Fakt ist eine gültige Konfiguration des gestaffelten Starts; wann ein Mensch sie berichtigt, ist nicht festgelegt."
   }
 }

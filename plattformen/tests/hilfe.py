@@ -513,8 +513,8 @@ class FirmaTest(unittest.TestCase):
     schaltstand_aus = True  # S-869: False lässt die ausgelieferten Schalter (Werte-Termin 19.12.2026) stehen
 
     def _schaltstand_aus(self):
-        """S-869: Ausgeliefert sind Planlinter, Messplan, Zielphase, Teilfreigabe und Plattformprobe an. Tests anderer Gegenstände gehen vom Zustand
-        aus aus; sie bekommen Kopien der Daten mit ausgeschalteten Schaltern. Die Tests der Gegenstände selbst lesen die Dateien direkt oder setzen
+        """S-869: Ausgeliefert sind Planlinter, Messplan, Teilfreigabe und Plattformprobe an; die Zielphase ist seit S-1750 aus und kann wieder an sein.
+        Tests anderer Gegenstände gehen vom Zustand aus aus; sie bekommen Kopien der Daten mit ausgeschalteten Schaltern. Die Tests der Gegenstände selbst lesen die Dateien direkt oder setzen
         `schaltstand_aus = False`."""
         if not type(self).schaltstand_aus:
             return

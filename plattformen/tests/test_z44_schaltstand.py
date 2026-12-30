@@ -1,6 +1,7 @@
 """Z-44 (S-869): Schaltstand im Gerüst. Die ausgelieferten Dateien tragen die Werte aus dem Werte-Termin des Gründers vom 19.12.2026 (AS-484, Protokoll
 sha256 bf5c2db4…); offen bleibt, was der Gründer ausdrücklich offen ließ. Nichts unter laufzeit/: die zwei schwierigen Schalter stehen nicht in den Vorlagen.
-Die Fälle zu den Grenzwerten stehen in internes Dokument."""
+Die Fälle zu den Grenzwerten stehen in internes Dokument.
+Ausnahme seit S-1750: Die Zielphase steht auf aus (Entscheidung des Gründers vom 27.12.2026)."""
 import json
 import unittest
 from pathlib import Path
@@ -35,7 +36,7 @@ class Schalter(unittest.TestCase):
 
     def test_messplan_zielphase_teilfreigabe_an(self):
         self.assertEqual(laden(PLATTFORMEN / "messplan.json")["tor"], "an")
-        # S-1629: Das öffentliche Paket liefert P1 aus; „an“ im Arbeitsrepo prüft internes Dokument.
+        # S-1629: Das öffentliche Paket liefert P1 aus; den Stand im Arbeitsrepo (an oder aus, S-1678; heute aus, S-1750) prüft internes Dokument.
         self.assertIn(laden(PLATTFORMEN / "zielphase.json")["schalter"], ("an", "aus"))
         self.assertEqual(laden(PLATTFORMEN / "teilfreigabe.json")["schalter"], "an")
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""SPOT-Linter für model/ (Phase 0, Entwurf aus dem Fable-Auftrag 2026-10-31). Regeln: model/README.md LR1–LR28 (Teilmenge: LR1–LR5, LR7–LR9, LR11–LR28; umbenannt, weil L0–L4 Autonomiestufen sind).
+"""SPOT-Linter für model/ (Phase 0, Entwurf aus dem Fable-Auftrag 2026-10-31). Regeln: model/README.md LR1–LR28 (Teilmenge: LR1–LR5, LR7–LR9, LR11–LR28, dazu hier LR29–LR36; umbenannt, weil L0–L4 Autonomiestufen sind).
 Aufruf aus der Repo-Wurzel: python3 -I operator/uebergabe/linter/lint_model.py .   Exit 0 = grün, 1 = Befunde. Negativtest (10 eingebaute Fehler, alle gefunden) lief im Scratch; als Test-Fixture nachzubauen.
 Mit --konfiguration <pfad> zusätzlich eine Konfiguration auf Handwerte prüfen (LR31), mit --produkt <name>=<ordner> (mehrfach) zusätzlich die Pfadmuster der
 Fachreviews eines anderen Produkts gegen dessen Repo (LR24), mit --regeln <datei> (höchstens einmal) zusätzlich die Fachreviews aus dem Laufbetrieb
 (`./firma produkt regeln`, JSON-Liste aus {id, produkt, pfade}, S-514); ein anderer Aufruf endet mit Exit 2.
 S-683: Ein Import prüft nichts und beendet den Prozess nicht. `main(argumente)` führt einen Lauf aus, gibt wie der Befehl aus und liefert den Exit-Code; jeder
 Aufruf beginnt ohne Befunde. Die Listen auf Modulebene lesen Plattform und Tests aus dem Quelltext (ast), sie bleiben dort als feste Werte."""
-import sys, re, glob, os, ast, fnmatch, json, plistlib
+import sys, re, glob, os, ast, fnmatch, json, plistlib, datetime
 from xml.etree import ElementTree
 import yaml
 
@@ -97,6 +97,20 @@ UNIT_VARIABLEN = {UNIT_TAKT: {"PATH": None, "PYTHONUNBUFFERED": "1", "COASE_DIEN
 UNIT_PATH_ANFANG = {UNIT_TAKT: "{{CLAUDE_BIN_DIR}}:"}
 UNIT_PLATZHALTER = {"{{FIRMA}}", "{{CLAUDE_BIN_DIR}}"}
 UNIT_ENVIRONMENT = re.compile(r"([A-Z_][A-Z0-9_]*)=([^\s\"']+)")
+
+
+# LR36 (S-1495, Vorlage v0.4 k1): das Dienstleisterregister. Die Klassen und Menschen stehen hier; plattformen/dienstleister.py liest das Register nur.
+RICHTLINIE = "policies/security-policy.md"
+DIENSTLEISTER_PFLICHT = ("id", "art", "faehigkeiten", "preis_je_einheit", "datenklasse_max", "responsible_human", "agb_pruefung", "subprozessor_freigabe",
+                         "kundenmitteilung", "hosts", "kontakte")
+DIENSTLEISTER_PFLICHT_JE_ART = {"modell": ("hersteller", "modell", "namen", "konto_ohne_training", "hersteller_limit_eur"),
+                                "partner_kanal": ("kanal", "vertrag", "team")}
+DIENSTLEISTER_KLASSEN = ("oeffentlich", "intern-unkritisch")  # `gesperrt` geht nie hinaus und ist darum keine Obergrenze
+DIENSTLEISTER_MENSCHEN = ("gruender", "sparring")
+DIENSTLEISTER_OHNE_KUNDEN = "keine Kunden betroffen"
+DIENSTLEISTER_KONTAKTE_VERMERK = "gepflegt"
+DIENSTLEISTER_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+DIENSTLEISTER_HOST = re.compile(r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
 
 
 # LR32 (S-493, Z-38 A-k27, N-13): Teams, ohne die das Modell nicht gültig ist, mit ihrer Einheit. Sie stehen im Modell, nicht nur im Laufzeit-Overlay.
@@ -252,6 +266,119 @@ def unit_befunde(ordner):
                 rest = re.sub("|".join(map(re.escape, sorted(UNIT_PLATZHALTER))), "", wert)
                 if "{" in rest or "}" in rest: befunde.append(f"{datei}: unbekannter Platzhalter in {schluessel}={wert}")
                 if any(z in rest for z in "~$%"): befunde.append(f"{datei}: ~, $ oder % in {schluessel}={wert}, systemd ersetzt sie nicht wie die Shell")
+    return befunde
+
+
+def _ist_text(wert):
+    return isinstance(wert, str) and bool(wert.strip())
+
+
+def _ist_datum(wert):
+    """JJJJ-MM-TT, als Datum (so liest es YAML) oder als Text. Ein Zeitpunkt ist kein Datum."""
+    if isinstance(wert, str):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", wert): return False
+        try: datetime.date.fromisoformat(wert)
+        except ValueError: return False
+        return True
+    return type(wert) is datetime.date
+
+
+def _ist_textliste(wert):
+    return isinstance(wert, list) and bool(wert) and all(_ist_text(x) for x in wert)
+
+
+def _ist_positiv(wert):
+    return isinstance(wert, (int, float)) and not isinstance(wert, bool) and 0 < wert < float("inf")
+
+
+def subprozessoren_absatz(richtlinie):
+    """Der Punkt 9 (Subprozessoren) der Sicherheitsrichtlinie samt Folgezeilen; "" wenn es ihn nicht gibt."""
+    absatz = []
+    for zeile in richtlinie.splitlines():
+        if absatz and re.match(r"\s*(\d+\.\s|#)", zeile): break
+        if absatz or re.match(r"9\.\s", zeile): absatz.append(zeile)
+    return "\n".join(absatz)
+
+
+def dienstleister_einheiten_befunde(inhalt, einheiten):
+    """LR36 (S-1500, Vorlage v0.4 k2): Befunde zu model/dienstleister_einheiten.yaml (`einheiten` sind die Kennungen aus model/units/)."""
+    name = "model/dienstleister_einheiten.yaml"
+    if not isinstance(inhalt, dict) or set(inhalt) != {"einheiten", "offene_teilauftraege_je_dienstleister"} or not isinstance(inhalt.get("einheiten"), list):
+        return [f"{name}: erwartet genau einheiten (Liste) und offene_teilauftraege_je_dienstleister"]
+    befunde = [f"{name}: Einheit {e} unbekannt oder nicht zulässig" for e in inhalt["einheiten"] if not isinstance(e, str) or e == "O" or e not in einheiten]
+    hoechstens = inhalt["offene_teilauftraege_je_dienstleister"]
+    if type(hoechstens) is not int or hoechstens < 1:
+        befunde.append(f"{name}: offene_teilauftraege_je_dienstleister ist keine ganze Zahl ab 1")
+    return befunde
+
+
+def dienstleister_befunde(register, richtlinie, teams):
+    """LR36 (S-1495, Vorlage v0.4 k1): Befunde zu model/dienstleister.yaml (`register` ist der gelesene Inhalt, `richtlinie` der Text der
+    Sicherheitsrichtlinie, `teams` die Kennungen aus model/teams/), je Text ohne Präfix LR36. Unbekanntes wird verweigert, auch ein fremdes Feld: So steht
+    weder eine Adresse noch ein Sperrzustand im Repo."""
+    if not isinstance(register, dict) or set(register) != {"dienstleister"} or not isinstance(register.get("dienstleister"), list):
+        return ["model/dienstleister.yaml: erwartet genau den Schlüssel dienstleister mit einer Liste"]
+    befunde, gesehen = [], set()
+    absatz = subprozessoren_absatz(richtlinie)
+    for nr, e in enumerate(register["dienstleister"], 1):
+        if not isinstance(e, dict):
+            befunde.append(f"Eintrag {nr}: kein Verzeichnis"); continue
+        kennung = e.get("id")
+        name = f"Dienstleister {kennung if _ist_text(kennung) else f'(Eintrag {nr})'}"
+        def f(text, name=name): befunde.append(f"{name}: {text}")
+        art = e.get("art")
+        if not isinstance(art, str) or art not in DIENSTLEISTER_PFLICHT_JE_ART:
+            f(f"art fehlt oder unbekannt ({art}), erlaubt: {', '.join(DIENSTLEISTER_PFLICHT_JE_ART)}")
+        je_art = DIENSTLEISTER_PFLICHT_JE_ART.get(art if isinstance(art, str) else "", ())
+        pflicht = (*DIENSTLEISTER_PFLICHT, *je_art)
+        for feld in pflicht:
+            if e.get(feld) is None or e.get(feld) == "" or e.get(feld) == [] or e.get(feld) == {}: f(f"Pflichtfeld {feld} fehlt")
+        if je_art:
+            for feld in sorted(map(str, set(e) - set(pflicht))): f(f"unbekanntes Feld {feld}")
+        da = {feld: e[feld] for feld in pflicht if e.get(feld) not in (None, "", [], {})}
+        if "id" in da:
+            if not isinstance(kennung, str) or not DIENSTLEISTER_ID.fullmatch(kennung): f("id hat nicht die Form [a-z0-9][a-z0-9-]*")
+            elif kennung in gesehen: f("id doppelt")
+            else: gesehen.add(kennung)
+        for feld in ("faehigkeiten", "namen"):
+            if feld in da and not _ist_textliste(da[feld]): f(f"{feld} ist keine Liste von Texten")
+        for feld in ("hersteller", "modell", "kanal"):
+            if feld in da and not _ist_text(da[feld]): f(f"{feld} ist kein Text")
+        preis = da.get("preis_je_einheit")
+        if preis is not None and not (_ist_text(preis) or _ist_positiv(preis) or (type(preis) in (int, float) and preis == 0)):
+            f("preis_je_einheit ist weder Text noch Zahl ab 0")
+        if "datenklasse_max" in da and da["datenklasse_max"] not in DIENSTLEISTER_KLASSEN:
+            f(f"datenklasse_max: unbekannte Klasse {da['datenklasse_max']}, erlaubt: {', '.join(DIENSTLEISTER_KLASSEN)}")
+        if "responsible_human" in da and da["responsible_human"] not in DIENSTLEISTER_MENSCHEN:
+            f(f"responsible_human ist {da['responsible_human']}, erlaubt: {', '.join(DIENSTLEISTER_MENSCHEN)}")
+        agb = da.get("agb_pruefung")
+        if agb is not None and not (isinstance(agb, dict) and set(agb) == {"datei", "datum", "pruefer"}
+                                    and _ist_text(agb["datei"]) and _ist_datum(agb["datum"]) and _ist_text(agb["pruefer"])):
+            f("agb_pruefung braucht genau datei, datum (JJJJ-MM-TT) und pruefer")
+        if "subprozessor_freigabe" in da and not _ist_datum(da["subprozessor_freigabe"]): f("subprozessor_freigabe ist kein Datum JJJJ-MM-TT")
+        kunde = da.get("kundenmitteilung")
+        if kunde is not None and not (isinstance(kunde, dict) and _ist_datum(kunde.get("datum"))
+                                      and ((set(kunde) == {"datum", "verweis"} and _ist_text(kunde["verweis"]))
+                                           or (set(kunde) == {"datum", "vermerk"} and kunde["vermerk"] == DIENSTLEISTER_OHNE_KUNDEN))):
+            f(f"kundenmitteilung braucht datum (JJJJ-MM-TT) und genau verweis oder vermerk „{DIENSTLEISTER_OHNE_KUNDEN}“")
+        hosts = da.get("hosts")
+        if hosts is not None and not (_ist_textliste(hosts) and all(DIENSTLEISTER_HOST.fullmatch(h) for h in hosts)):
+            f("hosts ist keine Liste ganzer Hostnamen (ohne Schema, Pfad, Port und *)")
+        if "kontakte" in da and da["kontakte"] != DIENSTLEISTER_KONTAKTE_VERMERK:
+            f(f"kontakte ist nur der Vermerk „{DIENSTLEISTER_KONTAKTE_VERMERK}“; Adressen und Konten stehen nur in der DB")
+        if art == "modell":
+            if "konto_ohne_training" in da and da["konto_ohne_training"] is not True: f("konto_ohne_training ist nicht true")
+            if "hersteller_limit_eur" in da and not _ist_positiv(da["hersteller_limit_eur"]): f("hersteller_limit_eur ist nicht größer 0")
+        if art == "partner_kanal":
+            vertrag = da.get("vertrag")
+            if vertrag is not None and not (isinstance(vertrag, dict) and set(vertrag) == {"verweis", "sha256"} and _ist_text(vertrag["verweis"])
+                                            and isinstance(vertrag["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", vertrag["sha256"])):
+                f("vertrag braucht genau verweis und sha256 (64 Hexzeichen)")
+            if "team" in da and da["team"] not in list(teams): f(f"team {da['team']} unbekannt")
+        # Nennung in der Sicherheitsrichtlinie: wörtlich der Hersteller (modell) oder die id (partner_kanal); „Werkzeuganbieter laut Liste“ genügt nicht.
+        feld = {"modell": "hersteller", "partner_kanal": "id"}.get(art if isinstance(art, str) else "")
+        if feld and _ist_text(da.get(feld)) and not re.search(rf"(?<![\w-]){re.escape(da[feld])}(?![\w-])", absatz):
+            f(f"{feld} {da[feld]} steht nicht wörtlich in {RICHTLINIE} Nr. 9")
     return befunde
 
 
@@ -977,7 +1104,27 @@ def main(argumente=None):
     if KONFIGURATION is not None:
         _konfiguration_pruefen(KONFIGURATION, "Konfiguration (--konfiguration)")
 
-    # LR35 (OPL-345, S-1316): Jede E16-Kennung ist höchstens einmal als Tabellenzeile unter decisions/ (samt Unterordnern) vergeben. Vergeben ist sie, wo sie in
+    # LR36 (S-1495): Dienstleisterregister. Pflicht dort, wo das Modul liegt, das es liest; eine Kopie nur mit model/ (Tests des Linters) hat es nicht.
+    _register_pfad = f"{M}/dienstleister.yaml"
+    if os.path.isfile(_register_pfad):
+        try:
+            _richtlinie_pfad = os.path.join(ROOT, RICHTLINIE)
+            _richtlinie = ""
+            if os.path.isfile(_richtlinie_pfad):
+                with open(_richtlinie_pfad, encoding="utf-8") as fh: _richtlinie = fh.read()
+            for text in dienstleister_befunde(load(_register_pfad), _richtlinie, teams): F("LR36", text)
+        except (OSError, ValueError, yaml.YAMLError) as e:  # ValueError: auch ein unmögliches Datum
+            F("LR36", f"model/dienstleister.yaml: nicht lesbar ({type(e).__name__})")
+    elif os.path.isfile(os.path.join(ROOT, "plattformen", "dienstleister.py")):
+        F("LR36", "model/dienstleister.yaml fehlt")
+    _einheiten_pfad = f"{M}/dienstleister_einheiten.yaml"  # S-1500: die für Teilaufträge zugelassenen Einheiten
+    if os.path.isfile(_einheiten_pfad):
+        try:
+            for text in dienstleister_einheiten_befunde(load(_einheiten_pfad), units): F("LR36", text)
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            F("LR36", f"model/dienstleister_einheiten.yaml: nicht lesbar ({type(e).__name__})")
+
+    # LR35 (OPL-345, S-1316):Jede E16-Kennung ist höchstens einmal als Tabellenzeile unter decisions/ (samt Unterordnern) vergeben. Vergeben ist sie, wo sie in
     # der ersten Zelle einer Zeile steht; Verweise im Text und in späteren Zellen zählen nicht. Fehlt decisions/, läuft os.walk leer: kein Befund.
     _e16 = {}
     for _ordner, _unter, _dateien in os.walk(os.path.join(ROOT, "decisions")):

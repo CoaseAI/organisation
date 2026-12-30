@@ -178,6 +178,11 @@ class Abgewiesen(Raum):
     def test_beschreibbares_dateisystem(self):
         self.abgewiesen(Fake(schreibbar_ausserhalb=True), "dateisystem_beschreibbar")
 
+    def test_gruener_lauf_reicht_die_zahl_der_meldung_weiter(self):
+        """S-1728: Daraus belegt `messlauf.uebersprungen_belegt` 0 Übersprünge."""
+        ergebnis = self.lauf(Fake())
+        self.assertEqual((ergebnis["ergebnis"], ergebnis["uebersprungen"]), ("gruen", 0))
+
     def test_uebersprungene_tests(self):
         self.abgewiesen(Fake(uebersprungen=1), "uebersprungene_tests")
 

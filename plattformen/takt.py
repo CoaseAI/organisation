@@ -49,8 +49,10 @@ Weckruf; bleibt danach eine Lücke, gehen Systemnachrichten an Stab und Gruender
 S-404 (A-k20): Nach der Auswahl der Läufe reagiert Is-alive (`is_alive_wecken.reagieren`): Weckruf mit Absender `plattform`, sobald der Fakt da ist, auf den
 eine Story wartete; hängende Läufe beendet er und weckt einmal für den Neustart. Bei Notbremse oder Kontingent-Pause merkt er nur.
 """
+import functools
 import json
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -59,14 +61,17 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ablaufgraph
 import adhoc
+import anfrage_vertraulich
 import aussen
 import backlog
 import buchung
+import buendelvorschlag
 import bus
 import controlling
 import detail
@@ -79,6 +84,7 @@ import integration
 import is_alive
 import is_alive_wecken
 import kern
+import kernbudget
 import konsequenzautomat
 import lastschreiber
 import launcher
@@ -117,6 +123,8 @@ TAKT_SPERRE = "takt"
 # S-421 (Z-38 A-k18): Die Taktsperre eines Durchgangs fällt nach TAKT_SPERRE_PERIODEN Taktperioden ohne Herzschlag ihres Halters. Eine Taktperiode ist die
 # Standardpause des Dauerlaufs; `--pause` ändert sie nicht, sonst fiele die Sperre bei kurzer Pause unter dem Herzschlag weg.
 TAKT_PERIODE_S = 60
+PROFIL_AB_S = 60  # S-1720: Der Dauerlauf schreibt die Abschnitte eines Durchgangs, der länger dauert
+PROFIL_ABSCHNITTE = ("vorbereitung", "faellige_arbeit", "auswahl", "meldungen", "laeufe")  # in der Reihenfolge des Durchgangs, ohne die von Is-alive
 TAKT_SPERRE_PERIODEN = 2
 TAKT_SPERRE_FRIST_S = TAKT_SPERRE_PERIODEN * TAKT_PERIODE_S
 TAKT_SPERRE_HERZSCHLAG_S = TAKT_PERIODE_S // 2  # drei Schläge dürfen scheitern, etwa an einer belegten Datenbank
@@ -138,6 +146,7 @@ BLEIBEN = ("rueckgabe:", "runden:", "budget:", "zielbudget:", "einwand:", "fachr
            "pruefzelle_fehlt:", "aussen_messbar:", "aussen_verworfen:",  # Zähler, die nicht an einer einzelnen fälligen Arbeit hängen; die letzten drei: Prüfung zu 0.13.0
            "gitobjekte:",  # Nachprüfung zu 0.13.0, N-1 (`integration.OBJEKTE_MARKE`)
            "fsckzeit:", "repack:",  # S-672: Folge der Zeitlimits von fsck und Tag des letzten `git repack -d` je Produkt
+           "buendelvorschlag:",  # S-1727 (`buendelvorschlag.MARKE`): je Zusammensetzung genau eine Meldung, dauerhaft
            "nebenher:", "tagesblatt:",  # 0.15.0, Vertrag (`_nebenher`) und Baustein d
            systemblick.MARKE,  # 0.16.0, Baustein 2: Weckruf je Planung und Einheit, fällig bis zum gezählten Lauf
            zielblick.MARKE,  # 0.16.6, OPL-51 (E-3, Befund 6): Weckruf je Planung, Etappe und Einheit, fällig bis zum gezählten Lauf
@@ -201,7 +210,15 @@ WARTEFRIST_DATEN = "uebergaenge_warten:ungueltig"  # Nachbesserung S-735 (dritte
 BLEIBEN = BLEIBEN + (WARTEFRIST_MARKE,)
 EINGANG_BUENDEL_MARKE = "eingang_buendel:"  # S-1314: `eingang_buendel:<Agent>`, Zustand = Zeitpunkt des letzten gezählten Eingangslaufs
 EINGANG_BUENDEL_MINUTEN = 60
-BLEIBEN = BLEIBEN + (EINGANG_BUENDEL_MARKE,)
+EINGANG_GESEHEN_MARKE = "eingang_gesehen:"  # S-1647: `eingang_gesehen:<Agent>`, Zustand = Nachrichten des letzten gezählten Eingangslaufs
+BLEIBEN = BLEIBEN + (EINGANG_BUENDEL_MARKE, EINGANG_GESEHEN_MARKE)
+# S-1666: tägliche Mahnung (`_mahnen`), Marke mahnung:<Gegenstand>, zugleich der Vorgang ihrer Nachrichten. `_mahnen` räumt sie selbst. Fristen und
+# Empfänger sind Daten (mahnfristen.json).
+MAHNUNG_MARKE = eskalation.MAHNUNG + ":"
+MAHNFRISTEN = Path(__file__).with_name("mahnfristen.json")
+MAHN_FAELLE = ("ziel_angehalten", "feature_abnahme", "messschritt", "ziel_abnahme")
+MAHN_EMPFAENGER = ("Stab", "E-PO", "gruender", "architekt", "messender", "bediener")
+BLEIBEN = BLEIBEN + (MAHNUNG_MARKE,)
 
 
 # 0.15.0, Baustein b (B9): Committen und Einarbeiten nur über die Werkzeuge der Plattform; git im Bash nur lesend (Guard, `git_schreiben_ueber_werkzeug`).
@@ -210,7 +227,9 @@ GIT_HINWEIS = ("Committen nur mit dem Werkzeug `commit_erstellen` (eintrag_id {s
                "Den Hauptzweig arbeitest du nicht selbst ein, auch nicht vor dem fertigen Bericht: Das tut die Plattform in der Merge-Queue. Du arbeitest ihn "
                "nur nach einer Rückgabe, deren Text es verlangt, ein, nie bei geändertem Stand oder `objekte_unecht`: `einarbeiten_anfordern` mit quelle "
                "main; bei einem Konflikt löse die Marken in den Dateien mit Edit, dann `commit_erstellen` (schließt mit zwei Eltern ab); danach berichtest "
-               "du neu. Sollst du laut Rückgabetext zuerst den Arbeitsbaum prüfen, tust du das. Verweigert ein Werkzeug, umgehst du es nicht, sondern meldest es.")
+               "du neu. Sollst du laut Rückgabetext zuerst den Arbeitsbaum prüfen, tust du das. Verweigert ein Werkzeug, umgehst du es nicht, sondern meldest es. "
+               "Ausnahme: Ist ein voller Lauf am eigenen Commit aus einem Grund der Umgebung rot (zum Beispiel sandbox_fehlt) und der Hauptzweig inzwischen "
+               "weiter, arbeitet der Umsetzer ihn ohne Rückgabe ein und misst den neuen Commit voll.")
 
 
 def _auftrag_ut(story, fortsetzung=None):
@@ -280,6 +299,12 @@ def _auftrag_antrag(story, antraege):
     return (f"Story {story}: Die Abnahme ist gesperrt, offen ist {', '.join(a['id'] for a in antraege)} (Kriterienantrag, `lesen` mit abschnitt kriterium_antraege). In der Prüfung nimmt ihn "
             "niemand an. Beende ihn: zurückziehen mit `kriterium_ablehnen` und Grund, oder die Story mit `zurueckgeben` zurückgeben, dann entscheiden die "
             "Zustimmenden. Einen Antrag, der als Freigabe bei Gruender liegt, entscheidet er. Nimm in diesem Lauf nicht ab, solange ein Antrag offen ist.")
+
+
+def _auftrag_buendel(story, buendel):
+    return (f"Story {story}: Sie steckt unverändert im abgenommenen Bündel {buendel}, dessen Fachreview sie je Kriterium beurteilt. Schließe sie mit "
+            f"`buendel_schliessen` (eintrag_id {story}, buendel {buendel}); es gibt keinen neuen Messlauf. Misst du selbst ein Kriterium, übergib es in "
+            "`messungen`. Eine Verweigerung nennt, was fehlt; beende den Lauf dann mit dem Grund.")
 
 
 def _auftrag_po(story, db=None):
@@ -563,7 +588,7 @@ def _halt_meldung(db, eintrag):
         return {"meldung": lage + (f"T-PO: Lies die letzten Läufe und entscheide. Zum Fortsetzen buchst du mit `entscheidung_buchen` eine Entscheidung, die {kennung} nennt, "
                                    f"und rufst `fortsetzen` mit ihr; {wirkung} (noch {rest} von {backlog.FORTSETZEN_MAX}). Sonst schneidest du anders oder eskalierst. "
                                    f"Danach setzt Gruender fort: {gruender}.")}
-    return {"meldung": lage + (f"Der T-PO setzt nicht fort (höchstens {backlog.FORTSETZEN_MAX}, VZ-7). Gruender oder das Sparring entscheidet: fortsetzen mit {gruender}, "
+    return {"meldung": lage + (f"Der T-PO setzt nicht mehr fort, seine Fortsetzungen sind verbraucht (höchstens {backlog.FORTSETZEN_MAX}, VZ-7). Gruender oder das Sparring entscheidet: fortsetzen mit {gruender}, "
                                f"anders schneiden lassen, eskalieren oder verwerfen: `./firma verwerfen {kennung} --grund \"…\" --mensch gruender` (Eintrag 048)."),
             "eskalieren": True}  # S-459 (k9-Eskalation, A-k9): an die Staffel aus S-458 statt an Gruender
 
@@ -762,6 +787,12 @@ def faellige_arbeit(m=None, messlauf_slots=False):
                                       story=kennung, zustand=_zustand(eintrag)))
             elif status in GIT_STUFEN and (unsicher := _git_unsicher(kennung)):  # Härtung zu 054: vor jedem git des Takts für diese Story
                 uebersprungen += unsicher
+            elif status in backlog.BUENDEL_VON and (weg := backlog.buendel_weg(db, eintrag, prueflauf.koepfe(kennung), m)) is not None:  # S-1728
+                if weg[1]:
+                    uebersprungen.append({"gegenstand": kennung, "grund": "buendel_schliessen_wartet", "buendel": weg[0], "wartet": weg[1]})
+                else:
+                    arbeit.append(_arbeit("abnahme", weckregeln.sitz(m, team, "abnahme"), kennung, _auftrag_buendel(kennung, weg[0]), story=kennung,
+                                          zustand=f"{_zustand(eintrag)}|buendel|{weg[0]}"))
             elif (rot := _nachmessung_rot(db, m, eintrag, team, uebersprungen)) is not None:  # S-471
                 if rot:
                     arbeit.append(rot)
@@ -943,6 +974,7 @@ def faellige_arbeit(m=None, messlauf_slots=False):
         if messlauf_slots:
             # S-227 (S-O4.3): abgekoppelt laufen Zustimmungsläufe über denselben Arbeiterweg wie Messläufe, je freiem Sandbox-Slot einer (die Slots teilen sich
             # beide Arten); Zustimmungsläufe zuerst, den Rest bekommen die Messläufe. Das Tor `_tests_vor_zustimmung` bleibt unverändert.
+            # S-1709: Die Slots sind die Plätze auf Main; `naechste` gibt darüber hinaus fernfähigen Läufen die freien Plätze der Messrechner.
             frei = max(0, messlauf.freie_slots(db) - len(zustimmung.laufende(db)))
             for lauf in zustimmung.testlaeufe_naechste(db, frei):
                 arbeit.append(_arbeit("zustimmungslauf", "", f"zustimmungslauf:{lauf['id']}", "", zustand=f"{lauf['id']}|{prueflauf.infra_stand(m)}", lauf=lauf["id"]))
@@ -954,7 +986,7 @@ def faellige_arbeit(m=None, messlauf_slots=False):
             if lauf:
                 arbeit.append(_arbeit("zustimmungslauf", "", f"zustimmungslauf:{lauf['id']}", "", zustand=f"{lauf['id']}|{prueflauf.infra_stand(m)}", lauf=lauf["id"]))
             else:  # Eintrag 054: nur ohne fälligen Zustimmungslauf, nie beide in einem Durchgang
-                for mess in messlauf.naechste(db, 1):
+                for mess in messlauf.naechste(db, 1)[:1]:  # S-1709: freie Messrechner lieferten sonst mehr als einen
                     arbeit.append(_arbeit("messlauf", "", f"messlauf:{mess['id']}", "", zustand=f"{mess['id']}|{prueflauf.infra_stand(m)}", messlauf=mess["id"]))
     arbeit, aus = weckregeln.anwenden(m, arbeit)  # S-418: Nur was die Weck-Tabelle weckt; vor dem Streichen der Nachbestellung, ein abgeschalteter Eingang deckt sie nicht.
     uebersprungen += aus
@@ -1630,14 +1662,32 @@ def _gelaufen(eintrag, antwort):
         with kern.transaktion() as db:
             db.execute("INSERT OR REPLACE INTO takt_versuche (schluessel, zustand, anzahl, gemeldet) VALUES (?, ?, 0, 0)",
                        (EINGANG_BUENDEL_MARKE + eintrag["agent"], kern.jetzt_iso()))
+            db.execute("INSERT OR REPLACE INTO takt_versuche (schluessel, zustand, anzahl, gemeldet) VALUES (?, ?, 0, 0)",
+                       (EINGANG_GESEHEN_MARKE + eintrag["agent"], eintrag["zustand"]))
+
+
+def _neue_sperre_im_eingang(db, eintrag):
+    """S-1647 (k1 b): Liegt in diesem Lauf ein Auftrag zu einer gesperrten Story, den noch kein gezählter Eingangslauf sah? Dann keine Wartezeit; ein schon
+    gesehener Auftrag bleibt gebündelt, so entsteht keine Weckschleife."""
+    gesehen = db.execute("SELECT zustand FROM takt_versuche WHERE schluessel = ?", (EINGANG_GESEHEN_MARKE + eintrag["agent"],)).fetchone()
+    neu = set(eintrag["zustand"].split(",")) - set(gesehen["zustand"].split(",") if gesehen else ())
+    for n in db.execute("SELECT id, vorgang FROM nachrichten WHERE an = ? AND status = 'offen' AND von = ? AND code = ?",
+                        (eintrag["agent"], konsequenzautomat.ABSENDER, bus.AUFTRAG)).fetchall():
+        story = db.execute("SELECT * FROM eintraege WHERE id = ? AND ebene = 'story'", (n["vorgang"],)).fetchone() if n["id"] in neu else None
+        if story is not None and konsequenzautomat.sperrlage(db, story):
+            return True
+    return False
 
 
 def _eingang_gebuendelt(eintrag):
     """S-1314 (Punkt 2): Sind alle offenen Nachrichten des Agenten Meldungen der Plattform, startet höchstens ein Eingangslauf je EINGANG_BUENDEL_MINUTEN. Eine
-    offene Nachricht eines anderen Absenders hebt das auf. Liest nur. Checked by: tests/test_durchfluss.py (EingangBuendeln)."""
+    offene Nachricht eines anderen Absenders hebt das auf, ebenso ein neuer Auftrag zu einer gesperrten Story (`_neue_sperre_im_eingang`). Liest nur.
+    Checked by: tests/test_durchfluss.py (EingangBuendeln), tests/test_gesperrt_frist.py (B_SelberTakt)."""
     with kern.lesen() as db:
         zeile = db.execute("SELECT zustand FROM takt_versuche WHERE schluessel = ?", (EINGANG_BUENDEL_MARKE + eintrag["agent"],)).fetchone()
         if zeile is None or kern.jetzt() - kern.zeit_lesen(zeile["zustand"]) >= timedelta(minutes=EINGANG_BUENDEL_MINUTEN):
+            return False
+        if _neue_sperre_im_eingang(db, eintrag):
             return False
         absender = sorted(bus.PLATTFORM_ABSENDER)
         return db.execute(f"SELECT 1 FROM nachrichten WHERE an = ? AND status = 'offen' AND von NOT IN ({','.join('?' * len(absender))}) AND {bus.MIT_JOURNAL}",
@@ -1764,9 +1814,10 @@ def _einarbeiten_frei(db, eintrag):
 
 @kern.antwortet
 def _einarbeiten(eintrag):
-    """Block 6 (Eintrag 060): Schritt `einarbeiten` ohne Modell. In einer Transaktion, die gegen Abnahme, Prüfungen und Rückgaben serialisiert, prüft
-    `integration.einarbeiten` alles neu und arbeitet ein oder gibt wie bisher zurück. Scheitert etwas nach einem Merge (Datenbank, Nachweis, Commit),
-    nimmt `integration.einarbeitung_zuruecksetzen` die Merges hier zurück, nach dem Rollback. Unter STOP verweigert er (`stop`), wie der Prüflauf.
+    """Block 6 (Eintrag 060): Schritt `einarbeiten` ohne Modell. `integration.einarbeiten_ohne_sperre` rechnet und mergt ohne Schreibtransaktion (S-1784);
+    in der Transaktion, die gegen Abnahme, Prüfungen und Rückgaben serialisiert, wird nur der Stand verglichen und gebucht. Scheitert etwas nach einem Merge
+    (geänderter Stand, Datenbank, Nachweis, Commit), nimmt `integration.einarbeitung_zuruecksetzen` die Merges hier zurück. Unter STOP verweigert er
+    (`stop`), wie der Prüflauf.
     Blinde Prüfung zu Block 6 (M1): Läuft an der Story ein Lauf oder hat ihr Claim-Inhaber gerade einen Lauf (etwa `eingang`, er darf in jedem Arbeitsbaum
     git rufen), verweigert er `laeuft`, ohne git; `einmal` startet den Schritt allein, vor den Blöcken mit Läufen. S-712 verengt das: Ein Lauf des
     Claim-Inhabers an einer anderen Story mit eigenem Claim und Arbeitsbaum hält nicht an (`_einarbeiten_frei`); committen und einarbeiten kann er an der
@@ -1780,9 +1831,7 @@ def _einarbeiten(eintrag):
     befunde = integration.objekte_vorab((a["produkt"] for a in alt), "takt")
     erledigt = []
     try:
-        with kern.transaktion() as db:
-            jetzt = _einarbeiten_frei(db, eintrag)
-            ergebnis = integration.einarbeiten(db, jetzt, erledigt, befunde)
+        ergebnis = integration.einarbeiten_ohne_sperre(eintrag["gegenstand"], lambda db: _einarbeiten_frei(db, eintrag), erledigt, befunde)
     except BaseException:
         integration.einarbeitung_zuruecksetzen(erledigt)
         raise
@@ -2084,6 +2133,8 @@ def _aussen_erinnern(m):
                     continue
                 if (architekt or beim_gruender) and stufe != "bediener":  # S-472: Wartet der Schritt auf den Architekten, geht nichts an den E-PO oder den Stab
                     continue
+                if _mahnung_heute(db, zeile["id"]):  # S-1666 (k2): morgen
+                    continue
                 an = bediener if stufe == "bediener" else (e_po.get(zeile["einheit"] or "") or "stabs-agent")
                 db.execute("INSERT INTO takt_versuche (schluessel, zustand, anzahl, gemeldet) VALUES (?, '', 1, 0)", (schluessel,))
                 if stufe == "bediener":
@@ -2094,6 +2145,244 @@ def _aussen_erinnern(m):
                             "darauf. Prüfe, ob die Arbeit ohne ihn weitergehen kann (anders schneiden) oder ob du Gruender mit `code_senden` daran erinnerst.")
                 nachricht = bus.systemnachricht(db, "takt", an, "info.system.notice" if architekt else bus.meldung_code(an), zeile["id"], text)
                 kern.nachweis("takt.aussen_erinnert", {"id": zeile["id"], "bezug": zeile["bezug"], "an": an, "stunden": grenze, "nachricht": nachricht}, akteur="takt", db=db)
+
+
+def mahnfristen(pfad=None):
+    """S-1666: Fristen und Empfänger der Mahnungen aus `mahnfristen.json`, geprüft. Eine ungültige Datei wirft ValueError, ergänzt wird nichts."""
+    daten = json.loads(Path(pfad or MAHNFRISTEN).read_text(encoding="utf-8"))
+    anzahl = daten.get("tagesmahnungen")
+    faelle, hindernisse = daten.get("faelle") or {}, daten.get("hindernisse") or {}
+
+    def zahl(wert):
+        return isinstance(wert, int) and not isinstance(wert, bool) and wert > 0
+
+    if not zahl(anzahl) or set(faelle) != set(MAHN_FAELLE) or not all(wert in MAHN_EMPFAENGER for wert in hindernisse.values()):
+        raise ValueError("mahnfristen_ungueltig")
+    for zeile in faelle.values():
+        if not zahl(zeile.get("frist_h")) or zeile.get("an") not in MAHN_EMPFAENGER or zeile.get("eskalation") not in MAHN_EMPFAENGER:
+            raise ValueError("mahnfristen_ungueltig")
+    return daten
+
+
+def _mahn_kette(db, kennung):
+    """S-1666: der Eintrag und seine Vorfahren als Zeilen, der Eintrag zuerst."""
+    kette = []
+    for _ in range(5):  # Story, Feature, Epic, Ziel
+        zeile = db.execute("SELECT id, parent, status FROM eintraege WHERE id = ?", (kennung or "",)).fetchone()
+        if zeile is None:
+            break
+        kette.append(zeile)
+        kennung = zeile["parent"]
+    return kette
+
+
+def _mahn_ruht(db, gegenstand, bezug, zurueck, arten=fristuhr.HALT):
+    """S-1666 (k4): Ist der Gegenstand bewusst zurückgestellt (offenes `defer` an ihm oder darüber) oder ruht er (onhold darüber, Pause der Arten)?"""
+    kette = _mahn_kette(db, bezug)
+    return bool(zurueck & {gegenstand, bezug, *(z["id"] for z in kette)}) or any(z["status"] == "onhold" for z in kette) or fristuhr.ruht(db, gegenstand, arten)
+
+
+def _mahn_hindernis(db, feature):
+    """S-1666 (k1): (Code, Bediener) dessen, was die Abnahme des Features jetzt verweigert, sonst None; in der Reihenfolge von `backlog.abnehmen`. Liest nur."""
+    kennung = feature["id"]
+    schritt = aussen.offen_an(db, kennung)
+    if schritt:
+        zeile = db.execute("SELECT * FROM aussenschritte WHERE id = ?", (schritt,)).fetchone()
+        return "aussenschritt_offen", aussen.bediener_wirksam(db, zeile) if zeile else None
+    antraege = backlog.antraege_offen(db, kennung)
+    if antraege:
+        return ("kriterium_antrag_bei_gruender" if any(a["freigabe"] for a in antraege) else "kriterium_antrag_offen"), None
+    if backlog.nacharbeit_offen(db, kennung):
+        return "nacharbeit_offen", None
+    if etappenlauf.hindert_feature(db, feature):
+        return "etappenlauf_offen", None
+    for tor in (backlog._feature_ergebnisse_tor, backlog._mangel_tor):
+        try:
+            tor(db, kennung)
+        except kern.Verweigert as fehler:
+            return fehler.grund, None
+    if backlog._einwaende_offen(db, feature):
+        return "einwand_offen", None
+    try:
+        backlog._review_tor(db, feature)
+        backlog._etappenfolge_tor(db, feature)
+    except kern.Verweigert as fehler:
+        return fehler.grund, None
+    return None
+
+
+def _mahnfaelle(db):
+    """S-1666: {Gegenstand: Fall} für alles, was jetzt offen ist: Ziel angehalten, Feature und Ziel ohne Abnahme, Messschritt ohne Ergebnis. `vorfall` trennt
+    zwei Halte desselben Ziels; `beginn` ist der Anfang der Frist; `ruht` heißt: nicht mahnen (k4), der Vorfall bleibt."""
+    faelle, zurueck = {}, rahmen.zurueckgestellt(db)
+
+    def fall(gegenstand, art, beginn, einheit, bezug, vorfall="", arten=fristuhr.HALT, **rest):
+        faelle[gegenstand] = {"fall": art, "beginn": beginn, "einheit": einheit or "", "bezug": bezug, "vorfall": vorfall, "arten": arten,
+                              "ruht": _mahn_ruht(db, gegenstand, bezug, zurueck, arten), **rest}
+
+    for z in db.execute("SELECT e.id, e.einheit, p.von FROM pausen p JOIN eintraege e ON e.id = p.gegenstand WHERE p.art = 'angehalten' AND p.bis = '' "
+                        "AND e.ebene = 'ziel' AND e.status NOT IN (?, ?)", backlog.ENDE).fetchall():
+        fall(z["id"], "ziel_angehalten", z["von"], z["einheit"], z["id"], vorfall=z["von"], arten=("stop",))  # der Halt selbst ruht nicht (k4)
+    for z in db.execute("SELECT * FROM eintraege WHERE ebene IN ('ziel', 'feature') AND status = 'bereit' ORDER BY id").fetchall():
+        if z["id"] in faelle:
+            continue
+        if z["ebene"] == "feature":
+            kinder = db.execute("SELECT status, geaendert FROM eintraege WHERE parent = ?", (z["id"],)).fetchall()
+            if kinder and all(k["status"] in backlog.ENDE for k in kinder) and any(k["status"] == "abgenommen" for k in kinder):
+                fall(z["id"], "feature_abnahme", max(k["geaendert"] for k in kinder), z["einheit"], z["id"], zeile=z)
+        else:
+            features = db.execute("WITH RECURSIVE unter(id) AS (SELECT id FROM eintraege WHERE parent = ? UNION SELECT e.id FROM eintraege e JOIN unter u ON "
+                                  "e.parent = u.id) SELECT status, geaendert FROM eintraege WHERE ebene = 'feature' AND id IN unter", (z["id"],)).fetchall()
+            if features and all(f["status"] in backlog.ENDE for f in features):  # ein Ziel ohne Feature gehört nicht dazu
+                fall(z["id"], "ziel_abnahme", max(f["geaendert"] for f in features), z["einheit"], z["id"])
+    for z in db.execute("SELECT a.*, e.einheit, e.status AS bezug_status FROM aussenschritte a LEFT JOIN eintraege e ON e.id = a.bezug "
+                        "WHERE a.art = 'messung' AND a.status IN ('anfrage', 'in_arbeit') ORDER BY a.rowid").fetchall():
+        if z["bezug_status"] == "verworfen" or aussen.ruht(db, z) or not aussen.messbar(db, z)[0]:
+            continue
+        marke = db.execute("SELECT zustand FROM takt_versuche WHERE schluessel = ?", (f"aussen_messbar:{z['id']}",)).fetchone()
+        unter = db.execute("WITH RECURSIVE unter(id) AS (SELECT id FROM eintraege WHERE parent = ? UNION SELECT e.id FROM eintraege e JOIN unter u ON "
+                           "e.parent = u.id) SELECT MAX(geaendert) FROM eintraege WHERE id IN unter", (z["bezug"],)).fetchone()[0]
+        beginn = marke["zustand"] if marke else max(z["erstellt"], unter or "")
+        fall(z["id"], "messschritt", beginn, z["einheit"], z["bezug"], bediener=aussen.bediener_wirksam(db, z))
+    return faelle
+
+
+def _mahn_an(wahl, fall, m):
+    """S-1666: der Empfänger zum Wert aus den Daten."""
+    if wahl in ("messender", "bediener"):
+        return fall.get("bediener") or kern.STAB_AGENT
+    if wahl == "E-PO":
+        return planung.einheiten(m).get(fall["einheit"]) or kern.STAB_AGENT
+    return {"Stab": kern.STAB_AGENT, "gruender": "gruender", "architekt": eskalation.ARCHITEKT}[wahl]
+
+
+def _mahn_tag(zeit):
+    return zeit.astimezone(ZoneInfo(nachweis.STICHTAG_ZEITZONE)).date().isoformat()
+
+
+def _mahn_stand(db, gegenstand):
+    zeile = db.execute("SELECT zustand FROM takt_versuche WHERE schluessel = ?", (MAHNUNG_MARKE + gegenstand,)).fetchone()
+    return json.loads(zeile["zustand"]) if zeile else None
+
+
+def _mahnung_heute(db, gegenstand):
+    """S-1666 (k2): Ging heute schon eine Mahnung zum Gegenstand hinaus? Dann wartet die vorhandene Erinnerung bis zum nächsten Kalendertag. Zu einem
+    Außenschritt zählt auch die Mahnung des Features, dessen Abnahme er aufhält."""
+    heute = _mahn_tag(kern.jetzt())
+    stand = _mahn_stand(db, gegenstand)
+    if stand is not None and stand["tag"] == heute:
+        return True
+    schritt = db.execute("SELECT bezug FROM aussenschritte WHERE id = ?", (gegenstand,)).fetchone()
+    stand = _mahn_stand(db, schritt["bezug"]) if schritt else None
+    return stand is not None and stand["tag"] == heute and stand["schritt"] == gegenstand
+
+
+def _heute_erinnert(db, gegenstand, heute):
+    """S-1666 (k2): die Empfänger der Erinnerungen des Takts zum Gegenstand an diesem Kalendertag, auch der vorhandenen. Kenntnis beim Anlegen zählt mit."""
+    praefix = f"wartefrist:{gegenstand}:"
+    zeilen = db.execute("SELECT an, erstellt FROM nachrichten WHERE von = 'takt' AND (vorgang IN (?, ?, ?) OR substr(vorgang, 1, ?) = ?)",
+                        (gegenstand, f"aussen_frist:{gegenstand}", MAHNUNG_MARKE + gegenstand, len(praefix), praefix)).fetchall()
+    return {z["an"] for z in zeilen if _mahn_tag(kern.zeit_lesen(z["erstellt"])) == heute}
+
+
+def _mahnungen_erledigen(db, gegenstand, ausser=""):
+    """S-1666: schließt die offenen Mahnungen zum Gegenstand. `ausser`: die Nachricht der Eskalation bleibt offen, auch wenn sie als Auftrag hinausging."""
+    return db.execute("UPDATE nachrichten SET status = 'erledigt', erledigt_code = ?, erledigt_ts = ? WHERE von = 'takt' AND vorgang = ? AND status = 'offen' "
+                      "AND id != ?", (bus.MITWISSEN, kern.jetzt_iso(), MAHNUNG_MARKE + gegenstand, ausser)).rowcount
+
+
+def _mahn_text(db, gegenstand, fall):
+    """S-1666: (Text, Hindernis-Code, Bediener des Hindernisses) der Mahnung."""
+    if fall["fall"] == "ziel_angehalten":
+        return f"Ziel {gegenstand} ist seit {fall['beginn']} angehalten. Entscheide, ob es fortgesetzt wird.", "", None
+    if fall["fall"] == "ziel_abnahme":
+        return f"Alle Features des Ziels {gegenstand} sind am Ende, die Abnahme des Ziels steht aus.", "", None
+    if fall["fall"] == "messschritt":
+        return (f"Messschritt {gegenstand} zu {fall['bezug']} ist messbar und hat kein Ergebnis. Zeigen: `./firma aussen zeigen {gegenstand}`.", "", None)
+    text = f"Alle Stories des Features {gegenstand} sind am Ende, das Feature ist nicht abgenommen."
+    hindernis = _mahn_hindernis(db, fall["zeile"])
+    if hindernis is None:
+        return text, "", None
+    return f"{text} Die Plattform verweigert die Abnahme mit {hindernis[0]}; löse dieses Hindernis.", hindernis[0], hindernis[1]
+
+
+def _mahnen(m):
+    """S-1666: Mahnung mit Frist und Empfänger aus `mahnfristen.json`, höchstens eine je Gegenstand und Kalendertag (Europe/Berlin), nach
+    `tagesmahnungen` genau eine Eskalation je Vorfall (`eskalation.melden`). Marke `mahnung:<Gegenstand>` (JSON {fall, vorfall, tag, tage, eskaliert,
+    bezug, nachricht, an, hindernis, schritt}, BLEIBEN und `launcher.oeffnen`). Eskaliert wird am Bezug, wie bei `aussen_frist` (D-2): je Bezug höchstens
+    eine offene. Wechselt vorher der Empfänger oder das Hindernis, zählen die Tagesmahnungen neu: Der neue Empfänger hat noch keine bekommen. Hält ein
+    Messschritt die Abnahme eines Features auf, wird nur er gemahnt. Ist der Vorfall erledigt, fallen die Marke, die offenen Mahnungen und die
+    Eskalation. Liefert die Gemahnten."""
+    daten, jetzt = mahnfristen(), kern.jetzt()
+    heute, gemahnt = _mahn_tag(jetzt), []
+    with kern.lesen() as db:
+        marken = db.execute("SELECT 1 FROM takt_versuche WHERE substr(schluessel, 1, ?) = ?", (len(MAHNUNG_MARKE), MAHNUNG_MARKE)).fetchone()
+        if not marken and not _mahnfaelle(db):
+            return []
+    with kern.transaktion() as db:
+        faelle = _mahnfaelle(db)
+        for z in db.execute("SELECT schluessel, zustand FROM takt_versuche WHERE substr(schluessel, 1, ?) = ?", (len(MAHNUNG_MARKE), MAHNUNG_MARKE)).fetchall():
+            gegenstand, stand = z["schluessel"][len(MAHNUNG_MARKE):], json.loads(z["zustand"])
+            fall = faelle.get(gegenstand)
+            if fall is None or (fall["fall"], fall["vorfall"]) != (stand["fall"], stand["vorfall"]):
+                anzahl = _mahnungen_erledigen(db, gegenstand)
+                db.execute("DELETE FROM takt_versuche WHERE schluessel = ?", (z["schluessel"],))
+                eskalation.mahnung_beendet(db, stand["bezug"])
+                kern.nachweis("takt.mahnung_beendet", {"id": gegenstand, "bezug": gegenstand, "fall": stand["fall"], "geschlossen": anzahl}, akteur="takt", db=db)
+        for gegenstand, fall in faelle.items():
+            if fall["ruht"]:
+                continue
+            regel, stand = daten["faelle"][fall["fall"]], _mahn_stand(db, gegenstand)
+            if stand is None:
+                try:
+                    beginn = kern.zeit_lesen(fall["beginn"])
+                except (kern.Verweigert, TypeError, ValueError):
+                    continue
+                stunden = ((jetzt - beginn).total_seconds() / 60 - fristuhr.ruhe_min(db, beginn, jetzt, gegenstand, fall["arten"])) / 60
+                if stunden < regel["frist_h"]:
+                    continue
+                stand = {"fall": fall["fall"], "vorfall": fall["vorfall"], "tag": "", "tage": 0, "eskaliert": False,
+                         "bezug": fall["bezug"], "nachricht": "", "an": "", "hindernis": "", "schritt": ""}
+            if stand["tag"] == heute:
+                continue
+            text, hindernis, bediener = _mahn_text(db, gegenstand, fall)
+            schritt = aussen.offen_an(db, gegenstand) if hindernis == "aussenschritt_offen" else ""
+            if schritt in faelle:  # derselbe Mensch bekäme zu einer Sache zwei Mahnungen
+                continue
+            wahl = daten["hindernisse"].get(hindernis, regel["an"])
+            an = _mahn_an(wahl, {**fall, "bediener": bediener or fall.get("bediener")}, m)
+            architekt_misst = fall["fall"] == "messschritt" and kern.ist_architekt(fall["bediener"])
+            if architekt_misst and an in kern.MENSCHEN:  # k3: auch die Mahnung geht nie an den Gründer, gleich was die Daten sagen
+                an = fall["bediener"]
+            if not stand["eskaliert"] and (stand["an"], stand["hindernis"], stand["schritt"]) != (an, hindernis, schritt):
+                stand["tage"] = 0
+            stufe = None
+            if stand["tage"] >= daten["tagesmahnungen"] and not stand["eskaliert"]:
+                stufe = _mahn_an(regel["eskalation"], fall, m)
+                if architekt_misst and stufe in kern.MENSCHEN:  # k3: nichts davon geht je an den Gründer
+                    stufe = kern.STAB_AGENT
+                if kern.ist_architekt(stufe) or (stufe == kern.STAB_AGENT and menschwarten.wartet(db, fall["bezug"])):  # S-460, S-733
+                    stufe = None
+            schon = _heute_erinnert(db, gegenstand, heute) | (_heute_erinnert(db, schritt, heute) & {an} if schritt else set())
+            if schon:  # k2: Die vorhandene Erinnerung war die von heute; an denselben Empfänger zählt sie als Tagesmahnung
+                if an not in schon:
+                    continue
+            elif stufe:
+                stand["nachricht"] = eskalation.melden(db, "takt", fall["bezug"], eskalation.MAHNUNG, stufe, MAHNUNG_MARKE + gegenstand,
+                                                       f"{text} Nach {stand['tage']} Tagesmahnungen an {an} ohne Ergebnis.")
+                stand["eskaliert"] = True
+            else:
+                _mahnungen_erledigen(db, gegenstand, ausser=stand["nachricht"])  # nur die jüngste bleibt offen, dazu die Eskalation
+                code = "info.system.notice" if kern.ist_architekt(an) else bus.meldung_code(an)
+                bus.systemnachricht(db, "takt", an, code, MAHNUNG_MARKE + gegenstand, f"Mahnung: {text}")
+            gesendet_an = stufe if stufe and not schon else an
+            stand.update(tag=heute, tage=stand["tage"] + 1, an=an, hindernis=hindernis, schritt=schritt)
+            db.execute("INSERT INTO takt_versuche (schluessel, zustand, anzahl, gemeldet) VALUES (?, ?, 0, 0) ON CONFLICT (schluessel) DO UPDATE SET "
+                       "zustand = excluded.zustand", (MAHNUNG_MARKE + gegenstand, json.dumps(stand)))
+            kern.nachweis("takt.gemahnt", {"id": gegenstand, "bezug": fall["bezug"], "fall": fall["fall"], "an": gesendet_an, "tage": stand["tage"],
+                                           "eskaliert": bool(stufe and not schon), "hindernis": hindernis}, akteur="takt", db=db)
+            gemahnt.append({"id": gegenstand, "an": gesendet_an})
+    return gemahnt
 
 
 def warteschlange_mensch():
@@ -2469,7 +2758,7 @@ def _wartefrist_auswerten(m):
                 minuten = fristuhr.verstrichen_min(db, seit, jetzt, kennung)
             except (kern.Verweigert, TypeError, ValueError):  # unlesbarer Eintritt: keine Frist, die ablaufen könnte
                 continue
-            if minuten < regel[0]:
+            if minuten < regel[0] or _mahnung_heute(db, kennung):  # S-1666 (k2): morgen
                 continue
             db.execute("INSERT INTO takt_versuche (schluessel, zustand, anzahl, gemeldet) VALUES (?, ?, 0, 0)", (marke, kern.jetzt_iso()))  # zählt nirgends als Fall
             gesendet += _wartefrist_senden(db, m, kennung, zustand, eintraege, *regel)
@@ -2566,7 +2855,7 @@ def _aussen_frist(db, zeile, m):
         if _aussen_marke(db, kennung, "frist_ungueltig"):
             kern.nachweis("takt.aussen_gemeldet", {"id": kennung, "stufe": "frist", "grund": "frist_ungueltig"}, "REFUSED", akteur="takt", db=db)
         return
-    if frist is None or minuten < frist[0] or not _aussen_marke(db, kennung, "frist"):
+    if frist is None or minuten < frist[0] or _mahnung_heute(db, kennung) or not _aussen_marke(db, kennung, "frist"):
         return
     # S-733 (D-6): Steht der Bezug in wartet_mensch, geht die Stufe frist nie an den Stab, sondern als zweite Meldung an den Bediener
     if frist[1] == "eskalieren" and not architekt and not menschwarten.wartet(db, zeile["bezug"]):
@@ -2621,7 +2910,7 @@ def _aussen_ablauf(m, jetzt=None):
             if zeile is None or zeile["bezug_status"] == "verworfen" or faellig["ablauf"] not in aussen.ABLAUF or aussen.ruht(db, zeile):
                 continue
             kennung = zeile["id"]
-            if not _aussen_marke(db, kennung, "ablauf"):
+            if _mahnung_heute(db, kennung) or not _aussen_marke(db, kennung, "ablauf"):
                 continue
             bediener = aussen.bediener_wirksam(db, zeile)
             architekt = kern.ist_architekt(bediener)
@@ -2887,7 +3176,10 @@ def _starten(eintrag):
         return {"art": eintrag["art"], "agent": eintrag["agent"], "gegenstand": eintrag["gegenstand"], "status": "REFUSED",
                 "grund": grund, "run": None, "is_error": None, "ursache": ""}
     try:
-        return _ausfuehren_arbeit(eintrag)
+        ergebnis = _ausfuehren_arbeit(eintrag)
+        if belege := eintrag.get("gelegenheiten"):  # S-1664: nur aus einem Durchgang; geschrieben wird erst nach dessen Abschluss
+            _nebenher("adhoc_gelegenheit", belege.melden, eintrag["gegenstand"], eintrag["agent"], ergebnis.get("grund"))
+        return ergebnis
     finally:
         einspielen.arbeit_beenden(marke)
 
@@ -2911,7 +3203,9 @@ def _ausfuehren_arbeit(eintrag):
     if eintrag["art"] == "sitzung":
         antwort = sitzung.durchfuehren(eintrag["gegenstand"])
     elif eintrag["art"] == "prueflauf":  # Kein Modell, kein Launcher. Verweigert zählt als Versuch, damit ein kaputter Prüflauf nicht endlos startet.
-        antwort = prueflauf.ausfuehren(eintrag["gegenstand"])
+        with kernbudget.rang("", lambda: messlauf.vorrang_prueflauf(eintrag["gegenstand"]),  # S-1714: Halterin eines Hauptzweigs zuerst, sonst nach Ankunft
+                             lambda wartet: _kerne_melden(eintrag["gegenstand"], wartet)):  # S-1699
+            antwort = prueflauf.ausfuehren(eintrag["gegenstand"])
         if antwort["status"] != "DECIDED":
             _zaehlen(eintrag)
         else:
@@ -2932,13 +3226,16 @@ def _ausfuehren_arbeit(eintrag):
         antwort = messlauf.ausfuehren(eintrag["messlauf"])
         if antwort["status"] != "DECIDED" and antwort["grund"] != "stop":
             _zaehlen(eintrag)
+    elif eintrag["art"] == "adhoc" and not adhoc.noch_bereit(eintrag["gegenstand"]):  # S-1664: inzwischen ersetzt oder geschlossen; neutral, niemand wird geweckt
+        antwort = {"status": "REFUSED", "grund": "status_falsch", "id": None}
     else:
         # 0.15.0 (A3): Die Art wählt das Modell nach `platforms.arbeit` (go_pruefung fest Opus). Das feste Modell an der Arbeit geht nur ohne Art als Wunsch mit:
         # beim retry eines go_pruefung-Laufs aus dem Altbestand (`_go_modell_behalten`), sonst stünde in der Kette `wunsch` statt `art_fest`.
         art = eintrag.get("lauf_art") or ""
         weckruf = weckregeln.vormerken(kern.modell(), eintrag)  # S-461: vor dem Lauf, sein Commit oder Bericht löscht den Zähler
         antwort = launcher.lauf(eintrag["agent"], eintrag["auftrag"], story=eintrag["story"], kette=eintrag["kette"], art=art, ausloeser=_ausloeser_code(eintrag),
-                                **({"modell": eintrag["modell"]} if eintrag.get("modell") and not art else {}))
+                                **({"modell": eintrag["modell"]} if eintrag.get("modell") and not art else {}),
+                                **({"noch_faellig": lambda: adhoc.noch_bereit(eintrag["gegenstand"])} if eintrag["art"] == "adhoc" else {}))  # S-1664: noch einmal unter der Sperre
         if antwort["status"] != "DECIDED":
             weckregeln.zuruecknehmen(eintrag, weckruf)
         _gelaufen(eintrag, antwort)
@@ -3000,6 +3297,18 @@ OHNE_MODELL = ("sitzung", "prueflauf", "integration", "zustimmungslauf", "messla
 LAEUFT_SCHLOSS = threading.Lock()
 LAEUFT = set()  # S-O3.1: (Agent, Gegenstand) der abgekoppelten Läufe dieses Prozesses; je Paar höchstens ein Lauf
 LAEUFT_MODELL = set()  # S-229: davon die Läufe mit Modell; sie zählen gegen max_parallel
+WARTET_AUF_KERNE = set()  # S-1699: Stories, deren Prüflauf dieses Prozesses noch auf seinen ersten Platz im Kern-Budget wartet
+
+
+def _kerne_melden(gegenstand, wartet):
+    with LAEUFT_SCHLOSS:
+        (WARTET_AUF_KERNE.add if wartet else WARTET_AUF_KERNE.discard)(gegenstand)
+
+
+def _wartet_auf_kerne(eintrag):
+    """S-1699: Ist die belegte Arbeit ein Prüflauf, der noch auf Kerne wartet? Sonst läuft sie schon."""
+    with LAEUFT_SCHLOSS:
+        return eintrag["art"] == "prueflauf" and eintrag["gegenstand"] in WARTET_AUF_KERNE
 
 
 def _agenten_mit_lauf():
@@ -3060,6 +3369,9 @@ class _TaktSperre:
 
     def nehmen(self):
         """False, solange ein anderer Halter die Sperre mit gültigem Ablauf hat."""
+        for halter in list(TAKT_SPERRE_UNGELOEST):  # S-1788: eine Sperre, die in einer gesperrten Datenbank nicht zu lösen war
+            kern.sperre_loesen(TAKT_SPERRE, TAKT_SPERRE, halter)
+            TAKT_SPERRE_UNGELOEST.discard(halter)
         if not kern.sperre_nehmen(TAKT_SPERRE, TAKT_SPERRE, self.halter, minuten=TAKT_SPERRE_MINUTEN):
             return False
         self._schlag.start()
@@ -3090,6 +3402,28 @@ class _TaktSperre:
         except KeyboardInterrupt:
             kern.sperre_loesen(TAKT_SPERRE, TAKT_SPERRE, self.halter)
             raise
+        except sqlite3.OperationalError as fehler:
+            if not messlauf.datenbank_gesperrt(fehler):
+                raise
+            TAKT_SPERRE_UNGELOEST.add(self.halter)  # sonst verweigerte jeder Durchgang bis zum Ablauf `takt_laeuft_schon`
+            _protokoll("takt: Datenbank gesperrt, die Sperre des Durchgangs wird später gelöst")
+
+
+TAKT_SPERRE_UNGELOEST = set()
+GRUND_GESPERRT = "datenbank_gesperrt"
+
+
+def _sperre_benennen(funktion):
+    """S-1788: Unter `@kern.antwortet`: Eine gesperrte Datenbank verweigert `datenbank_gesperrt`, damit der Dauerlauf sie von jedem anderen Fehler unterscheidet."""
+    @functools.wraps(funktion)
+    def huelle(*args, **kwargs):
+        try:
+            return funktion(*args, **kwargs)
+        except sqlite3.OperationalError as fehler:
+            if not messlauf.datenbank_gesperrt(fehler):
+                raise
+            raise kern.Verweigert(GRUND_GESPERRT) from fehler
+    return huelle
 
 
 def _sperre_verloren(eintraege):
@@ -3113,8 +3447,15 @@ class _Zeitprofil:
         self.abschnitte[name] = round(self.abschnitte.get(name, 0) + jetzt - self._ab, 3)
         self._ab = jetzt
 
-    def text(self):
-        return " ".join(f"{name}_s {dauer}" for name, dauer in self.abschnitte.items())
+    def abbruch(self):
+        """S-1720: bucht den Rest eines abgebrochenen Durchgangs auf den Abschnitt, in dem er abbrach."""
+        self.marke(next((name for name in PROFIL_ABSCHNITTE if name not in self.abschnitte), PROFIL_ABSCHNITTE[-1]))
+
+
+def _profilzeile(beginn, dauer_s, abschnitte):
+    """S-1720: die Protokollzeile eines Durchgangs, nur Namen und Zahlen."""
+    text = " ".join(f"{name}_s {dauer}" for name, dauer in abschnitte.items())
+    return f"takt durchgang beginn {beginn} dauer_s {dauer_s} {text}"
 
 
 def _story_mit_modell(eintrag):
@@ -3163,17 +3504,26 @@ def _blockzeit_buchen(eintraege, von):
 
 
 @kern.antwortet
+@_sperre_benennen
 @integration.meldet  # Härtung zu 054: Weigert ein git-Aufruf nach der Vorprüfung, meldet es sich nach dem Durchgang, ohne offene Transaktion.
-def einmal(max_parallel=None, abgekoppelt=None, protokoll=False):
+def einmal(max_parallel=None, abgekoppelt=None, protokoll=False, abbruch_ab_s=None):
     """Ein Durchgang. max_parallel 0 = unbegrenzt (Modell-Läufe). `abgekoppelt` (sonst Konfiguration, Standard aus): Läufe mit Modell starten in eigenen Threads,
-    der Durchgang wartet nicht; je Agent und Gegenstand höchstens ein Lauf. Beginn und Dauer je Durchgang stehen als eine Zeile im Takt-Protokoll."""
+    der Durchgang wartet nicht; je Agent und Gegenstand höchstens ein Lauf. Beginn und Dauer je Durchgang stehen als eine Zeile im Takt-Protokoll.
+    S-1720: Bricht der Durchgang ab, trägt die Antwort kein Profil; `abbruch_ab_s` (Dauerlauf) schreibt die Zeile dann hier, wenn er länger dauerte."""
     beginn_zeit, beginn_iso = time.monotonic(), kern.jetzt_iso()
     profil = _Zeitprofil()
-    ergebnis = _einmal(max_parallel, abgekoppelt, profil)
+    try:
+        ergebnis = _einmal(max_parallel, abgekoppelt, profil)
+    except Exception:
+        profil.abbruch()
+        dauer_s = round(time.monotonic() - beginn_zeit, 3)
+        if abbruch_ab_s is not None and dauer_s > abbruch_ab_s:
+            _protokoll(_profilzeile(beginn_iso, dauer_s, profil.abschnitte))
+        raise
     profil.marke("laeufe")
     dauer_s = round(time.monotonic() - beginn_zeit, 3)
     if protokoll:
-        _protokoll(f"takt durchgang beginn {beginn_iso} dauer_s {dauer_s} {profil.text()}")
+        _protokoll(_profilzeile(beginn_iso, dauer_s, profil.abschnitte))
     return ergebnis | {"beginn": beginn_iso, "dauer_s": dauer_s, "profil": profil.abschnitte}
 
 
@@ -3198,6 +3548,7 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
     abgekoppelt = bool(konfig.get("abgekoppelt", False) if abgekoppelt is None else abgekoppelt)
     kettenzeit = detail.kettenzeit()  # Nachprüfung 0.14.0, R2-7: vor dem ersten eigenen Eintrag dieses Durchgangs (der Sperre)
     sperre = _TaktSperre()
+    belege = adhoc.Gelegenheiten()  # S-1664: zählen nur, wenn dieser Durchgang abschließt
     try:  # S-421: schon das Nehmen steht im try. Trifft SIGTERM nach dem Commit der Sperre, löst `finally` sie (OFFEN r4-6); ohne eigene Sperre löst es nichts.
         if not sperre.nehmen():
             raise kern.Verweigert("takt_laeuft_schon")
@@ -3219,6 +3570,7 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
         geschlossen = _verben_abschliessen(m)
         _feature_wache_fuehren(m)  # Block 2 (Lücke e): je Durchgang zählen, bevor gelesen wird
         _nebenher("tickets", tickets.fristen_takt, m)  # S-569: Bearbeiter, Frist und Ende der Story an offenen Tickets
+        _nebenher("anfrage_vertraulich", anfrage_vertraulich.fristen_takt, m)  # S-1501: drohende Fristüberschreitung an den Gründer
         _nebenher("plattformprobe", _plattformprobe_fuehren, m)  # S-577 (P3.8); S-869: an, ohne Rückgabe; Tickets nur mit Betriebsteam
         _nebenher("laufzeit_werkzeug", laufzeit_werkzeug.durchgang, m)  # S-594: vor `faellige_arbeit`, damit ab der zweiten Verweigerung kein Lauf mehr beginnt
         _nebenher("werkstatt", _werkstatt_raeumen)  # S-654: einmal am Tag die Arbeitsbäume abgeschlossener Stories nachholen
@@ -3236,6 +3588,10 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
         _nebenher("hindernis", _hindernisse_im_takt, m)  # S-468 (A-k13): vor `faellige_arbeit`, damit die bereite Story im selben Durchgang ihren Bauenden weckt
         with kern.transaktion() as db:  # S-704: beendete Reservierungen lösen und die erste wartende Story reservieren, vor `faellige_arbeit`
             mergequeue.fortschreiben(db, m)
+        _nebenher("buendelvorschlag", _buendel_vorschlagen, m)  # S-1727: nur ein Hinweis an Stab und Architekt; git ohne Transaktion
+        # S-1647: vor `faellige_arbeit`, damit Auftrag und Termin einer neuen Sperre im selben Durchgang ihren Lauf bekommen
+        if not (halt_grund or einspielen_halt or sicherung.startpause_gueltig()):
+            _nebenher("konsequenzautomat", _konsequenzen_buchen, m)  # S-582: ausgeschaltet ohne Wirkung
         profil.marke("vorbereitung")
         arbeit, uebersprungen = faellige_arbeit(m, messlauf_slots=abgekoppelt)
         profil.marke("faellige_arbeit")
@@ -3284,13 +3640,13 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
             if grund:
                 uebersprungen.append({"gegenstand": eintrag["gegenstand"], "agent": eintrag["agent"], "grund": grund})
                 continue
-            start.append(eintrag)
+            start.append({**eintrag, "gelegenheiten": belege} if eintrag["art"] == "adhoc" else eintrag)
             if belegt_agenten is not None and eintrag["art"] not in OHNE_MODELL:
                 belegt_agenten.add(eintrag["agent"])
             if story := _story_mit_modell(eintrag):
                 stories.add(story)
         profil.marke("auswahl")
-        _nebenher("is_alive", _is_alive_reagieren, m, _naechster_akteur, start, uebersprungen, arbeit, bool(halt_grund) or einspielen_halt or sicherung.startpause_gueltig())  # S-404, S-1360
+        _nebenher("is_alive", _is_alive_reagieren, m, _naechster_akteur, start, uebersprungen, arbeit, bool(halt_grund) or einspielen_halt or sicherung.startpause_gueltig(), profil)  # S-404, S-1360
         _nebenher("staffel", _staffel_melden)  # S-458: ungültige Werte einmal an den Gründer
         _budget_stopps_melden(ohne_budget)
         _zielbudget_melden(ohne_zielbudget)
@@ -3307,17 +3663,18 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
         _git_konfiguration_melden(uebersprungen)
         _go_pruefung_melden(uebersprungen)  # Nachprüfung 0.14.0 (R3-1, R3-7)
         _marken_raeumen(uebersprungen)  # Block 1, nach den Meldungen dieses Durchgangs
+        _nebenher("meldungen", bus.erledigte_meldungen_schliessen)  # S-1742: Meldungen an den Gründer zu beendeten Vorgängen
         startpause = sicherung.startpause_gueltig()  # S-1360: die tägliche Sicherung hat sich angekündigt
         if not (einspielen_halt or startpause or einspielen.vormerkung_gueltig()):  # S-672
             _nebenher("fsck", _fsck_wiederholen)
             _nebenher("repack", _repack_taeglich)
         if not (halt_grund or einspielen_halt or startpause):
-            _nebenher("konsequenzautomat", _konsequenzen_buchen, m)  # S-582: ausgeschaltet ohne Wirkung
             _nebenher("adhoc", adhoc.zaehlen, m)  # S-590: ohne den Schalter des Konsequenzautomaten ohne Wirkung
         _aussen_erinnern(m)  # Block 1 (S2)
         _aussen_ablauf(m)  # Nachbesserung S-502 (H-46): Reaktion nach `ablauf` über der Fälligkeit; ausgeschaltet ohne Wirkung
         _mensch_erinnern()  # S-733 (D-6): Erinnerung an den Gründer zu allem in wartet_mensch
         _wartefrist_auswerten(m)  # S-735 (H-17): bei_ablauf je Wartezustand; ausgeschaltet ohne Wirkung
+        _nebenher("mahnungen", _mahnungen_senden, m)  # S-1666: nach den vorhandenen Erinnerungen, damit nichts doppelt geht
         _aussen_protokoll()  # Block 4 (Mandat des Architekten 0.5)
         if einspielen_halt or einspielen.vormerkung_gueltig():  # S-628: auch Läufe ohne Modell, Sitzungen und Einarbeiten
             uebersprungen += [{"gegenstand": e["gegenstand"], "agent": e["agent"], "grund": einspielen.VORMERKUNG_GRUND} for e in start]
@@ -3338,7 +3695,7 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
         for e in start:
             schluessel = (e["agent"], e["gegenstand"])
             if schluessel in gesehen or (abgekoppelt and schluessel in LAEUFT):
-                uebersprungen.append({"gegenstand": e["gegenstand"], "agent": e["agent"], "grund": "laeuft_schon"})
+                uebersprungen.append({"gegenstand": e["gegenstand"], "agent": e["agent"], "grund": "kerne_belegt" if _wartet_auf_kerne(e) else "laeuft_schon"})
             else:
                 gesehen.add(schluessel)
                 einzeln.append(e)
@@ -3362,7 +3719,8 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
                     uebersprungen += _sperre_verloren([eintrag])
                     continue
                 if not _lauf_belegen(eintrag):
-                    uebersprungen.append({"gegenstand": eintrag["gegenstand"], "agent": eintrag["agent"], "grund": "laeuft_schon"})
+                    uebersprungen.append({"gegenstand": eintrag["gegenstand"], "agent": eintrag["agent"],
+                                          "grund": "kerne_belegt" if _wartet_auf_kerne(eintrag) else "laeuft_schon"})
                     continue
                 threading.Thread(target=kern.kontext_tragen(_abgekoppelt_ausfuehren), args=(eintrag,), name=f"takt-lauf-{eintrag['agent']}", daemon=True).start()
                 gestartet.append({"art": eintrag["art"], "agent": eintrag["agent"], "gegenstand": eintrag["gegenstand"], "status": "DECIDED", "grund": None,
@@ -3403,7 +3761,10 @@ def _einmal(max_parallel=None, abgekoppelt=None, profil=None):
                 uebersprungen += [{"gegenstand": e["gegenstand"], "agent": e["agent"], "grund": "notbremse"} for e in start[beginn + grenze:]]
                 break
         _nachtragen(uebersprungen, gebucht, arbeit, durchgang)  # S-499: was die Blöcke nicht mehr startete
+        if sperre.haelt():  # S-1664: nur der vollständige Durchgang unter eigener Sperre ist abgeschlossen
+            _nebenher("adhoc_gelegenheit", belege.abschliessen)
     finally:
+        belege.abbrechen()  # nach `abschliessen` ohne Wirkung
         sperre.loesen()  # S-421: nur die eigene; gehört sie schon dem nächsten Takt, bleibt sie stehen
     erledigt = [v["id"] for v in vorgemerkt if v["status"] != "wartet"]
     if gestartet or geschlossen or erledigt:
@@ -3442,6 +3803,7 @@ def _dauer_frisch(daten):
 
 
 @kern.antwortet
+@_sperre_benennen
 def _dauer_nehmen(kennung):
     with kern.transaktion() as db:
         alt = _dauer_lesen()
@@ -3531,6 +3893,16 @@ def _werkstatt_raeumen():
     werkstatt.taeglich_raeumen()
 
 
+def _mahnungen_senden(m):
+    """S-1666: `_mahnen`. Ohne Rückgabe wie `_retros_anlegen`; was geschah, steht in der Kette."""
+    _mahnen(m)
+
+
+def _buendel_vorschlagen(m):
+    """S-1727: `buendelvorschlag.melden`. Ohne Rückgabe wie `_retros_anlegen`; was geschah, steht in der Kette."""
+    buendelvorschlag.melden(m)
+
+
 def _retros_anlegen(m):
     """0.16.0, Baustein 3 (T1). Ohne Rückgabe: `_nebenher` schriebe sie sonst auf stdout, vor die Antwort von `./firma takt --einmal`. Die Kette hat sie."""
     retro.anlegen(m)
@@ -3551,12 +3923,23 @@ def _zielphase_fuehren(m):
     zielphase.fuehren(m)
 
 
-def _is_alive_reagieren(m, naechster, start, uebersprungen, arbeit, angehalten=False):
-    """S-404: ohne Rückgabe, wie `_stichtage_wecken`, damit nichts vor die Antwort von `./firma takt --einmal` auf stdout kommt. Die Reaktionen stehen in der Kette."""
-    weiter = is_alive.hauptzweig_weiter()  # git vor der ersten Transaktion
-    unzustellbar = [] if angehalten else _is_alive_vorbereiten(m, uebersprungen, weiter)
-    is_alive_wecken.reagieren(m, naechster, start, uebersprungen, arbeit, angehalten, None, weiter)
-    uebersprungen += unzustellbar  # erst danach: Als Übersprung hielte es auch einen Weckruf auf
+def _is_alive_reagieren(m, naechster, start, uebersprungen, arbeit, angehalten=False, profil=None):
+    """S-404: ohne Rückgabe, wie `_stichtage_wecken`, damit nichts vor die Antwort von `./firma takt --einmal` auf stdout kommt. Die Reaktionen stehen in der Kette.
+    S-1720: Is-alive liest einmal, vor der ersten Schreibtransaktion; im Zeitprofil stehen Lesen (`is_alive_lesen`) und Prüfen der Stories
+    (`is_alive_pruefen`) getrennt, wenn es eine Story zu prüfen gibt, auch bei einem Fehler (`_nebenher` fängt ihn, der Durchgang läuft weiter)."""
+    abschnitt = "is_alive_lesen"
+    try:
+        weiter = is_alive.hauptzweig_weiter()  # git vor der ersten Transaktion
+        with is_alive.einmal_lesen() as gelesen:
+            if gelesen and profil:
+                profil.marke(abschnitt)
+            abschnitt = "is_alive_pruefen" if gelesen else ""
+            unzustellbar = [] if angehalten else _is_alive_vorbereiten(m, uebersprungen, weiter)
+            is_alive_wecken.reagieren(m, naechster, start, uebersprungen, arbeit, angehalten, None, weiter)
+        uebersprungen += unzustellbar  # erst danach: Als Übersprung hielte es auch einen Weckruf auf
+    finally:
+        if abschnitt and profil:
+            profil.marke(abschnitt)
 
 
 def _wartet_regelgerecht(db, eintrag, m):
@@ -3596,10 +3979,13 @@ def _is_alive_vorbereiten(m, uebersprungen, weiter):
             marke = is_alive_wecken._lesen(db, schluessel)
             if not marke or marke["stand"] != stand:
                 marke = frisch | {"letzte": None}
-            if marke["eskaliert"] or marke["anzahl"] + 1 < daten["reaktionen"]["negativ_bis_eskalation"] or ziel not in eskalation.ROLLEN:
+            sperr = daten["sperre"] if konsequenzautomat.sperrlage(db, story) else {}  # S-1647: andere Stufe und sofort
+            stufe = sperr.get("eskalation_ab") or ziel
+            grenze = 1 if sperr.get("sofort") else daten["reaktionen"]["negativ_bis_eskalation"]
+            if marke["eskaliert"] or marke["anzahl"] + 1 < grenze or stufe not in eskalation.ROLLEN:
                 continue
             try:
-                eskalation.empfaenger(db, ziel, story["id"], m)
+                eskalation.empfaenger(db, stufe, story["id"], m)
             except kern.Verweigert as fehler:
                 aufrufe = is_alive.werkzeugaufrufe(jetzt) if aufrufe is None else aufrufe
                 befund = is_alive.pruefen(db, story, m, daten=daten, aufrufe=aufrufe, weiter=weiter)
@@ -3607,12 +3993,16 @@ def _is_alive_vorbereiten(m, uebersprungen, weiter):
                     continue
                 gemeldet = marke.get("unzustellbar", False)
                 if not marke["letzte"] or jetzt - kern.zeit_lesen(marke["letzte"]) >= timedelta(minutes=daten["schwellen"]["pruefabstand_min"]):
+                    with is_alive.nachlesen():  # S-1720: Hat nach dem Lesen ein Lauf begonnen, steht die Story nicht
+                        befund = is_alive.pruefen(db, story, m, daten=daten, aufrufe=aufrufe, weiter=weiter)
+                    if befund["zustand"] != "steht":
+                        continue
                     is_alive_wecken._merken(db, schluessel, marke | {"letzte": frisch["letzte"], "unzustellbar": True})
                     if not gemeldet:
-                        _unzustellbar_melden(db, story, ziel, marke["anzahl"] + 1, fehler.grund, befund)
+                        _unzustellbar_melden(db, story, stufe, marke["anzahl"] + 1, fehler.grund, befund)
                     gemeldet = True
                 if gemeldet:
-                    unzustellbar.append({"gegenstand": story["id"], "grund": fehler.grund, "stufe": ziel})
+                    unzustellbar.append({"gegenstand": story["id"], "grund": fehler.grund, "stufe": stufe})
     return unzustellbar
 
 
@@ -3684,46 +4074,71 @@ def _zeile_mensch(warten):
     return f", wartet auf Mensch {len(warten)}: " + ", ".join(f"{e['kennung']} {'?' if e['alter_min'] is None else e['alter_min']} min" for e in warten)
 
 
+def _gesperrt_melden(zaehler):
+    _protokoll(f"takt {zaehler}: Datenbank gesperrt, wartet{', STOP' if kern.stop_aktiv() else ''}")
+
+
 def dauer(pause_s=TAKT_PERIODE_S, max_parallel=None, durchgaenge=None, abgekoppelt=True):
     """Läuft, bis jemand den Prozess beendet. Während STOP und Notbremse tut er nichts, nach `firma start` geht es weiter. `durchgaenge` nur für Tests.
     Block 5: Ein zweiter Dauerlauf verweigert `takt_dauer_laeuft`, solange der Herzschlag des ersten frisch ist.
-    S-768: Mit ihm läuft der Lastschreiber, also höchstens einer je Firma."""
+    S-768: Mit ihm läuft der Lastschreiber, also höchstens einer je Firma.
+    S-1788: Ist die Datenbank gesperrt, beim Start oder später, endet er nicht: je Versuch eine Zeile, dann der nächste. STOP wirkt dabei wie sonst. Sobald er
+    seine Sperre zum ersten Mal hat, räumt er die Messordner abgebrochener Läufe."""
     kennung = uuid.uuid4().hex
-    antwort = _dauer_nehmen(kennung)
-    if antwort["status"] != "DECIDED":
-        _protokoll(f"takt: REFUSED {antwort['grund']}")
-        return antwort
-    schlag, halt, verloren = _herzschlag_starten(kennung)
-    schreiber, schreiber_halt = _lastschreiber_starten()
+    schlag = halt = verloren = schreiber = schreiber_halt = None
     zaehler = 0
     try:
         while durchgaenge is None or zaehler < durchgaenge:
             zaehler += 1
-            if verloren.is_set():  # Ein anderer Dauerlauf hält die Sperre mit frischem Herzschlag: Ist er noch frisch, endet dieser, sonst nimmt er sie zurück.
-                halt.set()
-                schlag.join(timeout=10)
-                antwort = _dauer_nehmen(kennung)
-                if antwort["status"] != "DECIDED":
-                    _protokoll(f"takt {zaehler}: REFUSED {antwort['grund']}")
-                    return antwort
-                schlag, halt, verloren = _herzschlag_starten(kennung)
-            _nebenher("tagesblatt", tagesblatt.pflegen)  # 0.15.0, Baustein d: lesend, auch während STOP und Notbremse
-            if kern.stop_aktiv():
-                _nebenher("pausen", launcher.stop_nachholen, "takt")  # S-599: auch einen STOP von Hand, dessen Datei später von Hand verschwindet
-                _protokoll(f"takt {zaehler}: STOP, wartet")
-            else:  # S-O3.2: Notbremse und Kontingent-Pause halten nur Modell-Läufe an (in `_einmal`); Messungen laufen weiter
-                if (bremse := launcher.notbremse()):
-                    _protokoll(f"takt {zaehler}: Notbremse ({bremse['ursache']}), nur Läufe ohne Modell, weiter mit ./firma start")
-                antwort = einmal(max_parallel, abgekoppelt=abgekoppelt, protokoll=False)  # S-O3.1: der Dauerlauf koppelt Läufe ab; eine Zeile je Durchgang (`_zeile`)
-                _protokoll(f"takt {zaehler}: {_zeile(antwort)}")
-                # Härtung zu 054: `git_konfiguration_unsicher` hält nur an, wenn sich die Konfiguration zwischen Vorprüfung und git-Aufruf ändert; gemeldet ist sie.
-                if antwort["status"] == "REFUSED" and antwort["grund"] not in ("takt_laeuft_schon", "stop", "kontingent_erschoepft", "notbremse", integration.GRUND_UNSICHER):
-                    return antwort
+            try:
+                # Ohne Sperre (Start) oder verloren: Ein anderer Dauerlauf mit frischem Herzschlag behält sie, sonst nimmt dieser sie (zurück).
+                if verloren is None or verloren.is_set():
+                    if halt is not None:
+                        halt.set()
+                        schlag.join(timeout=10)
+                    antwort = _dauer_nehmen(kennung)
+                    if antwort["status"] != "DECIDED":
+                        if antwort["grund"] != GRUND_GESPERRT:
+                            _protokoll(f"takt{f' {zaehler}' if schlag else ''}: REFUSED {antwort['grund']}")
+                            return antwort
+                        _gesperrt_melden(zaehler)
+                        time.sleep(pause_s)
+                        continue
+                    schlag, halt, verloren = _herzschlag_starten(kennung)
+                    if schreiber is None:
+                        schreiber, schreiber_halt = _lastschreiber_starten()
+                        _nebenher("messordner", prueflauf.messordner_raeumen)
+                _nebenher("tagesblatt", tagesblatt.pflegen)  # 0.15.0, Baustein d: lesend, auch während STOP und Notbremse
+                if kern.stop_aktiv():
+                    _nebenher("pausen", launcher.stop_nachholen, "takt")  # S-599: auch einen STOP von Hand, dessen Datei später von Hand verschwindet
+                    _protokoll(f"takt {zaehler}: STOP, wartet")
+                else:  # S-O3.2: Notbremse und Kontingent-Pause halten nur Modell-Läufe an (in `_einmal`); Messungen laufen weiter
+                    if (bremse := launcher.notbremse()):
+                        _protokoll(f"takt {zaehler}: Notbremse ({bremse['ursache']}), nur Läufe ohne Modell, weiter mit ./firma start")
+                    antwort = einmal(max_parallel, abgekoppelt=abgekoppelt, protokoll=False, abbruch_ab_s=PROFIL_AB_S)  # S-O3.1: koppelt Läufe ab
+                    if antwort["status"] == "REFUSED" and antwort["grund"] == GRUND_GESPERRT:
+                        _gesperrt_melden(zaehler)
+                    else:
+                        _protokoll(f"takt {zaehler}: {_zeile(antwort)}")
+                    if antwort["status"] == "DECIDED" and antwort["daten"].get("dauer_s", 0) > PROFIL_AB_S:  # S-1720: abgebrochene schreibt `einmal`
+                        daten = antwort["daten"]
+                        _protokoll(_profilzeile(daten["beginn"], daten["dauer_s"], daten["profil"]))
+                    # Härtung zu 054: `git_konfiguration_unsicher` hält nur an, wenn sich die Konfiguration zwischen Vorprüfung und git-Aufruf ändert; gemeldet ist sie.
+                    if antwort["status"] == "REFUSED" and antwort["grund"] not in ("takt_laeuft_schon", "stop", "kontingent_erschoepft", "notbremse",
+                                                                                  integration.GRUND_UNSICHER, GRUND_GESPERRT):
+                        return antwort
+            except sqlite3.OperationalError as fehler:  # außerhalb der Aufrufe mit Antwort
+                if not messlauf.datenbank_gesperrt(fehler):
+                    raise
+                _gesperrt_melden(zaehler)
             time.sleep(pause_s)
     finally:
-        schreiber_halt.set()
-        halt.set()
-        schlag.join(timeout=10)
-        _dauer_loesen(kennung)
-        schreiber.join(timeout=10)  # nach der Sperre: Das Warten auf ihn hält den nächsten Dauerlauf nicht auf
+        if schreiber_halt is not None:
+            schreiber_halt.set()
+        if halt is not None:
+            halt.set()
+            schlag.join(timeout=10)
+            _dauer_loesen(kennung)
+        if schreiber is not None:
+            schreiber.join(timeout=10)  # nach der Sperre: Das Warten auf ihn hält den nächsten Dauerlauf nicht auf
     return {"status": "DECIDED", "id": None, "grund": None, "daten": {"durchgaenge": zaehler}}

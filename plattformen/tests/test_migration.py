@@ -49,6 +49,24 @@ class MigrationBenannt(FirmaTest):
             self.assertIsNotNone(db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entscheidung_belege'").fetchone())
             self.assertIsNotNone(db.execute("SELECT 1 FROM migrationen WHERE name = '014_tabellen_nachziehen'").fetchone())
 
+    def test_bestand_ohne_dienstleister_tabellen_wird_nachgezogen(self):
+        """S-1495: Ein Bestand mit allen Schritten vor 283 bekommt Sperr- und Kontakttabelle leer."""
+        with kern.transaktion() as db:
+            for tabelle in ("dienstleister_sperren", "dienstleister_kontakte"):
+                db.execute(f"DROP TABLE {tabelle}")
+            db.execute("DELETE FROM migrationen WHERE name = '283_dienstleister'")
+            kern._migrieren(db)
+            for tabelle in ("dienstleister_sperren", "dienstleister_kontakte"):
+                self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {tabelle}").fetchone()[0], 0)
+
+    def test_bestand_ohne_teilauftraege_wird_nachgezogen(self):
+        """S-1500: Ein Bestand mit allen Schritten vor 284 bekommt die Tabelle der Teilaufträge leer."""
+        with kern.transaktion() as db:
+            db.execute("DROP TABLE dienstleister_teilauftraege")
+            db.execute("DELETE FROM migrationen WHERE name = '284_dienstleister_teilauftraege'")
+            kern._migrieren(db)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM dienstleister_teilauftraege").fetchone()[0], 0)
+
     def test_jede_tabelle_aus_schema_besteht_nach_der_migration(self):
         """Jede Tabelle aus SCHEMA ist nach der Migration da, auch wenn sie erst nach 001 in SCHEMA kam."""
         import re

@@ -22,6 +22,15 @@ def spaeter(minuten):
     return mock.patch.object(kern, "jetzt", lambda: zeitpunkt)
 
 
+def fortsetzungen_verbrauchen(story):
+    """Für Tests am Stand „Fortsetzungen des T-PO aufgebraucht“: FORTSETZEN_MAX gezählte Zeilen, ohne Runden, Grenze oder Zeitfenster zu verschieben."""
+    with kern.transaktion() as db:
+        for nummer in range(backlog.FORTSETZEN_MAX):
+            db.execute("INSERT INTO fortsetzungen (id, story, runde, grenze, entscheidung, von, grund, halt, marken, zaehlt, ts) "
+                       "VALUES (?, ?, 0, 0, ?, 'a1-po', 'verbraucht', '[]', '[]', 1, '2000-01-01T00:00:00+00:00')",
+                       (f"FS-V{nummer}-{story}", story, f"D-V{nummer}-{story}"))
+
+
 class Anlegen(FirmaTest):
     def test_ziel_vom_stab_ist_entwurf(self):
         with self.als("stabs-agent"):
@@ -627,7 +636,8 @@ class Fortsetzen(FirmaTest):
             antwort = self.nein(backlog.ziehen(story), "angehalten")
         self.assertEqual(antwort["daten"]["grenze"], backlog.MAX_RUNDEN)
         self.assertIn("fortsetzen", antwort["daten"]["ersatz"])
-        self.nein(self.fortsetzen(story), "grenze_fortsetzen")  # VZ-7: der T-PO setzt nicht fort
+        fortsetzungen_verbrauchen(story)
+        self.nein(self.fortsetzen(story), "grenze_fortsetzen")  # VZ-7: die Fortsetzungen des T-PO sind aufgebraucht
         with self.als(None):
             daten = self.ok(backlog.fortsetzen_mensch("gruender", story, "weiter"))
         self.assertEqual((daten["grenze"], daten["halt"], daten["zaehlt"]), (5, ["runden"], False))
@@ -637,6 +647,7 @@ class Fortsetzen(FirmaTest):
 
     def test_verbote(self):
         story = self.angehalten()
+        fortsetzungen_verbrauchen(story)
         feature = self.ok(backlog.lesen(story))["parent"]
         eigene = self.entscheidung(story)
         fremde = self.entscheidung(story, agent="a1-teamcoach")
@@ -670,7 +681,7 @@ class Fortsetzen(FirmaTest):
             self.nein(backlog.fortsetzen(story, eigene), "sprint_nicht_aktiv")
         kern.sperre_nehmen("a1-po", story, "L-9")  # Der eigene Lauf des T-PO an der Story hält ihn nicht auf.
         with self.als("a1-po"):
-            self.nein(backlog.fortsetzen(story, eigene), "grenze_fortsetzen")  # VZ-7: Halt A zählt, der T-PO hat 0 Fortsetzungen
+            self.nein(backlog.fortsetzen(story, eigene), "grenze_fortsetzen")  # VZ-7: Halt A zählt, die Fortsetzungen sind aufgebraucht
         kern.sperre_loesen("a1-po", story)
         with self.als(None):
             self.ok(backlog.fortsetzen_mensch("gruender", story, "weiter"))
@@ -701,17 +712,19 @@ class Fortsetzen(FirmaTest):
             self.assertEqual((daten["halt"], daten["zaehlt"]), (["alle_gaben_zurueck"], False))
         self.assertGreater(backlog.MAX_RUNDEN - 1, backlog.FORTSETZEN_MAX)
         self.runden(story, 1)
-        self.nein(self.fortsetzen(story), "grenze_fortsetzen")  # VZ-7: mit der Rundengrenze zählt es, der T-PO hat 0
+        fortsetzungen_verbrauchen(story)
+        self.nein(self.fortsetzen(story), "grenze_fortsetzen")  # VZ-7: mit der Rundengrenze zählt es, aufgebraucht ist aufgebraucht
         with kern.lesen() as db:
             self.assertEqual(backlog.fortsetzungen_rest(db, story), 0)
 
     def test_t27_fortsetzen_max_null_t_po_setzt_nicht_fort(self):
-        """T-27 (VZ-7): `FORTSETZEN_MAX` ist fest 0. An der Rundengrenze verweigert der T-PO mit `grenze_fortsetzen` und `hoechstens` 0, Gruender fährt fort;
-        Halt C (alle fähigen T-UT haben zurückgegeben) bleibt dem T-PO und zählt nicht."""
-        self.assertEqual(backlog.FORTSETZEN_MAX, 0)
+        """T-27 (VZ-7): `FORTSETZEN_MAX` ist 2 (der Testname nennt den früheren Stand 0). Sind die Fortsetzungen aufgebraucht, verweigert der T-PO an der
+        Rundengrenze mit `grenze_fortsetzen` und `hoechstens` 2, Gruender fährt fort; Halt C (alle fähigen T-UT haben zurückgegeben) bleibt dem T-PO und zählt nicht."""
+        self.assertEqual(backlog.FORTSETZEN_MAX, 2)
         story = self.angehalten()
+        fortsetzungen_verbrauchen(story)
         antwort = self.nein(self.fortsetzen(story), "grenze_fortsetzen")
-        self.assertEqual(antwort["daten"]["hoechstens"], 0)
+        self.assertEqual(antwort["daten"]["hoechstens"], 2)
         with kern.lesen() as db:
             self.assertEqual(backlog.fortsetzungen_rest(db, story), 0)
         with self.als(None):
@@ -752,7 +765,8 @@ class Fortsetzen(FirmaTest):
             if weg == "t_po":
                 self.nein(self.fortsetzen(story), "status_falsch")
                 self.setze(story, claim_ablauf=vorbei)
-                self.nein(self.fortsetzen(story), "grenze_fortsetzen")  # VZ-7: Die Story ist ziehbar, der T-PO setzt Halt A nicht fort
+                fortsetzungen_verbrauchen(story)
+                self.nein(self.fortsetzen(story), "grenze_fortsetzen")  # VZ-7: Die Story ist ziehbar, die Fortsetzungen sind aufgebraucht
                 with self.als(None):
                     daten = self.ok(backlog.fortsetzen_mensch("gruender", story, "weiter"))
             else:
@@ -1236,7 +1250,7 @@ class Besetzen(FirmaTest):
 
 
 class FortsetzenRegression(FirmaTest):
-    """S-459 (A-k9): Der T-PO setzt nie fort (FORTSETZEN_MAX = 0). Regression zur Rundengrenze; Halt C bleibt dem T-PO (S-458, A5).
+    """S-459 (A-k9), seit S-1375 mit FORTSETZEN_MAX = 2: Sind die Fortsetzungen aufgebraucht, setzt der T-PO nicht fort. Regression zur Rundengrenze; Halt C bleibt dem T-PO (S-458, A5).
     Nachbesserung (Befund 1): eigener Name, damit die Klasse `Fortsetzen` (Eintrag 046) mit ihren sieben Tests samt dem Pflichtknoten
     `Fortsetzen::test_t27_fortsetzen_max_null_t_po_setzt_nicht_fort` nicht überschattet wird."""
 
@@ -1250,12 +1264,13 @@ class FortsetzenRegression(FirmaTest):
         from nachweis import entscheidung_buchen
         story = self.story_bereit()
         self.runden(story, backlog.MAX_RUNDEN)
-        self.assertEqual(backlog.FORTSETZEN_MAX, 0, "VZ-7: der T-PO setzt nicht fort")
+        self.assertEqual(backlog.FORTSETZEN_MAX, 2, "VZ-7: zweimal je Story")
+        fortsetzungen_verbrauchen(story)
         with self.als("a1-po"):
             beschluss = self.ok(entscheidung_buchen("team", f"{story} fortsetzen", ["fortsetzen", "anders"], "fortsetzen", "Grund", "eine Runde",
                                                     "2026-12-31", ["lesen"], story))["id"]
             antwort = self.nein(backlog.fortsetzen(story, beschluss), "grenze_fortsetzen")
-        self.assertEqual(antwort["daten"]["hoechstens"], 0)
+        self.assertEqual(antwort["daten"]["hoechstens"], 2)
 
 
 if __name__ == "__main__":

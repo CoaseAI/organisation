@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import adhoc
 import anfrage_eingang
 import anfrage_schalter
+import anfrage_vertraulich
+import antwort_tor
 import architekt_lage
 import aussen
 import austausch
@@ -27,6 +29,7 @@ import dashboard
 import dauerauftrag
 import dauerbetrieb
 import detail
+import dienstleister
 import eingriff
 import einspielen
 import freigabe
@@ -45,6 +48,8 @@ import nachweis
 import p2
 import p2_pruefmodell
 import p2_werkzeuge
+import partner_nachweis
+import partner_schalter
 import planlinter
 import planpruefung
 import planung
@@ -80,7 +85,7 @@ AUSSERHALB_PFADE = 10  # so viele Pfade je Regel zeigt die Freigabezeile einer V
 LESEND = frozenset({"status", "lage", "stand", "dashboard", "token", "kette", "trace", "pruefen", "zustimmungen", "messlaeufe", "freigabe", "freigabe.liste", "planung.zeigen", "aussen.liste", "aussen.zeigen",
                     "pruefumgebung.zeigen", "k9.liste", "dauerauftrag.liste", "verantwortung", "architekt.lage", "wochenbudget.liste",
                     "umgebung.pruefen",  # U1a (Umzug WSL): liest nur, schreibt auch keinen Nachweis
-                    "rechner.zeigen"})  # O168: liest laufzeit/konfiguration.json, schreibt bei Erfolg nichts  # `freigabe` ohne Aktion: ohne Terminal die Liste, am Terminal der Dialog, der den Menschen prüft
+                    "rechner.zeigen", "dienstleister.liste"})  # S-1495: liest Register und Sperrtabelle; O168: liest laufzeit/konfiguration.json, schreibt bei Erfolg nichts  # `freigabe` ohne Aktion: ohne Terminal die Liste, am Terminal der Dialog, der den Menschen prüft
 # S-501: lesende Befehle mit eigenem Eintrag in der Kette (DECIDED). Eine Probe schreibt nichts, darum verweigert sie auch diese vor der ersten Zeile.
 MIT_EIGENEM_EINTRAG = frozenset({"dashboard", "pruefen"})
 # 0.15.0, Baustein d: `token` liest nur `buchungen` und die Lieferdatei des Architekten.
@@ -145,7 +150,7 @@ def status(a):
     with kern.lesen() as db:  # 0.15.0, Baustein d (Spec D1): oben, was bei Gruender liegt, mit Wozu und Danach (lokal)
         punkte = dashboard.bei_dir(db, mit_text=True)
     print(f"Bei dir: {len(punkte) or 'nichts'}")
-    for zeile in dashboard.bei_dir_zeilen(punkte, mit_text=True):
+    for zeile in dashboard.bei_dir_zeilen(punkte, mit_text=True, hoechstens=None):  # S-1742: alle Punkte, je eine Zeile
         print(f"  {zeile}")
     for f in s["fortschritt"]:  # Spec D3: eine Zeile je offenem Ziel
         print(f"Ziel {dashboard.fortschritt_zeile(f)}")
@@ -797,8 +802,23 @@ def anfrage_befehl(a):
         return _ausgeben(anfrage_eingang.lesen_mensch(a.mensch, a.richtung))
     if a.aktion == "verwerfen":
         return _ausgeben(anfrage_eingang.verwerfen_mensch(a.mensch, a.richtung, a.grund))
+    if a.aktion == "kennzeichnen":  # S-1501: zurückgehaltene Anfrage als Sicherheitsmeldung weitergeben
+        return _ausgeben(anfrage_vertraulich.kennzeichnen_mensch(a.mensch, a.richtung))
+    if a.aktion == "antwort":  # S-1506: Text, Empfänger und Prüfsumme ansehen
+        return _ausgeben(antwort_tor.antwort_mensch(a.mensch, a.richtung))
+    if a.aktion == "freigeben":
+        return _ausgeben(antwort_tor.freigeben_mensch(a.mensch, a.richtung, a.summe))
     funktion = anfrage_schalter.einschalten_mensch if a.aktion == "einschalten" else anfrage_schalter.ausschalten_mensch
     return _ausgeben(funktion(a.mensch, a.richtung, a.grund))
+
+
+def partner_befehl(a):
+    """S-1630: Schalter je Partnerkennung und Annahme eines Vertrags, nur der Gründer im eigenen Terminal; die Funktionen prüfen den Weg selbst
+    (`handlung_weg.nur_gruender_terminal`)."""
+    if a.aktion == "vertrag":
+        return _ausgeben(partner_nachweis.vertrag_mensch(a.mensch, a.kennung, a.sha256, a.datum))
+    funktion = partner_schalter.einschalten_mensch if a.aktion == "einschalten" else partner_schalter.ausschalten_mensch
+    return _ausgeben(funktion(a.mensch, a.kennung, a.grund))
 
 
 def adhoc_befehl(a):
@@ -808,6 +828,10 @@ def adhoc_befehl(a):
         return _ausgeben(adhoc.einschalten_mensch(a.mensch, a.grund))
     if a.aktion == "ausschalten":
         return _ausgeben(adhoc.ausschalten_mensch(a.mensch, a.grund))
+    if a.aktion == "ersetzen-einschalten":  # S-1664
+        return _ausgeben(adhoc.ersetzen_einschalten_mensch(a.mensch, a.grund))
+    if a.aktion == "ersetzen-ausschalten":
+        return _ausgeben(adhoc.ersetzen_ausschalten_mensch(a.mensch, a.grund))
     return _ausgeben(adhoc.abschliessen_mensch(a.mensch, a.id, a.beleg))
 
 
@@ -837,6 +861,27 @@ def sandbox_befehl(a):
     return _ausgeben(launcher.sandbox_messen(a.mensch))
 
 
+def dienstleister_befehl(a):
+    """S-1495: `./firma dienstleister liste` zeigt Soll (model/dienstleister.yaml) und Sperrzustand (DB), liest nur. `kontakte <id> --adresse …` setzt die
+    Adressen, nur der Gründer im eigenen Terminal (`dienstleister.kontakte_setzen_mensch`)."""
+    if a.aktion == "kontakte":
+        return _ausgeben(dienstleister.kontakte_setzen_mensch(a.mensch, a.id, a.adresse, leeren=a.leeren))
+    antwort = dienstleister.liste()
+    if antwort["status"] != "DECIDED":
+        return _ausgeben(antwort)
+    zeilen = antwort["daten"]["dienstleister"]
+    if not zeilen:
+        print("keine Dienstleister registriert")
+    for z in zeilen:
+        soll = z["soll"]
+        sperre = f"gesperrt ({z['sperre']['grund']}, {z['sperre']['von']}, {z['sperre']['ts']})" if z["gesperrt"] else "nicht gesperrt"
+        kopf = f"art {soll.get('art')}, datenklasse_max {soll.get('datenklasse_max')}, verantwortlich {soll.get('responsible_human')}" if soll else "ohne Eintrag im Register"
+        print(mcp_stdio.maskieren(f"{z['id']}: {sperre}; {kopf}; Kontakte in der DB: {z['kontakte']}"))
+        if soll:
+            print(mcp_stdio.maskieren("  Soll: " + json.dumps(soll, ensure_ascii=False, sort_keys=True, default=str)))
+    return 0
+
+
 def planpruefer_befehl(a):
     """S-486: nur der Gründer im eigenen Terminal; jede Funktion prüft das selbst (`handlung_weg.nur_gruender_terminal`)."""
     if a.aktion == "einschalten":
@@ -845,6 +890,8 @@ def planpruefer_befehl(a):
         return _ausgeben(planpruefung.benennen_mensch(a.mensch, a.id))
     if a.aktion == "widerrufen":
         return _ausgeben(planpruefung.widerrufen_mensch(a.mensch, a.id))
+    if a.aktion == "probelauf-widerrufen":  # S-1676
+        return _ausgeben(planpruefung.probelauf_widerrufen_mensch(a.mensch, a.id, a.grund))
     if a.aktion == "bedingungen":  # S-484
         return _ausgeben(planpruefung.bedingungen_mensch(a.mensch, a.id))
     if a.aktion == "auftrag":
@@ -1831,7 +1878,8 @@ def _parser():
                    help=f"vormerken und warten: Der Takt startet nichts Neues, eingespielt wird, sobald nichts mehr läuft; verfällt nach {einspielen.VORMERKUNG_MIN} Minuten")
     mensch_standard(t)
     t = neu("buendel", buendel_befehl, "Bündel einer Vorarbeit übernehmen (BP2-S2.1): die Commits einer Git-Bundle-Datei als refs/buendel/<kopf> im Produkt ablegen, "
-                                       "nie in den Hauptzweig; nur der Gründer im eigenen Terminal")
+                                       "nie in den Hauptzweig; der Gründer im eigenen Terminal oder, nur bei eingeschaltetem k9-Schalter buendel_uebernehmen_architekt, "
+                                       "der Architekt mit --als architekt --vollmacht (S-1745)")
     t.add_argument("aktion", choices=["uebernehmen"])
     t.add_argument("datei", help="Pfad der Bundle-Datei")
     t.add_argument("kopf", help="voller Commit-Hash, den das Bündel tragen muss")
@@ -1877,13 +1925,24 @@ def _parser():
     t.add_argument("--grund", default="", help="Pflicht bei einschalten und ausschalten")
     mensch_standard(t)
     t = neu("anfrage", anfrage_befehl, "Eingang oder Versand der Anfragen von außen ein- oder ausschalten (S-1554), ausgeliefert aus, "
-            "nur der Gründer im eigenen Terminal; zurückgehaltene Anfragen ansehen und verwerfen (S-1497)")
-    t.add_argument("aktion", choices=["einschalten", "ausschalten", "zurueckgehalten", "lesen", "verwerfen"])
-    t.add_argument("richtung", nargs="?", default="", help=f"{' oder '.join(anfrage_schalter.RICHTUNGEN)}; bei lesen und verwerfen die Kennung TK-n")
+            "nur der Gründer im eigenen Terminal; zurückgehaltene Anfragen ansehen und verwerfen (S-1497), als Sicherheitsmeldung kennzeichnen (S-1501), "
+            "Antwort ansehen und freigeben (S-1506)")
+    t.add_argument("aktion", choices=["einschalten", "ausschalten", "zurueckgehalten", "lesen", "verwerfen", "kennzeichnen", "antwort", "freigeben"])
+    t.add_argument("richtung", nargs="?", default="", help=f"{' oder '.join(anfrage_schalter.RICHTUNGEN)}; sonst die Kennung TK-n")
+    t.add_argument("--summe", default="", help="Pflicht bei freigeben: die Prüfsumme aus anfrage antwort TK-n")
     t.add_argument("--grund", default="", help="Pflicht bei einschalten, ausschalten und verwerfen")
     mensch_standard(t)
-    t = neu("adhoc", adhoc_befehl, "Adhoc als Eigner schließen (S-590), das Schließen ein- oder ausschalten, nur der Gründer im eigenen Terminal; ausgeliefert aus")
-    t.add_argument("aktion", choices=["abschliessen", "einschalten", "ausschalten"])
+    t = neu("partner", partner_befehl, "Austausch mit einem Partner je Kennung ein- oder ausschalten, ausgeliefert aus, und die Annahme eines Vertrags "
+            "nachweisen (S-1630), nur der Gründer im eigenen Terminal")
+    t.add_argument("aktion", choices=["einschalten", "ausschalten", "vertrag"])
+    t.add_argument("kennung", nargs="?", default="", help="neutrale Kennung P-<Zahl>, nie ein Name")
+    t.add_argument("--grund", default="", help="Pflicht bei einschalten und ausschalten")
+    t.add_argument("--sha256", action="append", default=[], help="bei vertrag: Prüfsumme je Datei, wiederholbar")
+    t.add_argument("--datum", default="", help="bei vertrag: Datum JJJJ-MM-TT")
+    mensch_standard(t)
+    t = neu("adhoc", adhoc_befehl, "Adhoc als Eigner schließen (S-590), das Schließen oder das Ersetzen (S-1664) ein- oder ausschalten, nur der Gründer im "
+            "eigenen Terminal; ausgeliefert aus")
+    t.add_argument("aktion", choices=["abschliessen", "einschalten", "ausschalten", "ersetzen-einschalten", "ersetzen-ausschalten"])
     t.add_argument("id", nargs="?", default="", help="AH-n bei abschliessen")
     t.add_argument("--beleg", default="", help="Pflicht bei abschliessen: in der Form des erwarteten Typs")
     t.add_argument("--grund", default="", help="Pflicht bei einschalten und ausschalten")
@@ -1908,8 +1967,8 @@ def _parser():
             "b-setzen (Nachbesserung S-483, k7-Richtwert): B eines Ziels an seiner letzten erteilten Zielfreigabe, einmal je Zielfreigabe")
     t.add_argument("aktion", choices=["einschalten", "ausschalten", "benennen", "widerrufen", "bedingungen", "auftrag", "werkzeug-einschalten", "werkzeug-ausschalten",
                                       "option-b-einschalten", "option-b-ausschalten", "k6-einschalten", "k6-ausschalten", "k6-zwischen-einschalten",
-                                      "k6-zwischen-ausschalten", "ruecknahme-einschalten", "ruecknahme-ausschalten", "b-setzen"])
-    t.add_argument("id", nargs="?", default="", help="Agent bei benennen und widerrufen, PL-n bei bedingungen und auftrag, Z-n bei b-setzen")
+                                      "k6-zwischen-ausschalten", "ruecknahme-einschalten", "ruecknahme-ausschalten", "b-setzen", "probelauf-widerrufen"])
+    t.add_argument("id", nargs="?", default="", help="Agent bei benennen und widerrufen, PL-n bei bedingungen und auftrag, Z-n bei b-setzen, PPR-n bei probelauf-widerrufen")
     t.add_argument("auftrag", nargs="?", default="", help="Kennung des Auftrags im Planinhalt, bei auftrag")
     t.add_argument("--betrag", type=float, default=None, help="Pflicht bei b-setzen: B in EUR, größer 0; es gibt keinen Vorgabewert")
     t.add_argument("--grund", default="", help="Pflicht bei einschalten und ausschalten, auch bei werkzeug-einschalten und werkzeug-ausschalten, "
@@ -1937,7 +1996,14 @@ def _parser():
     t.add_argument("aktion", choices=["einschalten", "ausschalten"])
     t.add_argument("--grund", default="", help="Pflicht")
     mensch_standard(t)
-    t = neu("messakteur", messakteur_befehl, "Schalter der Befugnisse am Messakteur (S-722): standard_messakteur, ziel_akteur, kriterium_nachtragen, zweck_impuls; "
+    t = neu("dienstleister", dienstleister_befehl, "Dienstleisterregister (S-1495): liste zeigt Soll und Sperrzustand; kontakte setzt die Adressen eines Dienstleisters, "
+                                                   "nur der Gründer im eigenen Terminal")
+    t.add_argument("aktion", choices=["liste", "kontakte"])
+    t.add_argument("id", nargs="?", default="", help="bei kontakte: Kennung im Register")
+    t.add_argument("--adresse", action="append", help="bei kontakte: Adresse oder Konto, mehrfach; ersetzt die bisherigen")
+    t.add_argument("--leeren", action="store_true", help="bei kontakte: alle Adressen und Konten entfernen (ohne --adresse)")
+    mensch_standard(t)
+    t = neu("messakteur", messakteur_befehl,"Schalter der Befugnisse am Messakteur (S-722): standard_messakteur, ziel_akteur, kriterium_nachtragen, zweck_impuls; "
                                              "ausgeliefert aus, nur der Gründer im eigenen Terminal")
     t.add_argument("aktion", choices=["schalten"])
     t.add_argument("befugnis", help=", ".join(messakteur.BEFUGNISSE))

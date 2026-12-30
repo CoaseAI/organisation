@@ -2,12 +2,20 @@
 `laufzeit/konfiguration.json` (Standard: fehlt) sperrt, bucht und sendet das Modul nichts. Kein Befehl setzt den Schalter.
 
 Ist er ein:
-- Eine rote Iteration ist eine gezählte Rückgabe (`backlog.gezaehlte_runden` minus 1). Der Status bleibt `zurueck`, die Iteration ist ein Attribut.
+- Eine rote Iteration ist eine gezählte Rückgabe (`backlog.gezaehlte_runden` minus 1), die der Automat nicht ausnimmt (S-1658). Der Status bleibt `zurueck`,
+  die Iteration ist ein Attribut.
+- S-1658 (H-37 H1): Ausgenommen sind nur Rückgaben, die die Plattform bei der Rückgabe aus eigenen Daten belegt (`_belege`): Warten (`backlog.wartet`; seit
+  S-1733 nie auf einen Außenschritt der Umsetzung und nur, wenn der Claim-Inhaber mit `ursache` infrastruktur zurückgibt, ohne Kriterium und ohne offenen
+  Einwand eines anderen; ein roter Prüflauf zählt immer), Halt auf Anweisung (offenes `defer` an der Story, so stellt auch der Stab zurück) und Technikfehler (Rückgabe der Art infra, und
+  der jüngste volle Prüf- oder Messlauf einer Prüfung in dieser Runde endete mit `fehler` aus `prueflauf.SUITE_INFRA`). Freitext, `art` und `ursache` allein
+  belegen nichts, ohne Beleg zählt die Rückgabe. Festgehalten wird einmal, als Zeile in `eintrag_aenderungen` (Feld UNGEZAEHLT) und in der Kette; was danach
+  geschieht, ändert die Einordnung nicht. Ohne Zeile, etwa im Altbestand, zählt die Rückgabe. Die Rundengrenze (`backlog.gezaehlte_runden`) bleibt.
 - `sperre` fragt die Tabelle bei jedem Ziehen, jeder Vergabe und jedem Fortsetzen neu, vor den Halten: nach I1 und nach dem erfüllten Impuls
   frei, nach I2 `gesperrt_impuls`, bei Wechsel oder onhold `gesperrt_konsequenz`. Lässt sich die Tabelle nicht auswerten, gleich warum, ist die Story
   gesperrt (`konsequenz_unbestimmt`). Ohne rote Iteration fragt er nicht.
 - `durchgang` bucht je Story, Iteration und Konsequenz genau einmal den Schritt, nur wenn die Story ziehbar wäre (`_faellig`), auch nach
-  abgelaufenem Claim. Beim Impuls weckt er E-PO und E-AM der Einheit (Auftrag) und legt einen Termin des E-UT an (T-PO und T-AM der Teams der Einheit), bei Wechsel und onhold weckt er den E-PO.
+  abgelaufenem Claim. Beim Impuls weckt er E-PO und E-AM der Einheit (Auftrag, er nennt beide Ausgänge: neu schneiden, Systematik ändern) und legt einen
+  Termin an, nur mit dem Tandem der Einheit und dem Team der Story (S-1646); bei Wechsel und onhold weckt er den E-PO.
 - Die Ausnahme P5 trägt keine Konsequenz und wird nie gewählt; eine Runde 4 gibt es daraus nicht.
 - Eine Fortsetzung hebt die Sperre nicht auf (E-8: G-33 ja): `backlog.halt` verweigert mit demselben Code, für jeden Halt und jeden Weg. Nach dem erfüllten Impuls
   gelten die Halte wieder wie sonst. Der Ausweg davor ist der Impuls oder das Verwerfen.
@@ -20,7 +28,7 @@ S-583 (G-22, H-7), Daten unter `codes` in `konsequenzen.json`: Den Code jeder Na
 setzt nur die Plattform, und wo `waehlbar` Schritt oder Rolle nennt, passt der Code nur dort (`code_passt_nicht_zum_schritt`). Passt die Codetabelle nicht zu `backlog.EREIGNISSE`, zu den Arten der Rückgabe oder zum Modell, sperrt der Automat.
 
 S-584 (G-28), Zeile `rot_max`: Der ROT_MAX-te rote Prüflauf in Folge zählt als Iteration und geht mit dem Code `prueflauf_grenze` zurück; was folgt, sagt
-dieselbe Tabelle. Wartet die Story dabei auf etwas (`backlog.wartet`), zählt er seit S-468 (H-37) wie jede Rückgabe in der Wartezeit als Iteration. Eine Story, die beim Einschalten schon an ROT_MAX steht, bleibt beim bisherigen Halt mit Meldung.
+dieselbe Tabelle. Wartet die Story dabei auf etwas (`backlog.wartet`), zählt er als Runde (S-468) und als Iteration (S-1733). Eine Story, die beim Einschalten schon an ROT_MAX steht, bleibt beim bisherigen Halt mit Meldung.
 
 S-587 (D-4), Daten unter `stillstaende`: jeder Stillstand einer Story aus `is_alive`, `backlog.halt`, der Fälligkeit des
 Takts, ROT_MAX und dem Automaten als Zeile; nicht die Gründe beim Start eines Laufs (Budget, Kontingent, Bremse). Keiner zählt als rote Iteration; ein Wert dafür ist ungültig.
@@ -49,19 +57,26 @@ Wert als true, ist er aus, und alle Fortsetzwege wirken wie bisher. Er wirkt nur
 - Halt A (`runden`) gilt nicht mehr an einer Story mit erfülltem Impuls (`runden_frei`): Nach der Tabelle folgt dort die Iteration (`nach_impuls`).
 - Ausgänge für Deckel, Halt B und Halt C unter G-33 nennt die Quelle nicht (offen); dort bleibt der Automat oder das Verwerfen.
 
-Nicht hier: der Status onhold (schreibt nur S-460), die Verbindung vom Schnitt (`planung.story_schneiden`, S-504) zum Wechsel (bis dahin ist kein Wechsel möglich), die Regeln der Adhoc-Tasks (S-590, S-591: `adhoc`), Fristen
-bei STOP und Sperre der Zielmittel (S-599).
+S-1645, Schnitt zum Wechsel: `planung.story_schneiden` (S-504) vermerkt an der alten Story den Schnitt (`schnitt_vermerken`), wenn der Plan-Linter, immer
+gerechnet (`planung._schnitt_linter`), an keinem Teil einen neuen Mangel gegenüber der alten Story findet und keine Regel ungeprüft ließ, und ein geltendes Tor den Schnitt durchlässt. Nur
+dann ist `wechsel_moeglich` wahr, und nur für die roten Iterationen beim Schnitt. Die Teile zählen eigene Iterationen. Kein neues Werkzeug und kein neues
+Recht; die alte Story wird nicht beendet.
+S-1670: Mit dem Schalter `story_neuschnitt_zustimmung` (ausgeliefert aus) gibt es dafür das Werkzeug `story_schneiden`: nur an einer gesperrten Story
+(`neuschnitt_sperre`) und mit Zustimmung des E-PO; dort endet die alte Story als Folge des Schnitts (planung.py).
 
-S-582, Rechte-Teil (Entscheidung des Gründers 03.12.: jetzt bauen, ausgeschaltet): Den Impuls geben nur E-PO und E-AM der Einheit der Story (Tandem); der E-UT
-berät im Termin, ruft das Verb aber nicht selbst. Das Recht hängt am Schalter des Gründers (Tabelle `konsequenzimpuls_schalter`, `impuls_recht`), ausgeliefert
+Nicht hier: der Status onhold (schreibt nur S-460), die Regeln der Adhoc-Tasks (S-590, S-591: `adhoc`), Fristen bei STOP und Sperre der Zielmittel (S-599).
+
+S-582, Rechte-Teil (Entscheidung des Gründers 03.12.: jetzt bauen, ausgeschaltet): Den Impuls geben nur E-PO und E-AM der Einheit der Story (Tandem); das Team
+der Story berät im Termin (S-1646), ruft das Verb aber nicht selbst. Das Recht hängt am Schalter des Gründers (Tabelle `konsequenzimpuls_schalter`, `impuls_recht`), ausgeliefert
 aus: Ohne Zeile, mit einem anderen Stand als an oder unlesbar verweigert `impuls_geben` `impuls_ohne_recht`, und die Pause `automat` beginnt nicht. Ein- und
 ausschalten nur der Gründer im eigenen Terminal (`./firma konsequenzimpuls einschalten|ausschalten --grund …`, `handlung_weg.nur_gruender_terminal`); dafür gibt es
 kein Werkzeug, keine Konfiguration, keine Zeile der Vollmacht und keinen Dauerauftrag. Wirkung gibt es nur, wenn zugleich `konsequenzautomat` true ist. Das
 Werkzeug des Tandems ist `backlog.konsequenz_impuls_geben`; es fügt keine eigene Befugnis hinzu, die Prüfungen stehen in `impuls_geben`.
-Checked by: tests/test_c_k3_automat.py. S-597: tests/test_c_k14_eskalation.py.
+Checked by: tests/test_c_k3_automat.py. S-597: tests/test_c_k14_eskalation.py. S-1646: tests/test_konsequenz_impuls_ausgang.py. S-1658: tests/test_konsequenz_zaehlung.py.
 """
 import hashlib
 import json
+import re
 import sqlite3
 
 import adhoc
@@ -75,10 +90,11 @@ import konsequenzen
 
 SCHALTER = "konsequenzautomat"
 ABSENDER = "plattform"
-IMPULS_AN, IMPULS_AUS = "an", "aus"  # Stand in `konsequenzimpuls_schalter`; das Recht: E-PO und E-AM der Einheit (Tandem); E-UT berät im Termin
+IMPULS_AN, IMPULS_AUS = "an", "aus"  # Stand in `konsequenzimpuls_schalter`; das Recht: E-PO und E-AM der Einheit (Tandem); das Team der Story berät im Termin
 GESPERRT = {"impuls": "gesperrt_impuls", "wechsel": "gesperrt_konsequenz", "onhold": "gesperrt_konsequenz"}
 UNBESTIMMT = "konsequenz_unbestimmt"
 PAUSE = "automat"  # S-586: Art der Pause in `fristuhr`
+SYSTEM_URSACHEN = ("regel", "rolle", "werkzeug", "ablauf", "pruefung")  # S-1646: was am System der Impuls als Ursache nennt
 RANG = {"impuls": 0, "iteration": 1, "wechsel": 2, "onhold": 2}  # S-586: Reihenfolge der Schritte einer Iteration
 ROLLEN = ("t_ut", "t_am", "t_po", "pruefzelle")  # wer nach `backlog.zurueckgeben` zurückgibt
 
@@ -112,14 +128,162 @@ def runden_frei(db, eintrag):
 
 # --- Fakten ---------------------------------------------------------------
 
-def rote_iterationen(eintrag):
+UNGEZAEHLT = "automat_ungezaehlt"  # S-1658: `feld` in `eintrag_aenderungen`; `backlog.eintrag_aendern` kennt es nicht, die Zeile schreibt nur `einordnen`
+
+
+def rote_iterationen(eintrag, db=None):
+    """Gezählte Rückgaben ohne die, die `einordnen` ausgenommen hat. In einer Transaktion `db` mitgeben."""
     import backlog  # backlog importiert dieses Modul
-    return max(0, backlog.gezaehlte_runden(eintrag) - 1)
+    if db is None:
+        with kern.lesen() as lese:
+            return rote_iterationen(eintrag, lese)
+    frei = db.execute("SELECT COUNT(*) FROM eintrag_aenderungen WHERE eintrag = ? AND feld = ?", (eintrag["id"], UNGEZAEHLT)).fetchone()[0]
+    return max(0, backlog.gezaehlte_runden(eintrag) - 1 - frei)
+
+
+def _definition_traegt(zeile):
+    """S-1733: Im Produkt organisation kommt die Definition eines Messlaufs aus dem gemessenen Commit (`messlauf.modell_des_commits`). Weicht sie vom
+    laufenden Modell ab oder fehlt sie dort, kann der Commit den Umgebungsfehler selbst hergestellt haben, etwa durch eine Umgebung ohne Sperrdatei.
+    Gelesen wird nur, was am Lauf steht (`definition`: beim normalen Ende die gemessene, nach einem Abbruch `messlauf._definition_vom_commit`), nie git in
+    der Transaktion der Rückgabe. Fehlt der Wert, auch bei alten Läufen, zählt die Rückgabe."""
+    import prueflauf  # prueflauf importiert dieses Modul
+    return bool(zeile["definition"]) and zeile["definition"] == prueflauf.definition_sha(prueflauf.pruefungen(kern.modell()).get(zeile["pruefung"]))
+
+
+def _technikfehler(db, eintrag):
+    """S-1658: Kennungen der jüngsten vollen Läufe dieser Runde, je Prüfung, die an der Umgebung gescheitert sind. Läufe mit Auswahl und Vergleichsläufe
+    wählt der Anfordernde, sie belegen nichts; ein Zeitlimit und ein roter Lauf stehen nicht in `SUITE_INFRA`. Prüfläufe messen mit dem laufenden Modell,
+    Messläufe nur mit `_definition_traegt`."""
+    import prueflauf  # prueflauf importiert dieses Modul
+    werte = (eintrag["id"], eintrag["runde"])
+    zeilen = db.execute("SELECT id, ergebnis AS ausgang, grund FROM prueflaeufe WHERE rowid IN (SELECT MAX(rowid) FROM prueflaeufe WHERE story = ? AND runde = ? "
+                        "GROUP BY produkt, kriterium, pruefung) ORDER BY rowid", werte).fetchall()
+    messungen = db.execute("SELECT id, zustand AS ausgang, grund, pruefung, definition FROM messlaeufe WHERE rowid IN (SELECT MAX(rowid) FROM messlaeufe "
+                           "WHERE story = ? AND runde = ? AND auswahl = '' AND vergleich = '' AND zustand IN ('gruen', 'rot', 'fehler') "
+                           "GROUP BY produkt, pruefung) ORDER BY rowid", werte).fetchall()
+    zeilen += [z for z in messungen if _definition_traegt(z)]
+    return [z["id"] for z in zeilen if z["ausgang"] == "fehler" and z["grund"] in prueflauf.SUITE_INFRA]
+
+
+def _roter_lauf(db, eintrag):
+    """S-1733: Ist in dieser Runde das jüngste Ergebnis einer Prüfung rot oder steht eine rote Folge, verdecken das weder ein Technikfehler noch Warten oder
+    Halt. Läufe ohne Urteil über den Commit ändern das Ergebnis nicht, auch nicht ein späterer Umgebungsfehler derselben Prüfung. Ein roter Messlauf mit
+    Auswahl zählt, bis ein grüner Lauf derselben Auswahl oder ein voller grüner Lauf derselben Prüfung folgt."""
+    if eintrag["rote_folge"] > 0:
+        return True
+    import messlauf  # messlauf importiert backlog, backlog dieses Modul
+    import prueflauf  # prueflauf importiert dieses Modul
+    werte = (eintrag["id"], eintrag["runde"])
+    for abfrage, ohne_urteil in (
+            ("SELECT ergebnis AS ausgang, grund, produkt, kriterium, pruefung, '' AS auswahl FROM prueflaeufe WHERE story = ? AND runde = ? ORDER BY rowid",
+             prueflauf.SUITE_INFRA),
+            ("SELECT zustand AS ausgang, grund, produkt, '' AS kriterium, pruefung, auswahl FROM messlaeufe WHERE story = ? AND runde = ? "
+             "AND vergleich = '' AND zustand IN ('gruen', 'rot', 'fehler') ORDER BY rowid", messlauf.OHNE_ERGEBNIS | messlauf.COMMIT_INFRA)):
+        stand = {}
+        for z in db.execute(abfrage, werte):
+            if z["ausgang"] == "fehler" and z["grund"] in ohne_urteil:
+                continue
+            pruefung = (z["produkt"], z["kriterium"], z["pruefung"])
+            if z["ausgang"] == "gruen" and not z["auswahl"]:  # die ganze Suite ist grün: auch jede Auswahl derselben Prüfung
+                stand = {k: v for k, v in stand.items() if k[:3] != pruefung}
+            stand[(*pruefung, z["auswahl"])] = z["ausgang"]
+        if any(ausgang != "gruen" for ausgang in stand.values()):
+            return True
+    return False
+
+
+WARTE_ARTEN = ("", "sonstiges", "infra")  # S-1733: jede andere `art` nennt selbst eine andere Ursache als das Warten
+WARTE_URSACHE = "infrastruktur"  # S-1733: ebenso jede andere `ursache`
+HALT_URSACHEN = (WARTE_URSACHE, "umfang")  # S-1733: `umfang` ist der Halt zum Nachtragen des Umfangs
+
+
+def _von_umsetzung(von, eintrag):
+    """S-1733: Hat die Umsetzung diesen Knoten selbst angelegt? Das sind der Claim-Inhaber und jeder T-UT, auch ein früherer Inhaber."""
+    teams = kern.modell()["teams"].values()
+    return von == eintrag["claim_agent"] or any(von in team.get("umsetzung", []) for team in teams)
+
+
+def _fremdes_warten(db, eintrag, lage):
+    """S-1733 (FR-596 B1): `lage` ohne alles, was auf einem Außenschritt der Umsetzung beruht. `backlog.wartet` nennt je Story nur den ältesten Schritt,
+    darum werden hier alle gelesen; die Auswahl ist sonst die von `aussen.wartend(mit_abnahme=False)`."""
+    import aussen  # aussen importiert backlog, backlog dieses Modul
+    schritte = db.execute("SELECT id, bezug, von, art, kriterium FROM aussenschritte WHERE status IN ('anfrage', 'in_arbeit') ORDER BY rowid").fetchall()
+    eigene = {z["id"] for z in schritte if _von_umsetzung(z["von"], eintrag)}
+    fremd = [z["id"] for z in schritte if z["bezug"] == eintrag["id"] and z["art"] != "go" and z["id"] not in eigene
+             and not aussen.ruht(db, z) and not aussen.misst_an_story(db, z)]
+    rest = dict(lage)
+    if rest.pop("aussenschritt", None) and fremd:
+        rest["aussenschritt"] = fremd[0]
+    offen = [k for k in rest.pop("vorgaengerinnen", []) if not eigene.intersection(re.findall(r"AS-\d+", k))]  # ausdrückliche Kante auf den eigenen Schritt
+    if offen:
+        rest["vorgaengerinnen"] = offen
+    return rest
+
+
+def _ohne_beanstandung(db, eintrag, von, kriterium):
+    """S-1733: Wer nicht den Claim hält (AM, PO, Prüfzelle, Fachreview, der rote Prüflauf der Plattform ohne `von`), beanstandet; ebenso ein genanntes
+    Kriterium oder ein offener Einwand eines anderen. Nur ohne all das nimmt Warten oder Halt die Rückgabe aus."""
+    if not von or von != eintrag["claim_agent"] or kriterium:
+        return False
+    return not db.execute("SELECT 1 FROM befunde WHERE eintrag = ? AND runde = ? AND art = 'einwand' AND geschlossen IS NULL AND agent != ?",
+                          (eintrag["id"], eintrag["runde"], von)).fetchone()
+
+
+def _warten(db, eintrag, lage, von, art, kriterium, ursache):
+    """S-1733 (FR-596 B1, B2): das Warten als Beleg nur, wenn es die Ursache der Rückgabe ist. Sonst {}."""
+    if not lage or art not in WARTE_ARTEN or ursache != WARTE_URSACHE or not _ohne_beanstandung(db, eintrag, von, kriterium):
+        return {}
+    return _fremdes_warten(db, eintrag, lage)
+
+
+def _belege(db, eintrag, lage, art, von, kriterium, ursache):
+    """S-1658: warum diese Rückgabe nicht zählt, je Grund mit Beleg aus Plattformdaten; leer heißt, sie zählt. `lage` ist `backlog.wartet` im Moment der
+    Rückgabe. `art`, `ursache` und `kriterium` wählt der Zurückgebende: Sie schränken Warten und Technikfehler nur ein und belegen nichts."""
+    belege = {}
+    rot = _roter_lauf(db, eintrag)  # S-1733: nimmt Warten, Halt und Technikfehler den Beleg
+    warten = {} if rot else _warten(db, eintrag, lage, von, art, kriterium, ursache)
+    if warten:
+        belege["warten"] = warten
+    halt = db.execute("SELECT id FROM verben WHERE verb = 'defer' AND status = 'offen' AND gegenstand = ? ORDER BY ts, id", (eintrag["id"],)).fetchone()
+    if halt and not rot and art in WARTE_ARTEN and ursache in HALT_URSACHEN and _ohne_beanstandung(db, eintrag, von, kriterium):
+        belege["halt"] = halt["id"]
+    technik = _technikfehler(db, eintrag) if art == "infra" and not rot else []
+    if technik:
+        belege["technik"] = technik
+    return belege
+
+
+def einordnen(db, eintrag, rueckgabe, lage, art="", von="", kriterium="", ursache=""):
+    """S-1658: von `backlog.rueckgabe_buchen` und `prueflauf._zurueckgeben`, nur für eine Rückgabe, die als Runde zählt, in deren Transaktion. `eintrag` ist
+    der Stand vor der Rückgabe. Auch bei ausgeschaltetem Automaten, sonst fehlte der Beleg beim Einschalten. S-1733: ohne `von` belegt kein Warten."""
+    belege = _belege(db, eintrag, lage, art, von, kriterium, ursache)
+    if not belege:
+        return
+    db.execute("INSERT INTO eintrag_aenderungen (id, eintrag, feld, vorher, nachher, von, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (kern.neue_id(db, "EA"), eintrag["id"], UNGEZAEHLT, rueckgabe, json.dumps(belege, sort_keys=True), ABSENDER, kern.jetzt_iso()))
+    kern.nachweis("konsequenz.nicht_gezaehlt", {"story": eintrag["id"], "rueckgabe": rueckgabe, "belege": belege}, db=db)
+
+
+SCHNITT = "schnitt"  # S-1645: `feld` in `eintrag_aenderungen`; `backlog.eintrag_aendern` kennt es nicht, die Zeile schreibt nur `schnitt_vermerken`
+
+
+def schnitt_vermerken(db, eintrag, teile, wer):
+    """S-1645: nur von `planung.story_schneiden`, in dessen Transaktion und nur ohne neuen Planmangel. Hält an der alten Story fest, bei wie vielen roten
+    Iterationen sie geschnitten wurde. Ohne rote Iteration gibt es nichts festzuhalten. Liefert, ob vermerkt ist."""
+    rot = rote_iterationen(eintrag, db)
+    if rot < 1:
+        return False
+    db.execute("INSERT INTO eintrag_aenderungen (id, eintrag, feld, vorher, nachher, von, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (kern.neue_id(db, "EA"), eintrag["id"], SCHNITT, str(rot), json.dumps(teile), wer, kern.jetzt_iso()))
+    return True
 
 
 def wechsel_moeglich(db, story):
-    """Nur mit einem neuen Schnitt des E-PO und grünem Linter (G-36). `planung.story_schneiden` (S-504) ist noch nicht verbunden: nie möglich, nach I3 folgt onhold."""
-    return False
+    """Nur mit einem neuen Schnitt ohne neuen Planmangel (G-36, S-1645): `planung.story_schneiden` hat die Story beim heutigen Stand ihrer roten Iterationen
+    geschnitten. Ein Schnitt aus einer früheren Iteration zählt nicht. Die alte Story bleibt gesperrt und wird hier nicht beendet."""
+    eintrag = db.execute("SELECT * FROM eintraege WHERE id = ? AND ebene = 'story'", (story,)).fetchone()
+    return eintrag is not None and db.execute("SELECT 1 FROM eintrag_aenderungen WHERE eintrag = ? AND feld = ? AND vorher = ?",
+                                              (story, SCHNITT, str(rote_iterationen(eintrag, db)))).fetchone() is not None
 
 
 def _impuls_erfuellt_bei(db, story):
@@ -132,7 +296,7 @@ def _impuls_erfuellt_bei(db, story):
 
 def fakten(db, eintrag):
     """Die Fakten der Tabelle. Altbestand: siehe Modulkopf."""
-    rot = rote_iterationen(eintrag)
+    rot = rote_iterationen(eintrag, db)
     basis = _impuls_erfuellt_bei(db, eintrag["id"])
     return {"rote_iterationen": min(rot, 2) if basis is None else 2 + max(0, rot - basis), "impuls_gegeben": basis is not None,
             "wechsel_moeglich": wechsel_moeglich(db, eintrag["id"])}
@@ -273,12 +437,60 @@ def stillstaende():
 
 def sperre(db, eintrag):
     """Warum die Story nicht gezogen und nicht vergeben wird, sonst leer. Liest nur."""
-    if not eingeschaltet() or rote_iterationen(eintrag) < 1:
+    if not eingeschaltet() or rote_iterationen(eintrag, db) < 1:
         return ""
     try:
         return GESPERRT.get(bestimmen(db, eintrag)["konsequenz"], "")
     except Exception:  # bewusst breit: eine unlesbare oder formlose Tabelle hielte sonst den ganzen Takt an statt dieser Story
         return UNBESTIMMT
+
+
+def neuschnitt_sperre(db, eintrag):
+    """S-1670: der Sperrgrund, wenn der Automat die Story sperrt, sonst leer. `konsequenz_unbestimmt` zählt nicht: Ohne lesbare Tabelle kein Neuschnitt."""
+    grund = sperre(db, eintrag)
+    return grund if grund in GESPERRT.values() else ""
+
+
+def geaendert_seit_sperre(db, eintrag):
+    """S-1696: was an der gesperrten Story seit Beginn ihrer Sperre geändert wurde (Felder aus `eintrag_aenderungen`, neue Fassungen ihrer Kriterien), für den
+    Nachweis des Schnitts. {} ohne Sperre oder ohne Änderung. Liest nur und verweigert nichts; es stehen nur Kennungen und Namen darin, nie Text.
+    Die Sperre beginnt mit der gezählten Rückgabe, seit der sie ununterbrochen gilt: der zweiten roten Iteration, nach erfülltem Impuls der ersten danach.
+    Die Zeiten sind sekundengenau; eine Änderung in derselben Sekunde zählt als danach."""
+    if not neuschnitt_sperre(db, eintrag):
+        return {}
+    basis = _impuls_erfuellt_bei(db, eintrag["id"])
+    zurueck = max(0, rote_iterationen(eintrag, db) - (2 if basis is None else basis + 1))  # so viele gezählte Rückgaben kamen seit Beginn der Sperre
+    zeilen = db.execute("SELECT ts FROM rueckgaben WHERE eintrag = ? AND id NOT IN (SELECT vorher FROM eintrag_aenderungen WHERE eintrag = ? AND feld = ?) "
+                        "ORDER BY rowid DESC LIMIT ?", (eintrag["id"], eintrag["id"], UNGEZAEHLT, zurueck + 1)).fetchall()
+    if not zeilen:
+        return {}
+    seit = zeilen[-1]["ts"]
+    felder = db.execute("SELECT id, feld FROM eintrag_aenderungen WHERE eintrag = ? AND ts >= ? AND feld NOT IN (?, ?) ORDER BY rowid",
+                        (eintrag["id"], seit, SCHNITT, UNGEZAEHLT)).fetchall()
+    kriterien = db.execute("SELECT schluessel, version FROM kriterien WHERE eintrag = ? AND ts >= ? ORDER BY schluessel, version",
+                           (eintrag["id"], seit)).fetchall()
+    if not felder and not kriterien:
+        return {}
+    return {"seit": seit, "felder": sorted({z["feld"] for z in felder}), "aenderungen": [z["id"] for z in felder],
+            "kriterien": [f"{z['schluessel']}:{z['version']}" for z in kriterien]}
+
+
+def sperrlage(db, eintrag):
+    """S-1647: (Grund, Beginn) der Sperre einer Story, die auf die Vergabe wartet, für Is-alive, sonst None. Grund ist `gesperrt_impuls`
+    oder `gesperrt_konsequenz`; bei `konsequenz_unbestimmt` None, Is-alive behandelt die Story dann wie ohne Sperre. Beginn ist der für diese
+    Iteration gebuchte Schritt, ohne Buchung die letzte Rückgabe, ohne beides None. Eine Nachricht oder Änderung an der Story verschiebt ihn nicht.
+    Liest nur."""
+    if not _frei(eintrag):
+        return None
+    grund = sperre(db, eintrag)
+    schritte = [name for name, wert in GESPERRT.items() if wert == grund]
+    if not schritte:
+        return None
+    zeile = db.execute(f"SELECT MIN(ts) AS ts FROM konsequenz_schritte WHERE story = ? AND rote_iterationen = ? AND konsequenz IN ({', '.join('?' * len(schritte))})",
+                       (eintrag["id"], rote_iterationen(eintrag, db), *schritte)).fetchone()
+    if not zeile["ts"]:
+        zeile = db.execute("SELECT MAX(ts) AS ts FROM rueckgaben WHERE eintrag = ?", (eintrag["id"],)).fetchone()
+    return grund, kern.zeit_lesen(zeile["ts"]) if zeile["ts"] else None
 
 
 # --- Schritte -------------------------------------------------------------
@@ -302,9 +514,12 @@ def _tandem(eintrag, m, rollen):
 
 
 def _termin(db, eintrag, m):
-    """Termin des E-UT zur Story, eine Runde. Unter zwei Teilnehmern gibt es keinen; der Nachweis nennt ihn dann leer."""
+    """S-1646: Impuls-Termin zur Story, eine Runde, nur mit dem Tandem der Einheit (E-PO, E-AM) und dem Team der Story (T-PO, T-AM, Umsetzung), nie mit den
+    übrigen Teams der Einheit. Archivierte fehlen. Unter zwei Teilnehmern gibt es keinen; der Nachweis nennt ihn dann leer."""
     _, einheit = _einheit(eintrag, m)
-    namen = _aktiv([m["teams"].get(t, {}).get(rolle) or "" for t in einheit.get("teams", []) for rolle in ("po_agent", "teamcoach_agent")], m)
+    team = m["teams"].get(eintrag["team"] or "", {})
+    namen = _aktiv([*(einheit.get("tandem", {}).get(rolle) or "" for rolle in ("po_agent", "teamcoach_agent")),
+                    team.get("po_agent") or "", team.get("teamcoach_agent") or "", *team.get("umsetzung", [])], m)
     if len(namen) < 2:
         return ""
     kennung, ts = kern.neue_id(db, "T"), kern.jetzt_iso()
@@ -355,9 +570,9 @@ def schritt(db, eintrag, m):
     `eintrag` ist der erwartete Stand; ist die Story inzwischen anders oder STOP gesetzt, geschieht nichts (S-586)."""
     if kern.stop_aktiv():  # hier hält der Aufrufer die Schreibsperre schon
         return None
-    if rote_iterationen(eintrag) < 1 or not _aktuell(db, eintrag) or not _faellig(db, eintrag, m):
+    if rote_iterationen(eintrag, db) < 1 or not _aktuell(db, eintrag) or not _faellig(db, eintrag, m):
         return None
-    zeile, rot, story = bestimmen(db, eintrag), rote_iterationen(eintrag), eintrag["id"]
+    zeile, rot, story = bestimmen(db, eintrag), rote_iterationen(eintrag, db), eintrag["id"]
     konsequenz = zeile["konsequenz"]
     if _ueberholt(db, story, rot, konsequenz):
         return None
@@ -366,8 +581,9 @@ def schritt(db, eintrag, m):
         return None
     uebergabe = codes_pruefen()["schritte"][konsequenz]
     an = uebergabe.get("an", ())
-    text = {"impuls": f"Story {story}: {rot} rote Iterationen ohne erfüllten Impuls. Der Takt vergibt sie nicht mehr, sie wartet auf den "
-                      "Konsequenzimpuls der Einheit: eine Ursache und Adhoc-Tasks an der Story. I3 folgt erst, wenn sie alle abgenommen sind.",
+    text = {"impuls": f"Story {story}: {rot} rote Iterationen ohne erfüllten Impuls. Der Takt vergibt sie nicht mehr. Zwei Ausgänge: neu schneiden "
+                      "(der T-PO des Teams schneidet die Story) oder Systematik ändern (Konsequenzimpuls der Einheit: eine Ursache am System, "
+                      f"eine aus {', '.join(SYSTEM_URSACHEN)}, und mindestens eine Aufgabe dagegen,als Adhoc-Task an der Story; I3 folgt erst, wenn alle Aufgaben abgenommen sind).",
             "wechsel": f"Story {story}: I3 ist rot, die Tabelle sagt Ansatzwechsel. Der Takt vergibt sie nicht mehr.",
             "onhold": f"Story {story}: I3 ist rot, kein Wechsel ist möglich, die Tabelle sagt onhold. Der Takt vergibt sie nicht mehr. "
                       "Entscheide über die Lücke im Feature als Eingang der nächsten Planung."}.get(konsequenz, "")
@@ -388,15 +604,16 @@ def _ordnung(eintrag):
 
 def _impuls_moeglich(db, eintrag):
     """S-586: Kann der Impuls dieser Iteration noch kommen oder erfüllt werden? Recht erteilt, Schritt gebucht, und ist er gegeben, sind seine Adhoc-Tasks
-    alle offen oder abgenommen."""
-    schluessel = (eintrag["id"], rote_iterationen(eintrag))
+    alle offen oder abgenommen. S-1664: Ein ersetzter Adhoc zählt wie in `adhoc.impuls_erfuellt` nicht, an seiner Stelle zählt sein Ersatz."""
+    schluessel = (eintrag["id"], rote_iterationen(eintrag, db))
     if not impuls_recht(db) or not db.execute("SELECT 1 FROM konsequenz_schritte WHERE story = ? AND rote_iterationen = ? AND konsequenz = 'impuls'",
                                               schluessel).fetchone():
         return False
     impuls = db.execute("SELECT id FROM story_impulse WHERE story = ? AND rote_iterationen = ?", schluessel).fetchone()
     if impuls is None:
         return True
-    stati = {z["status"] for z in db.execute("SELECT e.status FROM adhoc a JOIN eintraege e ON e.id = a.id WHERE a.impuls = ?", (impuls["id"],))}
+    stati = {z["status"] for z in db.execute("SELECT e.status FROM adhoc a JOIN eintraege e ON e.id = a.id WHERE a.impuls = ? "
+                                             "AND a.id NOT IN (SELECT alt FROM adhoc_ersetzungen)", (impuls["id"],))}
     return bool(stati) and stati <= {"bereit", "abgenommen"}
 
 
@@ -488,15 +705,15 @@ def impuls_geben(db, story, akteur, ursache="", tasks=(), erwartet=None):
     if kern.einheit_des_tandems(akteur, m) is None or kern.einheit_des_tandems(akteur, m) != _einheit(eintrag, m)[0]:
         raise kern.Verweigert("nicht_tandem_der_einheit")
     kern.pflicht(ursache=ursache)
-    if ursache not in ergebnisse.URSACHEN:
-        raise kern.Verweigert("ursache_unbekannt", erlaubt=list(ergebnisse.URSACHEN))
+    if ursache not in SYSTEM_URSACHEN:  # S-1646: am System, nicht die Ursache einer Rückgabe
+        raise kern.Verweigert("ursache_unbekannt", erlaubt=list(SYSTEM_URSACHEN))
     if not tasks:
         raise kern.Verweigert("pflichtfeld_leer:adhoc")
     if type(erwartet) is not int:  # H-21: jedes Verb trägt den erwarteten Zustand
         raise kern.Verweigert("pflichtfeld_leer:erwartet")
     if not _frei(eintrag) or sperre(db, eintrag) != "gesperrt_impuls":
         raise kern.Verweigert("status_falsch", status=eintrag["status"])
-    rot = rote_iterationen(eintrag)
+    rot = rote_iterationen(eintrag, db)
     if erwartet != rot:
         raise kern.Verweigert("stand_veraltet", erwartet=erwartet, rote_iterationen=rot)
     if db.execute("SELECT 1 FROM story_impulse WHERE story = ? AND rote_iterationen = ?", (story, rot)).fetchone():

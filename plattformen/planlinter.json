@@ -31,5 +31,6 @@
     {"regel": "B-k13", "version": 1, "schwere": "hoch", "text": "Jede Etappe mit Stories hat genau eine Release-Story, und jede andere Story der Etappe ist ihre Vorgängerin; ab der zweiten Etappe mit Stories wartet jede Story ohne Vorgängerin in ihrer Etappe auf die Release-Story der Vor-Etappe.", "quelle": "B-k13; N-7; S-561; S-562"}
   ],
   "checkliste": [],
+  "vermerk_ohne_quelle": [{"regel": "L8", "code": "datenquelle_fehlt", "feld": "kosten_usd"}],
   "l8": {"rolle": "T-UT", "grenze_usd": {"T-UT": 20.0}, "quelle": "ON-k4; R-20; Startwert Architekt 2026-12-09 (RS-48, F7), änderbar durch Gruender"}
 }

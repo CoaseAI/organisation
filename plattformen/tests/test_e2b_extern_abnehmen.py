@@ -64,7 +64,8 @@ class Tabelle(FirmaTest):
     """Nachtrag: die Zeile gilt mit dem Ereignis, nicht ohne, nicht mit einem anderen Ereignis; bestehende Antworten bleiben."""
 
     def test_e2b_befund_zeilen_sind_ereignisgebunden(self):
-        zeilen = gebundene_zeilen()
+        self.assertEqual({z["ereignis"] for z in gebundene_zeilen()}, {EREIGNIS, "buendel_schliessen"}, "S-1728: die zweite ereignisgebundene Abnahme")
+        zeilen = [z for z in gebundene_zeilen() if z["ereignis"] == EREIGNIS]
         self.assertEqual({(z["von"], z["nach"], z["ereignis"]) for z in zeilen}, {(v, "abgenommen", EREIGNIS) for v in VON})
         for z in zeilen:
             self.assertIs(z["nur_ereignis"], True)

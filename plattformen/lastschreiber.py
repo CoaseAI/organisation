@@ -63,7 +63,8 @@ def plaetze():
         db = sqlite3.connect(f"file:{pfad}?mode=ro", uri=True, timeout=5)
         try:
             belegt = db.execute("SELECT COALESCE(SUM(prozesse), 0) FROM laeufe WHERE laeuft = 1").fetchone()[0]
-            wartend = db.execute("SELECT COUNT(*) FROM laeufe WHERE laeuft = 0").fetchone()[0]
+            spalten = {z[1] for z in db.execute("PRAGMA table_info(laeufe)")}  # S-1718: auch wem mitten im Lauf Plätze fehlen; ältere Datei ohne `offen`
+            wartend = db.execute(f"SELECT COUNT(*) FROM laeufe WHERE laeuft = 0{' OR offen > 0' if 'offen' in spalten else ''}").fetchone()[0]
         finally:
             db.close()
     except sqlite3.Error:
@@ -226,7 +227,8 @@ def rechner_von(rechner, angefordert):
 
 
 def auswerten(db=None):
-    """Feste Abfrage `AW-WARTEZEIT-1`. Liefert {abfrage, tage: [{tag, rechner, laeufe, p90_gesamt_s, p90_warten_s}], fehler: {grund: zahl}}."""
+    """Feste Abfrage `AW-WARTEZEIT-1`. Liefert {abfrage, tage: [{tag, rechner, laeufe, p90_gesamt_s, p90_warten_s}], fehler: {grund: zahl}}.
+    `p90_warten_s` misst bis zum ersten Platz (`gestartet`); das Warten einzelner Prozesse mitten im Lauf (S-1718) steht nur in `gewartet_ms`."""
     eigen = db is None
     if eigen:
         db = kern.verbinden()

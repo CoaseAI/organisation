@@ -21,6 +21,7 @@ import test_planung  # nur der Aufbau von Korrektur; als Name hier liefen ihre T
 
 import aussen
 import backlog
+import bus
 import cli
 import integration
 import kern
@@ -217,6 +218,22 @@ class EinwandBindet(GoTest):
         self.assertEqual(self.go(zweiter)["go"]["von"], "gruender", "Gruender gibt das Go selbst")
         self.assertEqual(self.gilt(zweiter), (True, ""))
 
+    def hinweis_bleibt_offen(self, erster, zweiter):
+        """S-1742: Endet der beanstandete Schritt, schließt die Plattform seine Meldung. Der Hinweis auf das weiter gültige Go bleibt offen, auch wenn der Schritt
+        mit diesem Go endet. Gerechnet an einer Zeile von Hand, danach steht wieder der Stand davor."""
+        vorher = {k: self.zeile(k) for k in (erster, zweiter)}
+        with kern.transaktion() as db:
+            for kennung, status in ((zweiter, "abgelehnt"), (erster, "abgeschlossen")):
+                db.execute("UPDATE aussenschritte SET status = ?, entschieden = '2099-01-01T00:00:00+00:00' WHERE id = ?", (status, kennung))
+        self.assertTrue(bus.erledigte_meldungen_schliessen())
+        with kern.lesen() as db:
+            offen = [z["inhalt"] for z in db.execute("SELECT inhalt FROM nachrichten WHERE an = 'gruender' AND status = 'offen'")]
+        self.assertEqual(self.gilt(erster), (True, ""))
+        self.assertEqual(len([t for t in offen if f"./firma aussen widerrufen {erster}" in t and zweiter in t]), 1, offen)
+        with kern.transaktion() as db:
+            for kennung, zeile in vorher.items():
+                db.execute("UPDATE aussenschritte SET status = ?, entschieden = ? WHERE id = ?", (zeile["status"], zeile["entschieden"], kennung))
+
     def test_n2_spaeterer_einwand_nennt_ein_frueheres_go_zum_selben_paket(self):
         """Geändert mit S-601 (R-6: „Ein Duplikat über paket_sha256, auch gegen abgeschlossene gültige Gos, wird verweigert; ein neues Go nach Widerruf bleibt
         erlaubt“): AS-2 mit derselben Summe verweigert die Plattform, solange das Go an AS-1 gilt. Es gibt ihn nur im Bestand von vor R-6; den baut der Test von
@@ -235,6 +252,7 @@ class EinwandBindet(GoTest):
             an_gruender = db.execute("SELECT inhalt FROM nachrichten WHERE vorgang = ? AND an = 'gruender' ORDER BY rowid DESC LIMIT 1", (zweiter,)).fetchone()["inhalt"]
         self.assertIn(f"Zum selben Paket gilt schon ein Go aus dem Go vorab an {erster}", an_gruender)
         self.assertIn(f"./firma aussen widerrufen {erster}", an_gruender)
+        self.hinweis_bleibt_offen(erster, zweiter)
         for anderer, beenden in ((erster, aussen.widerrufen_mensch), (zweiter, aussen.ablehnen_mensch)):  # erst danach ist ein dritter erlaubt
             self.assertEqual(self.nein(self.go_anlegen(zweck="Go für die Startseite, dritte Sicht"), "duplikat")["daten"]["aussenschritt"], anderer)
             self.ok(self.mensch(beenden, "gruender", anderer, "Befund trifft zu"))

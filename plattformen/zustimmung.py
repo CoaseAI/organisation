@@ -1,6 +1,7 @@
 """Zustimmung des Architekten zu Versionen der Organisation (Entscheidungen 2026-11-11, E1–E3; mandates/unternehmensarchitekt.md@0.4, Eintrag 052).
 
 Gegenstand ist ein Commit oder Tag im Produkt `organisation`, abgenommen vom T-PO eines Teams der Einheit O, mit grüner Pflichtprüfung für genau diesen Commit.
+Im Verlauf darf auch die Story eines anderen Teams stecken, unter den Bedingungen aus `_fremde_story` und `SPERRE_FREMD` (S-1681).
 Jede Bewegung des Hauptzweigs seit der Kopie des Gerüsts steht lückenlos in der Nachweiskette (Abnahme oder `./firma produkt integrieren`), und der Stand von
 `geruest/` steckt in der Version. Die Einordnung ist deterministisch, kein Modell entscheidet: Verglichen wird der Baum des Commits mit dem Baum von `geruest/`
 (HEAD), Datei für Datei über Modus und Blob, dazu die Versionsnummer in `model/organisation.yaml`. Im Rahmen: Zeile in `zustimmungen` (zugestimmt) und Nachweis.
@@ -103,7 +104,9 @@ AUSSERHALB = (
     ("A4", "Autonomiestufen und Decken der Codes, auch je Beziehung (autonomy, ceiling, max_auto_per_day; Invarianten 2 und 8)", ("model/codes.yaml", "model/relationships/*")),
     ("A5", "Plattformen, Modelle, Pflichtprüfungen, Prüfumgebung, alles nach außen (START.md: Gruender kopiert daraus Befehle mit Außenwirkung, etwa die URL für "
            "--austausch-remote, und die Befehle für Vertrauen und Wiederherstellung; operator/README.md: Gruender übernimmt daraus Berechtigungen der Session)",
-     ("model/platforms.yaml", "model/abschnitte/*", "plattformen/plattformschalter.json","model/werkzeug_positivliste.json", "model/pruefumgebung*.txt", "bootstrap/START.md", "operator/README.md")),
+     ("model/platforms.yaml", "model/abschnitte/*", "model/dienstleister.yaml",  # S-1495 (Vorlage v0.4, Bau 1): nur mit Freigabe des Gründers
+      "model/dienstleister_einheiten.yaml",  # S-1500: die zugelassenen Einheiten, wie das Register
+      "plattformen/plattformschalter.json","model/werkzeug_positivliste.json","model/pruefumgebung*.txt", "bootstrap/START.md", "operator/README.md")),
     ("A6", "Rechte und Sicherheit: jeder ausführbare Code samt Bytecode und ausführbarer Dateien, denn jedes Plattformmodul läuft mit vollem Zugriff auf die Firma, "
            "und Gruender startet operator-Skripte mit seinen Rechten; dazu Blueprints, Agentendateien, Vorlagen der Firma und der Linter",
      ("model/blueprints/*", "model/agents/*", "*.py", "*.pyw", "*.pyz", "*.sh", "*.cmd", "*.pyc", "*.pyo", "*/__pycache__/*", "*.pth", "*.so", "*.pyd", "*.ps1", "*.bat", "*.exe",
@@ -335,23 +338,116 @@ def _autoren(db, eintrag):
     return backlog._autoren(db, eintrag["id"]) | {eintrag["ersteller"]} | pruefer
 
 
-def _herkunft(db, repo, commit, m, wer):
-    """Der Baumvergleich ist kumulativ: Jede abgenommene Story, deren Stand in der Version steckt, zählt, nicht nur die letzte."""
+# S-1681 (Wortlaut des Gründers vom 27.12.2026): Eine Story eines anderen Teams darf in der Version stecken, wenn ihr eigener T-PO sie abgenommen hat und die
+# Prüfung der Prüfzelle vorliegt, aber nie, wenn sie Mandate, Richtlinien, Anweisungen oder diese Regel selbst ändert: Dann entscheidet der Gründer.
+# Muster wie in AUSSERHALB, ohne Groß- und Kleinschreibung verglichen. Dazu sperrt `_gesperrte_pfade` neue Ordner auf oberster Ebene und unklare Pfade.
+SPERRE_FREMD = (
+    # Mandate und Richtlinien
+    "mandates/*", "policies/*", "model/policies/*", "model/principles.yaml", "model/exceptions.yaml", "model/gates/*", "model/rahmen-stabs-agent.yaml",
+    "model/agents/*", "model/blueprints/*", "model/teams/*", "model/units/*", "model/codes.yaml", "model/relationships/*", "model/norms/*",
+    "model/verantwortung.yaml", "model/mandatsblock.json", "plattformen/mandatsblock.py", "unternehmensmodell/*", "decisions/*", "adr/*", "legal/*",
+    "beirat/*", "playbooks/*", "templates/gruendung/*", "templates/blueprint-*/*", "operator/skills/*", "bootstrap/vorlagen/*", "README.md",
+    *(muster for muster in W0_MUSTER if isinstance(muster, str)),  # einzelne Dateien und Ordner der Klasse W0
+    # Anweisungen und Einstellungen von Claude Code in jeder Tiefe
+    re.compile(r"(?:.*/)?(?:CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|\.mcp\.json)", re.I | re.S),
+    re.compile(r"(?:.*/)?\.claude(?:/.*)?", re.I | re.S),
+    # alle Muster der Gruppen A1, A2 und A3
+    *(muster for regel, _, je_regel in AUSSERHALB if regel in ("A1", "A2", "A3") for muster in je_regel),
+    # diese Regel und ihre Tests
+    "plattformen/zustimmung.py", "plattformen/tests/test_zustimmung*.py",
+)
+
+
+def _gesperrte_pfade(alt, neu):
+    """S-1681: Die Pfade zwischen zwei Bäumen, die eine fremde Story nicht ändern darf: neu, geändert, gelöscht und umbenannt (alter und neuer Pfad). Im
+    Zweifel gesperrt: unklare Pfade, Zeichen außerhalb von ASCII, zweite Schreibweise, Symlink und Submodul, neuer Ordner auf oberster Ebene."""
+    kollisionen = _kollisionen(alt, neu)
+    ordner = {_schluessel(p.split("/")[0]) for p in alt if "/" in p}
+    return sorted(pfad for pfad in _aenderungen(alt, neu)
+                  if _unklar(pfad) or not pfad.isascii() or _kollidiert(pfad, kollisionen)
+                  or any(seite.get(pfad, ("",))[0] in MODUS_VERBOTEN for seite in (alt, neu))
+                  or ("/" in pfad and _schluessel(pfad.split("/")[0]) not in ordner)
+                  or any(_passt(pfad, muster, gross_klein=False) for muster in SPERRE_FREMD))
+
+
+def _schritte_je_story():
+    """({story: [(alt, neu)]}, {story: {commit}}) aus der Nachweiskette: die Bewegungen des Hauptzweigs von `organisation` je Story (wie `_kette`) und die
+    Commits, die der T-UT der Story mit `commit_erstellen` angelegt hat."""
+    felder = {"backlog.abnehmen": ("id", "hauptzweig"), "integration.vorspulen": ("story", "produkte")}
+    je_story, commits = {}, {}
+    for e in kern.nachweise_lesen():
+        if e.get("ergebnis") == "DECIDED" and e["art"] == "backlog.commit_erstellen" and e["daten"].get("produkt") == ORG_PRODUKT:
+            commits.setdefault(e["daten"].get("story"), set()).add(e["daten"].get("commit"))
+        if e.get("ergebnis") != "DECIDED" or e["art"] not in felder:
+            continue
+        kennung, feld = felder[e["art"]]
+        for schritt in e["daten"].get(feld) if isinstance(e["daten"].get(feld), list) else []:
+            if isinstance(schritt, dict) and schritt.get("produkt") == ORG_PRODUKT:
+                je_story.setdefault(e["daten"].get(kennung), []).append((schritt.get("alt"), schritt.get("neu")))
+    return je_story, commits
+
+
+def _fremde_story(db, repo, zeile, m, nachweise, vorfahren):
+    """S-1681: Warum die abgenommene Story eines anderen Teams (oder mit falschem Abnehmer) die Version sperrt, als (ursache, pfade); None: zulässig.
+    Was sie geändert hat, sind die Schritte, mit denen sie den Hauptzweig bewegt hat; ohne Schritt bis zu ihrem Stand ist das unbekannt (Sperre). Ebenso,
+    wenn einer ihrer Commits in der Version steckt (`vorfahren`), aber mit dem Schritt einer anderen Story hineinkam (etwa als Bündel): Ihr eigener Schritt
+    ist dann leer oder zeigt nur den Rest."""
+    team = m["teams"].get(zeile["team"])
+    if zeile["team"] in m["units"].get(ORG_EINHEIT, {}).get("teams", []) or not team or zeile["abgenommen_von"] != team.get("po_agent"):
+        return "abnehmer", []
+    if db.execute("SELECT 1 FROM pruefungen WHERE eintrag = ? AND runde = ? AND stufe = 'aussen'", (zeile["id"], zeile["runde"])).fetchone() is None:
+        return "ohne_pruefzelle", []
+    schritte, commits = nachweise
+    eigene = schritte.get(zeile["id"], [])
+    if zeile["stand"] not in {neu for _, neu in eigene} or not all(SHA.fullmatch(str(c)) for schritt in eigene for c in schritt):
+        return "ohne_nachweis", []
+    gebracht = set()
+    for alt, neu in eigene:
+        antwort = integration._git(repo, "rev-list", f"{alt}..{neu}")
+        if antwort.returncode != 0:
+            return "ohne_nachweis", []
+        gebracht |= set(antwort.stdout.split())
+    if (commits.get(zeile["id"], set()) & vorfahren) - gebracht:
+        return "ohne_nachweis", []
+    pfade = {p for alt, neu in eigene for p in _gesperrte_pfade(_baum(repo, alt, "version_unbekannt"), _baum(repo, neu, "version_unbekannt"))}
+    return ("gesperrte_pfade", sorted(pfade)) if pfade else None
+
+
+def _geruest_stand():
+    """Commit des laufenden Gerüsts, von der Plattform selbst gelesen, nie aus einer Angabe des Aufrufers; "", wenn er sich nicht bestimmen lässt."""
+    kopf = integration._git(kern.geruest(), "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    stand = kopf.stdout.strip()
+    return stand if kopf.returncode == 0 and SHA.fullmatch(stand) else ""
+
+
+def _herkunft(db, repo, commit, m, wer, basis_commit):
+    """Der Baumvergleich ist kumulativ: Jede abgenommene Story, deren Stand in der Version steckt, zählt, nicht nur die letzte.
+    S-1743: Als fremd geprüft wird nur, was neu ist, also nicht schon im laufenden Gerüst (`basis_commit`) steckt. Ohne diesen Stand oder wenn er nicht im
+    Verlauf der Version liegt, wird alles geprüft. Autor ≠ Zustimmender gilt für den ganzen Verlauf."""
     antwort = integration._git(repo, "rev-list", commit)
     if antwort.returncode != 0:  # fail-closed: ohne Verlauf keine Prüfung von Herkunft und Autoren
         raise kern.Verweigert("version_unbekannt", version=commit)
     vorfahren = set(antwort.stdout.split())
+    laufend = set()
+    if basis_commit in vorfahren:
+        antwort = integration._git(repo, "rev-list", basis_commit)
+        if antwort.returncode == 0:
+            laufend = set(antwort.stdout.split())
     teams = m["units"].get(ORG_EINHEIT, {}).get("teams", [])
-    fremd, autoren = [], set()
+    fremd, autoren, nachweise = {}, set(), None
     for zeile in db.execute("SELECT e.*, b.commit_hash AS stand FROM berichtsstaende b JOIN eintraege e ON e.id = b.story AND e.runde = b.runde "
-                            "WHERE b.produkt = ? AND e.status = 'abgenommen'", (ORG_PRODUKT,)):
+                            "WHERE b.produkt = ? AND e.status = 'abgenommen'", (ORG_PRODUKT,)).fetchall():
         if zeile["stand"] not in vorfahren:
             continue
-        if zeile["team"] not in teams or zeile["abgenommen_von"] != m["teams"].get(zeile["team"], {}).get("po_agent"):
-            fremd.append(zeile["id"])
+        if zeile["stand"] not in laufend and (zeile["team"] not in teams or zeile["abgenommen_von"] != m["teams"].get(zeile["team"], {}).get("po_agent")):
+            nachweise = _schritte_je_story() if nachweise is None else nachweise
+            sperre = _fremde_story(db, repo, zeile, m, nachweise, vorfahren)
+            if sperre:
+                fremd[zeile["id"]] = sperre
         autoren |= _autoren(db, dict(zeile))
     if fremd:
-        raise kern.Verweigert("version_mit_fremder_story", stories=sorted(set(fremd)))
+        raise kern.Verweigert("version_mit_fremder_story", stories=sorted(fremd), ursachen={s: u for s, (u, _) in fremd.items()},
+                              pfade={s: p[:ZEIGEN_MAX] for s, (_, p) in fremd.items() if p})
     if wer["id"] in autoren:
         raise kern.Verweigert("eigene_aenderung", ersatz="Autor ≠ Zustimmender: Gruender entscheidet über diese Version.")
 
@@ -1128,15 +1224,14 @@ def zustimmen(version: str, begruendung: str, auftrag: str = ""):
     commit = _commit(repo, version)
     zweig = _im_hauptzweig(repo, commit)
     _kette(repo, zweig, commit)
+    basis_commit = _geruest_stand()  # S-1743: einmal gelesen, Herkunft und Vergleich nutzen denselben Stand
     with kern.lesen() as db:
         story = _story(db, commit, m)
         _pflicht_gruen(db, story, commit, m)
-        _herkunft(db, repo, commit, m, wer)
+        _herkunft(db, repo, commit, m, wer, basis_commit)
         strukturen = _strukturen(db, auftrag)
     geruest = kern.geruest()
-    kopf = integration._git(geruest, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-    basis_commit = kopf.stdout.strip()
-    if kopf.returncode != 0 or not SHA.fullmatch(basis_commit):
+    if not basis_commit:
         raise kern.Verweigert("geruest_unlesbar")
     basis = _baum(geruest, basis_commit)
     if not _vorfahr(repo, basis_commit, commit):  # B-K2

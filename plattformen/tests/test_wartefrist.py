@@ -4,8 +4,8 @@ was bei_ablauf nennt: wecken eine Kenntnis an den Wartenden, eskalieren eine Esk
 an ihn, E-31). Vor Ablauf nichts. Außenschritte in anfrage mit Zeile je Bediener bleiben bei `_aussen_frist` (A4).
 S-763: Story, Ziel und Planung in wartet_mensch eskalieren nicht an den Stab, sondern an das Sparring (D-6; `tests/test_s763_wartet_mensch_sparring.py`).
 
-Die Uhr ist `kern.jetzt`, gestellt im Test (`test_staffel.Uhr`). Der Schalter `wartefrist_auswerten` ist ausgeliefert aus; die Positivtests schalten ihn nur
-in der Fixture ein (laufzeit/modell.json), die Negativtests zeigen, dass aus aus bleibt und kein Agentenweg ihn setzt. Die Durchgänge laufen ohne fällige
+Die Uhr ist `kern.jetzt`, gestellt im Test (`test_staffel.Uhr`). Der Schalter `wartefrist_auswerten` ist seit S-1199 ausgeliefert ein; das Testmodell führt ihn
+nicht, die Positivtests schalten ihn in der Fixture ein (laufzeit/modell.json), die Negativtests zeigen, dass aus aus bleibt und kein Agentenweg ihn setzt. Die Durchgänge laufen ohne fällige
 Arbeit (`faellige_arbeit` leer), damit kein Lauf und keine Sitzung startet. Jeder Test ist am Stand vor S-735 rot: Dort gibt es `wartefrist_ein`,
 `_wartefrist_auswerten` und den Schlüssel in plattformschalter.py nicht, und keine Nachricht mit Vorgang `wartefrist:` entsteht.
 
@@ -25,6 +25,7 @@ from test_staffel import Uhr
 import kern
 import bus
 import eskalation
+import is_alive
 import menschwarten
 import plattformschalter
 import profile
@@ -553,7 +554,7 @@ class RolleWecken(Grundlage):
 
 
 class Aus(Grundlage):
-    """Negativtests „aus bleibt aus“: ausgeliefert, mit unlesbarem Wert und über keinen Agentenweg."""
+    """Negativtests „aus bleibt aus“: ohne Schlüssel, mit unlesbarem Wert und über keinen Agentenweg."""
 
     def abgelaufen(self):
         self.termin(alt=600)
@@ -580,11 +581,16 @@ class Aus(Grundlage):
         self.assertTrue(takt.wartefrist_ein(self.mit_schalter({"ein": True})), "Gegenprobe: nur genau true schaltet ein")
 
     def test_s735_negativ_kein_agentenweg_setzt_den_schalter(self):
-        """Ausgeliefert fehlt der Schlüssel in plattformschalter.json. Ihn setzen weder konfiguration.json (`konfiguration_setzen`), noch ein Werkzeug, noch ein
-        Befehl der CLI, noch ein Schlüssel in model/platforms.yaml (ein Pull Request): `mischen` lässt ihn fallen."""
-        self.assertNotIn(plattformschalter.WARTEFRIST, plattformschalter.laden(PLATTFORMEN_ORDNER))
-        self.assertNotIn(plattformschalter.WARTEFRIST, json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8")))
-        gemischt = plattformschalter.mischen({"a": 1, takt.WARTEFRIST_SCHALTER: {"ein": True}}, PLATTFORMEN_ORDNER)
+        """S-1199: Ausgeliefert steht der Schlüssel in plattformschalter.json auf ein. Ohne ihn in der Datei setzen ihn weder konfiguration.json
+        (`konfiguration_setzen`), noch ein Werkzeug, noch ein Befehl der CLI, noch ein Schlüssel in model/platforms.yaml (ein Pull Request): `mischen` lässt ihn
+        fallen. Gegen die ausgelieferte Datei gewinnt die Datei."""
+        self.assertEqual(plattformschalter.laden(PLATTFORMEN_ORDNER)[plattformschalter.WARTEFRIST], {"ein": True})
+        self.assertEqual(json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8"))[plattformschalter.WARTEFRIST], {"ein": True})
+        gemischt = plattformschalter.mischen({"a": 1, takt.WARTEFRIST_SCHALTER: {"ein": False}}, PLATTFORMEN_ORDNER)
+        self.assertEqual(gemischt[takt.WARTEFRIST_SCHALTER], {"ein": True}, "die Datei gewinnt")
+        with tempfile.TemporaryDirectory() as ordner:
+            (Path(ordner) / plattformschalter.NAME).write_text("{}", encoding="utf-8")
+            gemischt = plattformschalter.mischen({"a": 1, takt.WARTEFRIST_SCHALTER: {"ein": True}}, ordner)
         self.assertNotIn(takt.WARTEFRIST_SCHALTER, gemischt)
         self.assertFalse(takt.wartefrist_ein({"platforms": gemischt}))
         schreibe_json(self.home / "laufzeit" / "konfiguration.json", {takt.WARTEFRIST_SCHALTER: {"ein": True}})
@@ -622,7 +628,7 @@ class Schalter(unittest.TestCase):
 
     def test_rs11_schalter_nur_aus_der_datei(self):
         """k4 (RS-11): `wartefrist_rolle_wecken` liefert `laden` nur bei genau {"ein": true}; ein gleichnamiger Schlüssel aus platforms.yaml fällt in `mischen`
-        weg, wie für `wartefrist_auswerten`. Ausgeliefert fehlt er. `wartefrist_auswerten` schaltet ihn nicht mit ein."""
+        weg, wie für `wartefrist_auswerten`. Seit S-1199 ausgeliefert ein. `wartefrist_auswerten` schaltet ihn nicht mit ein."""
         self.assertEqual(takt.WARTEFRIST_ROLLE_WECKEN_SCHALTER, ROLLE_WECKEN)
         self.assertIn(ROLLE_WECKEN, plattformschalter.NUR_AUS_DER_DATEI)
         basis = {"retro_kaskade": {"massnahme_beleg": False}, "detail_leserechte": []}
@@ -642,9 +648,92 @@ class Schalter(unittest.TestCase):
             gemischt = plattformschalter.mischen({"a": 1, ROLLE_WECKEN: {"ein": True}}, ordner)
         self.assertNotIn(ROLLE_WECKEN, gemischt, "ein Schlüssel aus platforms.yaml fällt weg")
         self.assertFalse(takt.wartefrist_rolle_wecken_ein({"platforms": gemischt}))
-        self.assertNotIn(ROLLE_WECKEN, plattformschalter.laden(PLATTFORMEN_ORDNER), "ausgeliefert fehlt er")
-        self.assertNotIn(ROLLE_WECKEN, json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8")))
-        self.assertNotIn(ROLLE_WECKEN, plattformschalter.mischen({"a": 1, ROLLE_WECKEN: {"ein": True}}, PLATTFORMEN_ORDNER))
+        self.assertEqual(plattformschalter.laden(PLATTFORMEN_ORDNER)[ROLLE_WECKEN], {"ein": True}, "ausgeliefert ein (S-1199)")
+        self.assertEqual(json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8"))[ROLLE_WECKEN], {"ein": True})
+        self.assertEqual(plattformschalter.mischen({"a": 1, ROLLE_WECKEN: {"ein": False}}, PLATTFORMEN_ORDNER)[ROLLE_WECKEN], {"ein": True},
+                         "die Datei gewinnt")
+
+
+def ohne_frist_und_grund(alive, tabellen, warten):
+    """S-1754 (F-361 k1): Jeder Wartezustand hat eine Frist in den Daten oder im Feld `ohne_frist` eine Begründung, genau eines von beiden. Liefert die
+    Verstöße als Menge von (Datei, Ort). Geprüft werden alle Wartegründe in is_alive.json, alle Zustände ohne Ende in uebergaenge.json (eine Story, die
+    is_alive.json unter `erwartet` führt, hat die Frist schwellen.stillstand_min) und alle Zustände in uebergaenge_warten.json mit einem Ausgang."""
+    def gueltig(wert):
+        return type(wert) is int and wert > 0
+
+    def pruefe(datei, ort, gruende, zustaende, mit_frist):
+        for name in zustaende:
+            text = gruende.get(name)
+            begruendet = isinstance(text, str) and bool(text.strip())
+            if mit_frist(name) == begruendet:
+                fehler.add((datei, f"{ort}{name}"))
+        fehler.update((datei, f"{ort}{name}") for name in set(gruende) - set(zustaende))
+
+    fehler = set()
+    pruefe("is_alive.json", "", alive.get("ohne_frist", {}), list(alive["gruende"]),
+           lambda g: alive["gruende"][g].get("frist_aus") in warten["tabellen"] or gueltig(alive["gruende"][g].get("frist_min")))
+    for ebene in uebergaenge.EBENEN:
+        t = tabellen[ebene]
+        erwartet = alive["erwartet"] if ebene == "story" and gueltig(alive["schwellen"].get("stillstand_min")) else {}
+        gruende = t.get("ohne_frist", {})
+        pruefe("uebergaenge.json", f"{ebene}.", gruende, [z for z in t["zustaende"] if z not in t["ende"] or z in gruende],
+               lambda z: z in erwartet or gueltig(t["wartezustaende"].get(z, {}).get("frist_min")))
+    for name, t in warten["tabellen"].items():
+        gruende = t.get("ohne_frist", {})
+        offen = {u["von"] for u in t["uebergaenge"]}
+        pruefe("uebergaenge_warten.json", f"{name}.", gruende, [z for z, regel in t["zustaende"].items() if regel["warten"] or z in offen or z in gruende],
+               lambda z: t["zustaende"][z]["warten"] and gueltig(t["zustaende"][z].get("frist_min")))
+    return fehler
+
+
+class JederWartezustand(unittest.TestCase):
+    """S-1754 k1: Frist oder Begründung je Wartezustand; an geänderten Kopien der Daten wird ein Zustand ohne beides rot."""
+
+    def fehler(self, aendern=None):
+        daten = [copy.deepcopy(m.laden()) for m in (is_alive, uebergaenge, uebergaenge_warten)]
+        if aendern:
+            aendern(*daten)
+        return ohne_frist_und_grund(*daten)
+
+    def test_s1754_jeder_wartezustand_hat_frist_oder_begruendung(self):
+        self.assertEqual(self.fehler(), set())
+
+    def test_s1754_negativ_neuer_zustand_ohne_beides_ist_rot(self):
+        faelle = {
+            ("is_alive.json", "neu"): lambda a, u, w: a["gruende"].update(neu={"frist_min": None, "fakt": True}),
+            ("uebergaenge.json", "story.neu"): lambda a, u, w: u["story"]["zustaende"].append("neu"),
+            ("uebergaenge.json", "ziel.neu"): lambda a, u, w: u["ziel"]["zustaende"].append("neu"),
+            ("uebergaenge.json", "planung.neu"): lambda a, u, w: u["planung"]["zustaende"].append("neu"),
+            ("uebergaenge_warten.json", "termin.angefragt"): lambda a, u, w: w["tabellen"]["termin"]["zustaende"]["angefragt"].pop("frist_min"),
+            ("uebergaenge_warten.json", "freigabe.erteilt"): lambda a, u, w: w["tabellen"]["freigabe"].pop("ohne_frist") and None,
+        }
+        for erwartet, aendern in faelle.items():
+            with self.subTest(fall=erwartet):
+                self.assertIn(erwartet, self.fehler(aendern))
+
+    def test_s1754_negativ_leere_begruendung_oder_frist_weg_ist_rot(self):
+        faelle = {
+            ("is_alive.json", "vorgaenger_offen"): lambda a, u, w: a["ohne_frist"].update(vorgaenger_offen=" "),
+            ("is_alive.json", "messlauf"): lambda a, u, w: a["gruende"]["messlauf"].update(frist_min=0),
+            ("is_alive.json", "termin"): lambda a, u, w: a["gruende"]["termin"].update(frist_aus="fehlt"),
+            ("uebergaenge.json", "story.blockiert"): lambda a, u, w: u["story"]["wartezustaende"].pop("blockiert"),
+            ("uebergaenge.json", "story.bereit"): lambda a, u, w: a["schwellen"].pop("stillstand_min"),
+            ("uebergaenge.json", "planung.teams"): lambda a, u, w: u["planung"]["ohne_frist"].pop("teams"),
+        }
+        for erwartet, aendern in faelle.items():
+            with self.subTest(fall=erwartet):
+                self.assertIn(erwartet, self.fehler(aendern))
+
+    def test_s1754_negativ_frist_und_begruendung_zugleich_oder_fremde_begruendung_ist_rot(self):
+        faelle = {
+            ("is_alive.json", "uebergabe"): lambda a, u, w: a["ohne_frist"].update(uebergabe="x"),
+            ("is_alive.json", "gibt_es_nicht"): lambda a, u, w: a["ohne_frist"].update(gibt_es_nicht="x"),
+            ("uebergaenge.json", "story.blockiert"): lambda a, u, w: u["story"]["ohne_frist"].update(blockiert="x"),
+            ("uebergaenge_warten.json", "freigabe.offen"): lambda a, u, w: w["tabellen"]["freigabe"]["ohne_frist"].update(offen="x"),
+        }
+        for erwartet, aendern in faelle.items():
+            with self.subTest(fall=erwartet):
+                self.assertEqual(self.fehler(aendern), {erwartet})
 
 
 if __name__ == "__main__":

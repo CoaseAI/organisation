@@ -9,7 +9,7 @@
 | 1 | Story mit Pflichtfeldern (`aendert`, `braucht`, `erzeugt`; nichts zu nennen: „keine“) und Kriterien anlegen und auf bereit setzen | Team-PO | `eintrag_anlegen`, `kriterium_setzen`, `bereit_setzen` | Story bereit |
 | 2 | Story in einen Sprint einplanen | Team-PO | `story_einplanen` | Story im Sprint |
 | 3 | Story ziehen, Arbeitsbaum anlegen | Umsetzer (T-UT) | `ziehen`, `arbeitsbaum_anlegen` | Claim mit Nummer (`fence`), die spätere Schritte nennen; Arbeitsbaum |
-| 4 | Arbeiten und committen; den Hauptzweig arbeitet die Plattform ein (Merge-Queue), der Umsetzer nur nach einer Rückgabe, deren Text es verlangt, nie bei geändertem Stand oder `objekte_unecht` | Umsetzer | `commit_erstellen`, nach solcher Rückgabe `einarbeiten_anfordern` | Commit auf `story/<story>` |
+| 4 | Arbeiten und committen; den Hauptzweig arbeitet die Plattform ein (Merge-Queue), der Umsetzer nur nach einer Rückgabe, deren Text es verlangt, nie bei geändertem Stand oder `objekte_unecht`. Ausnahme: Ist ein voller Lauf am eigenen Commit aus einem Grund der Umgebung rot (zum Beispiel sandbox_fehlt) und der Hauptzweig inzwischen weiter, arbeitet der Umsetzer ihn ohne Rückgabe ein und misst den neuen Commit voll. | Umsetzer | `commit_erstellen`, nach solcher Rückgabe `einarbeiten_anfordern` | Commit auf `story/<story>` |
 | 5 | Bericht mit Belegen abgeben | Umsetzer | `bericht_abgeben` | Bericht, Plattform führt Prüfläufe aus |
 | 6 | Prüfung im Team (nie der Ersteller) | Agility Master | `team_pruefung` (bei Pflicht-Review vorher `fachreview_abgeben`) | Teamprüfung bestanden |
 | 7 | Prüfung außen (Prüfzelle) | Prüfzelle | `aussen_pruefung` | Außenprüfung bestanden |

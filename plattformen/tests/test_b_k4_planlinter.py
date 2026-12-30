@@ -2351,7 +2351,7 @@ def h5_daten(*checkliste, tor="an"):
     return daten
 
 
-def h5_zeile(regel="R-20", schwere="mittel", sperrt=False):
+def h5_zeile(regel="PF-7", schwere="mittel", sperrt=False):
     return {"regel": regel, "version": 1, "schwere": schwere, "sperrt": sperrt, "impuls_art": "schnitt", "adressat": "Test", "quelle": "Test"}
 
 
@@ -2379,27 +2379,27 @@ class ZweiChecklisten(unittest.TestCase):
             return planpruefer.bericht_pruefen(ergebnis, self.PAKET, h5=h5)
 
     def test_s522_negativ_regel_id_fehlt_beim_planpruefer(self):
-        self.assertEqual(self.abweichend(h5_daten(h5_zeile("R-99"), h5_zeile("R-20"))), ["R-99"])
+        self.assertEqual(self.abweichend(h5_daten(h5_zeile("R-99"), h5_zeile("PF-7"))), ["R-99"])
 
     def test_s522_negativ_schwere_weicht_von_der_gesetzten_ab(self):
-        self.assertEqual(self.abweichend(h5_daten(h5_zeile("R-20", "mittel")), self.liste(R_20="hoch")), ["R-20"])
+        self.assertEqual(self.abweichend(h5_daten(h5_zeile("PF-7", "mittel")), self.liste(PF_7="hoch")), ["PF-7"])
 
     def test_s522_negativ_schwere_ist_keine_des_planpruefers(self):
-        self.assertEqual(self.abweichend(h5_daten(h5_zeile("R-20", H5_SCHWERE))), ["R-20"])
+        self.assertEqual(self.abweichend(h5_daten(h5_zeile("PF-7", H5_SCHWERE))), ["PF-7"])
 
     def test_s522_einig_heisst_leer_oder_gleich(self):
-        daten = h5_daten(h5_zeile("R-20", "mittel"), h5_zeile("R-1", "hoch"))
-        for liste in (self.liste(), self.liste(R_20="mittel"), self.liste(R_20="mittel", R_1="hoch")):
-            self.assertEqual(set(planpruefer.checkliste_abgleichen(daten, liste)), {"R-1", "R-20"})
-        self.assertEqual(self.abweichend(daten, self.liste(R_1="mittel")), ["R-1"])
+        daten = h5_daten(h5_zeile("PF-7", "mittel"), h5_zeile("PF-1", "hoch"))
+        for liste in (self.liste(), self.liste(PF_7="", PF_1=""), self.liste(PF_7="", PF_1="hoch")):
+            self.assertEqual(set(planpruefer.checkliste_abgleichen(daten, liste)), {"PF-1", "PF-7"})
+        self.assertEqual(self.abweichend(daten, self.liste(PF_1="mittel")), ["PF-1"])
 
     def test_s522_negativ_der_bericht_wird_mit_h5_verweigert(self):
         """Auch ohne einen Befund: Die abweichende Checkliste allein hält den Bericht auf."""
         with self.assertRaises(kern.Verweigert) as fang:
-            self.bericht(h5_daten(h5_zeile("R-20"), h5_zeile("R-99")))
+            self.bericht(h5_daten(h5_zeile("PF-7"), h5_zeile("R-99")))
         self.assertEqual((fang.exception.grund, fang.exception.daten["fehler"], fang.exception.daten["regeln"]),
                          ("planlinter_ungueltig", ["checkliste: abweichend_von_planpruefer"], ["R-99"]))
-        self.assertEqual(self.bericht(h5_daten(h5_zeile("R-20"))), "bestanden")
+        self.assertEqual(self.bericht(h5_daten(h5_zeile("PF-7"))), "bestanden")
 
     def test_s522_ohne_h5_gilt_der_abgleich_nicht(self):
         """Tor aus oder `h5` falsch (Bestand): Der Bericht bleibt, wie er war; der Abgleich lockert nichts und verschärft dort nichts."""
@@ -2408,8 +2408,9 @@ class ZweiChecklisten(unittest.TestCase):
         self.assertEqual(self.bericht(h5_daten(h5_zeile("R-99"), tor="aus")), "bestanden")
 
     def test_s522_ausgeliefert_ist_die_checkliste_leer_und_verweigert(self):
-        """Nicht geraten: Die Werte setzt der Gründer; die leere Liste hält jeden Bericht mit H-5 auf."""
-        self.assertEqual((planlinter.laden()["checkliste"], {r["schwere"] for r in planpruefer.checkliste()["regeln"]}), ([], {""}))
+        """Nicht geraten: Die Werte setzt der Gründer; die leere Liste des Plan-Linters hält jeden Bericht mit H-5 auf, auch wenn die Fragen des Planprüfers
+        seit S-1675 ihre Schwere tragen."""
+        self.assertEqual((planlinter.laden()["checkliste"], {r["schwere"] for r in planpruefer.checkliste()["regeln"]}), ([], {"hoch", "mittel"}))
         with self.assertRaises(kern.Verweigert) as fang:
             planpruefer.checkliste_abgleichen(h5_daten())
         self.assertEqual((fang.exception.grund, fang.exception.daten["fehler"]), ("planlinter_ungueltig", ["checkliste: leer"]))
@@ -2428,10 +2429,10 @@ class H5AufDemWerkzeugweg(test_s485_rechte.S485Test):
         self.sql("UPDATE planungen SET planlinter = 'pflicht' WHERE id = ?", self.p)
 
     def zitierter(self, **mehr):
-        """Ein Befund zu R-20 mit Kennung und Zitat aus dem Eingabepaket."""
+        """Ein Befund zu PF-7 mit Kennung und Zitat aus dem Eingabepaket."""
         with kern.lesen() as db:
             was = db.execute("SELECT was FROM eintraege WHERE id = ?", (self.story,)).fetchone()[0]
-        return test_planfreigabe.befund(**{"kennung": self.story, "zitat": was, **mehr})
+        return test_planfreigabe.befund(**{"regel": "PF-7", "kennung": self.story, "zitat": was, **mehr})
 
     def keine_wirkung(self):
         self.assertEqual(self.berichte(), 0)
@@ -2465,6 +2466,7 @@ class H5AufDemWerkzeugweg(test_s485_rechte.S485Test):
         self.ein()
         self.pflicht()
         with self.linter():
+            self.lesen_alles()  # S-1673
             antwort = self.ok(self.abgeben(befunde=[self.zitierter(schwere="mittel")]))
         self.assertEqual(antwort, {"id": antwort["id"], "urteil": "bestanden"})
         verb = self.letzter("planung.pruefung")
@@ -2499,14 +2501,14 @@ class ZweiChecklistenNachDemBericht(test_planfreigabe.MitAntrag):
             kennung = self.ok(self.bericht("bestanden", [self.zitierter()]))["id"]
             self.assertEqual(self.bedingungen()["pruefung"], kennung)
         # Regel-ID fehlt beim Planprüfer; Schwere ist keine des Planprüfers. Der Befund des Berichts hält H-5 in beiden Fällen.
-        for checkliste, regeln in (((h5_zeile(), h5_zeile("R-99")), ["R-99"]), ((h5_zeile(), h5_zeile("R-1", H5_SCHWERE)), ["R-1"])):
+        for checkliste, regeln in (((h5_zeile(), h5_zeile("R-99")), ["R-99"]), ((h5_zeile(), h5_zeile("PF-1", H5_SCHWERE)), ["PF-1"])):
             with self.subTest(regeln=regeln), self.linter(*checkliste):
                 with self.assertRaises(kern.Verweigert) as fang:
                     self.bedingungen()
                 self.assertEqual((fang.exception.grund, fang.exception.daten["fehler"], fang.exception.daten["regeln"]),
                                  ("planlinter_ungueltig", ["checkliste: abweichend_von_planpruefer"], regeln))
         # Gegenfälle: einig, oder ohne H-5 (Tor aus) gilt der Abgleich nicht, wie in `bericht_pruefen`.
-        with self.linter(h5_zeile(), h5_zeile("R-1", "hoch")):
+        with self.linter(h5_zeile(), h5_zeile("PF-1", "hoch")):
             self.assertEqual(self.bedingungen()["pruefung"], kennung)
         with self.linter(h5_zeile("R-99"), tor="aus"):
             self.assertEqual(self.bedingungen()["pruefung"], kennung)

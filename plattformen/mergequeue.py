@@ -7,6 +7,8 @@ Produkten; die gemeinsame Reihenfolge über alle Produkte schließt eine Verklem
 mehr berichtet in dieser Runde), mit roter Schlussmessung oder mit Ablauf der Frist; nach Fristablauf reiht sich die Story hinten ein.
 S-1397 (ADR 161), Ausnahme: Nach einer automatischen Rückgabe der Art hauptzweig behält die Story ihre Reservierung höchstens
 `merge_queue.reservierung_kurz_s` (Tabelle `merge_kurz`, `kurz_halten`, `_kurz`), höchstens einmal hintereinander.
+S-1723 (OPL-515): Reserviert ist nur, wer zusammenführen kann (`_weichen`). Wartet eine fertige Story mit aktuellem oder konfliktfreiem Stand, belegt weder
+eine nicht einarbeitbare fertige Story noch eine nicht gezogene zurückgegebene den Hauptzweig; die erste geht zum Einarbeiten zurück und behält ihren Platz.
 
 S-705, Release-Vorrang: Das Kennzeichen steht nur in `release_kennzeichen` (Story oder ihr Feature, `release_kennzeichnen`), nie in einem Text. Die
 Release-Reservierung beginnt mit dem fertigen Bericht oder vorher mit einem Pflicht-Messlauf (angefordert, laufend oder grün, gleich welche Auswahl) am
@@ -39,6 +41,7 @@ die Schlussmessung grün oder rot, gilt die Regel oben wieder. Wartete die Story
 sie gar nicht ein (`integration.einarbeiten` gibt `wartet_auf_mensch` zurück, ohne Merge und ohne Weigerung; der Takt plant für sie ohnehin nichts,
 `takt.faellige_arbeit` überspringt jede Story in `aussen.wartend` mit Grund `aussenschritt`)."""
 import json
+import subprocess
 from datetime import timedelta
 
 import fristuhr
@@ -173,9 +176,26 @@ def kurz_halten(db, m, story, runde_alt):
     kern.nachweis("mergequeue.kurz", {"story": story, "runde": runde_alt + 1, "produkte": [r["produkt"] for r in res], "bis": bis}, akteur="takt", db=db)
 
 
+def haelt_hauptzweig(db, story, runde, produkt):
+    """S-1714 (D-8044): Die Story hält in dieser Runde den Hauptzweig des Produkts, und die Reservierung gilt noch (Frist samt Ruhe, wie in `plan`). Liest nur."""
+    res = db.execute("SELECT bis, ts FROM merge_reservierungen WHERE produkt = ? AND story = ? AND runde = ?", (produkt, story, runde)).fetchone()
+    if res is None:
+        return False
+    jetzt = kern.jetzt()
+    return kern.zeit_lesen(res["bis"]) + _ruhe(db, res["ts"], jetzt, story) > jetzt
+
+
+def _platz_bleibt(db, story, runde):
+    """S-1723: Die Story kam in der Runde davor durch eine automatische Rückgabe der Art hauptzweig aus der Queue; dann behält sie ihren Platz."""
+    alt = db.execute("SELECT runde FROM merge_warteschlange WHERE story = ?", (story,)).fetchone()
+    letzte = db.execute("SELECT art, automatisch FROM rueckgaben WHERE eintrag = ? ORDER BY rowid DESC LIMIT 1", (story,)).fetchone()
+    return bool(alt and letzte and alt["runde"] == runde - 1 and letzte["automatisch"] and letzte["art"] == "hauptzweig")
+
+
 def einreihen(db, story, runde):
     """Neuer Platz am Ende. Löschen und Einfügen, damit auch bei gleicher Sekunde die Zeilennummer die Reihenfolge hält. S-1397: Hält die Story mit dem
-    fertigen Bericht noch ihre kurze Reservierung, wird daraus die gewöhnliche mit voller Frist."""
+    fertigen Bericht noch ihre kurze Reservierung, wird daraus die gewöhnliche mit voller Frist. S-1723: Nach einer automatischen Rückgabe wegen des
+    Hauptzweigs bleibt der alte Platz (`seit` und Zeilennummer), sonst käme sie hinter die später Gekommenen."""
     frist = frist_s(kern.modell())
     res = db.execute("SELECT r.bis, r.ts FROM merge_reservierungen r JOIN merge_kurz k ON k.story = r.story AND k.runde = r.runde "
                      "WHERE r.story = ? AND r.runde = ?", (story, runde)).fetchone()
@@ -183,6 +203,9 @@ def einreihen(db, story, runde):
     if frist and res and kern.zeit_lesen(res["bis"]) + _ruhe(db, res["ts"], jetzt, story) > jetzt:
         db.execute("UPDATE merge_reservierungen SET bis = ?, ts = ? WHERE story = ? AND runde = ?",
                    ((jetzt + timedelta(seconds=frist)).isoformat(timespec="seconds"), kern.jetzt_iso(), story, runde))
+    if _platz_bleibt(db, story, runde):
+        db.execute("UPDATE merge_warteschlange SET runde = ? WHERE story = ?", (runde, story))
+        return
     db.execute("DELETE FROM merge_warteschlange WHERE story = ?", (story,))
     db.execute("INSERT INTO merge_warteschlange (story, runde, seit) VALUES (?, ?, ?)", (story, runde, kern.jetzt_iso()))
 
@@ -309,8 +332,80 @@ def _release(db, m, jetzt, halt=()):
     return [k[1:] for k in sorted(kandidaten, key=lambda k: k[0])], rot, verfallen, aus, pausen
 
 
-def plan(db, m):
-    """Liest nur. Liefert {"enden": [(story, runde, grund)], "halter": {produkt: story}, "neu": [(story, runde, [produkt], bis)], "release": [(story, runde,
+def _kann(db, eintrag, staende):
+    """S-1723: Kann die Plattform den berichteten Stand `staende` mit den Hauptzweigen zusammenführen? True: jeder Kopf enthält ihn oder ist ohne Urteil
+    einarbeitbar (`integration.einarbeitbar`, Deckel). False: nachweislich nicht. None: nicht sicher zu sagen (anderer Stand als berichtet, git-Fehler);
+    dann gilt die Reihenfolge wie ohne diese Prüfung. Ändert keinen Ref und keinen Arbeitsbaum."""
+    import integration  # spät, wie oben
+    import prueflauf
+    try:
+        baeume = prueflauf.koepfe(eintrag["id"])
+        if integration.ungueltig(baeume) or {b["produkt"]: b["commit"] for b in baeume if b.get("commit")} != staende:
+            return None
+        alt = {a["produkt"] for a in integration.veraltet(baeume)}
+        if not alt:
+            return True
+        if integration.einarbeitungen_zahl(db, eintrag) >= integration.EINARBEITEN_MAX:
+            return False
+        gruende = {p["grund"] for p in [integration.einarbeitbar(b) for b in baeume if b["produkt"] in alt] if not p["ok"]}
+    except (kern.Verweigert, OSError, subprocess.TimeoutExpired):
+        return None
+    if "git_fehler" in gruende:
+        return None
+    return not gruende
+
+
+def _ueber_buendel(db, eintrag, m):
+    """`backlog.buendel_weg` für die Warteschlange. Was git nicht sicher sagt, bleibt in der Reihe."""
+    import backlog  # spät: backlog kennt diese Datei
+    import prueflauf
+    if not backlog.schalter_an(backlog.BUENDEL_SCHALTER):
+        return False
+    try:
+        return backlog.buendel_weg(db, eintrag, prueflauf.koepfe(eintrag["id"]), m) is not None
+    except (kern.Verweigert, OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _weichen(db, schlange, jetzt, release, zieht):
+    """S-1723 (OPL-515): Wer mit dem Hauptzweig nicht zusammenführen kann, belegt ihn nicht, solange eine fertige, zusammenführbare Story auf denselben
+    Produkten wartet. Zwei Fälle: eine fertige Story mit `_kann` False, und eine kurze Reservierung, deren Story niemand gezogen hat (`zieht`: die Story, die
+    gerade gezogen wird). Release-Stories mit laufender Release-Reservierung (`release`) weichen nicht; Git läuft nur, wenn auf den
+    Produkten eine zweite fertige Story steht. Liefert (schlange, {(story, runde): grund} der Gewichenen, [(story, runde)], die zum Einarbeiten zurückgehen:
+    jede, die nicht zusammenführen kann, wo immer sie in der Reihe stand)."""
+    kann = {}
+
+    def geht(i):
+        if i not in kann:
+            eintrag = schlange[i][0]
+            kann[i] = _kann(db, eintrag, _berichtet(db, eintrag["id"], eintrag["runde"]))
+        return kann[i]
+
+    def andere(i):
+        produkte = set(schlange[i][1])
+        return [j for j, (e, p, rot, _) in enumerate(schlange) if j != i and e["bericht_fertig"] and not rot and produkte & set(p)]
+
+    weg, gruende, zurueck = set(), {}, []
+    for i, (eintrag, _, rot, _) in enumerate(schlange):
+        schluessel = (eintrag["id"], eintrag["runde"])
+        if schluessel in release or rot:
+            continue
+        if not eintrag["bericht_fertig"]:
+            gezogen = eintrag["id"] == zieht or (eintrag["status"] in VOR_BERICHT and _claim_gilt(eintrag, jetzt))
+            if not gezogen and any(geht(j) for j in andere(i)):
+                weg.add(i)
+                gruende[schluessel] = "nicht_gezogen"
+        elif andere(i) and geht(i) is False:
+            if any(geht(j) for j in andere(i)):
+                weg.add(i)
+                gruende[schluessel] = "nicht_zusammenfuehrbar"
+                zurueck.append(schluessel)
+    return [z for i, z in enumerate(schlange) if i not in weg], gruende, zurueck
+
+
+def plan(db, m, zieht=""):
+    """Liest nur. S-1723: `weichen` [(story, runde)], nur wenn nicht leer: Diese Stories gehen trotz fremder Reservierung zum Einarbeiten zurück (`_weichen`).
+    Liefert {"enden": [(story, runde, grund)], "halter": {produkt: story}, "neu": [(story, runde, [produkt], bis)], "release": [(story, runde,
     [produkt], {neu, beginn, bis})], "release_aus": [(story, runde)], "verfallen": [(story, runde)], "pausen": [(story, hält,
     bis)]}: welche Reservierungen jetzt enden, wer danach je Produkt hält (samt der neuen), wer neu reserviert, welche Release-Reservierungen beginnen, ruhen oder
     verfallen und welche Release-Frist jetzt stillsteht oder weiterläuft. OPL-202 (N3): `menschwarten_fehler` nur, wenn die Quelle der Außenschritte
@@ -335,6 +430,12 @@ def plan(db, m):
     schlange = [(e, produkte, False, daten["bis"]) for e, produkte, daten in release] + schlange
     # S-1397 (ADR 161): kurze Reservierungen vor dem fertigen Bericht; die Filter darunter gelten für sie wie für alle
     schlange = [(e, produkte, False, bis) for e, produkte, bis in _kurz(db, jetzt)] + schlange
+    import rahmen  # spät, wie in `_kurz`
+    # S-1723 (k6): Wer zurückgestellt ist (offenes `defer`), den überspringt der Takt; er reserviert nicht, und vor ihm weicht niemand. Sein Platz bleibt.
+    zurueckgestellt = rahmen.zurueckgestellt(db)
+    schlange = [z for z in schlange if z[0]["id"] not in zurueckgestellt]
+    # S-1728: Was nur noch über sein abgenommenes Bündel zu schließen ist, bewegt den Hauptzweig nicht mehr und reserviert ihn nicht
+    schlange = [z for z in schlange if not _ueber_buendel(db, z[0], m)]
     if halt:  # S-473: Wen der Merge-Stopp hält, der reserviert nicht, sonst wartete die Nacharbeit auf ihn
         schlange = [z for z in schlange if not etappenlauf.gestoppt(db, z[0], z[1], halt)]
     import planung  # spät, wie oben
@@ -356,9 +457,10 @@ def plan(db, m):
             else:
                 bleibt.append(z)
         schlange = bleibt
+    reservierungen = db.execute("SELECT * FROM merge_reservierungen ORDER BY produkt").fetchall()
+    schlange, gewichen, weichen = _weichen(db, schlange, jetzt, vorne, zieht)
     aktiv = {(e["id"], e["runde"]): (rot, produkte) for e, produkte, rot, _ in schlange}
     enden, halter, abgelaufen, gehalten = {}, {}, {s for s, _ in verfallen}, {}
-    reservierungen = db.execute("SELECT * FROM merge_reservierungen ORDER BY produkt").fetchall()
     for res in reservierungen:
         gehalten.setdefault((res["story"], res["runde"]), set()).add(res["produkt"])
     for res in reservierungen:
@@ -373,7 +475,7 @@ def plan(db, m):
         elif schluessel[0] in abgelaufen:
             enden[schluessel] = "frist"
         elif schluessel not in aktiv:
-            enden[schluessel] = "beendet"
+            enden[schluessel] = gewichen.get(schluessel, "beendet")
         elif set(aktiv[schluessel][1]) - gehalten[schluessel]:
             enden[schluessel] = "produkte_neu"  # S-705: ein weiteres Produkt vor dem Bericht; neu anstehen, alle oder keines
         else:
@@ -389,14 +491,14 @@ def plan(db, m):
         belegt |= set(produkte)  # auch wer wartet, hält seinen Platz (FIFO)
     return {"enden": [(s, r, g) for (s, r), g in enden.items()], "halter": halter, "neu": neu,
             "release": [(e["id"], e["runde"], produkte, daten) for e, produkte, daten in release], "release_aus": sorted(aus), "verfallen": sorted(verfallen),
-            "pausen": pausen, **({"menschwarten_fehler": fehler} if fehler else {})}
+            "pausen": pausen, **({"weichen": weichen} if weichen else {}), **({"menschwarten_fehler": fehler} if fehler else {})}
 
 
-def fortschreiben(db, m):
+def fortschreiben(db, m, zieht=""):
     """In einer Schreibtransaktion: beendete Reservierungen lösen, nach Fristablauf hinten einreihen, Release-Beginne festhalten, die nächsten reservieren
     (alle Produkte oder keines). OPL-202: Das Ende mit GRUND_MENSCH nennt `produkte` und `aussenschritte` und reiht nicht hinten ein. N3: Scheiterte die
     Quelle der Außenschritte, steht das hier als REFUSED `mergequeue.menschwarten_fehler` mit dem Namen des Fehlers in der Kette."""
-    lage = plan(db, m)
+    lage = plan(db, m, zieht)
     if lage.get("menschwarten_fehler"):
         kern.nachweis("mergequeue.menschwarten_fehler", {"fehler": lage["menschwarten_fehler"], "folge": "wartet_nicht"}, "REFUSED", akteur="takt", db=db)
     for story, runde in lage["release_aus"]:
@@ -440,6 +542,42 @@ def fortschreiben(db, m):
     return lage
 
 
+def _refs_der_wartenden(db, story):
+    """S-1789: {Story: `integration.refstaende`} für `story` und jede Story, deren Köpfe `plan` lesen kann (Warteschlange, Reservierungen, Release). Liest nur
+    die Datenbank und Dateien, ohne git."""
+    import integration  # spät, wie oben
+    zeilen = db.execute("SELECT w.story AS id FROM merge_warteschlange w JOIN eintraege e ON e.id = w.story AND e.runde = w.runde "
+                        f"WHERE e.status IN ({', '.join('?' * len(STUFEN))}) "
+                        "UNION SELECT story FROM merge_reservierungen UNION SELECT story FROM merge_kurz "
+                        "UNION SELECT e.id FROM eintraege e WHERE e.ebene = 'story' AND e.status IN ('gezogen', 'in_arbeit', 'geprueft_team', 'geprueft_aussen') "
+                        "AND EXISTS (SELECT 1 FROM release_kennzeichen k WHERE k.eintrag IN (e.id, e.parent))", STUFEN).fetchall()
+    return {s: integration.refstaende(s) for s in {story, *(z["id"] for z in zeilen)}}
+
+
+def fortschreiben_ohne_sperre(story, m):
+    """S-1789 (D-8695): `fortschreiben` nach einem roten Messlauf der Story, ohne git und ohne Lesen des Modells in der Schreibtransaktion
+    (`integration.ohne_git_buchen`). Haben sich Köpfe oder Hauptzweige während der Rechnung geändert, wird nicht gebucht, sondern neu gerechnet (höchstens
+    `RUNDEN_VORRAT`-mal). False, wenn dabei nichts gebucht wurde; dann schreibt der nächste Durchgang des Takts die Queue fort."""
+    import integration  # spät, wie oben
+    with kern.modell_einmal(m):
+        for _ in range(integration.RUNDEN_VORRAT):
+            with kern.lesen() as db:
+                vorher = _refs_der_wartenden(db, story)
+
+            def buchen(db):
+                if _refs_der_wartenden(db, story) != vorher:
+                    raise kern.Verweigert("story_geaendert")
+                fortschreiben(db, m)
+
+            try:
+                integration.ohne_git_buchen(story, buchen)
+                return True
+            except kern.Verweigert as fehler:
+                if fehler.grund != "story_geaendert":
+                    raise
+    return False
+
+
 def haelt_release_vor_bericht(db, m, eintrag):
     """S-705: Die Story hält vor dem fertigen Bericht eine Release-Reservierung. Liest nur."""
     if eintrag["bericht_fertig"] or eintrag["status"] not in VOR_BERICHT or not ist_release(db, eintrag):
@@ -447,9 +585,18 @@ def haelt_release_vor_bericht(db, m, eintrag):
     return eintrag["id"] in plan(db, m)["halter"].values()
 
 
+def weicht(db, m, story):
+    """S-1723: Die Story kann nicht zusammenführen und hat ihren Platz an der Reihe an eine wartende abgegeben; sie geht zum Einarbeiten zurück. Liest nur."""
+    return any(s == story for s, _ in plan(db, m).get("weichen", []))
+
+
 def sperre(db, m, story, produkte):
-    """{produkt: Story}: Hauptzweige aus `produkte`, die eine andere Story reserviert hat. Liest nur."""
-    halter = plan(db, m)["halter"]
+    """{produkt: Story}: Hauptzweige aus `produkte`, die eine andere Story reserviert hat. Liest nur. S-1723: Leer für eine Story, die weicht (`weicht`),
+    damit der Takt sie zurückgibt; einarbeiten darf er sie dabei nicht (`integration.einarbeiten`)."""
+    lage = plan(db, m)
+    if any(s == story for s, _ in lage.get("weichen", [])):
+        return {}
+    halter = lage["halter"]
     return {p: halter[p] for p in sorted(produkte) if halter.get(p) not in (None, story)}
 
 

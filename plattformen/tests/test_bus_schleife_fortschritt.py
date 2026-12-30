@@ -180,6 +180,117 @@ class Fortschritt(PrueflaufTest):
             kern._schritt_bus_fortschritt(db, set())
         self.gesperrt(story)
 
+    # --- S-1740 (OPL-508): neue und abgenommene Stories sind Fortschritt am Feature ---
+
+    def neue_story(self, feature):
+        with self.als(AGENT):
+            return self.ok(backlog.eintrag_anlegen("story", was="Story", fuer_wen="Nutzer", wozu="Nutzen", konsequenz="Lücke",
+                                                   qualitaet="hoch", parent=feature))["id"]
+
+    def feature_mit_story(self):
+        """Feature, dessen Planung schon bei den Teams steht: Danach ändert eine weitere Story am Feature selbst nichts."""
+        feature = self.feature_bereit()
+        self.story_entwurf(feature)
+        return feature
+
+    def test_s1740_k1a_neue_story_oeffnet_das_feature(self):
+        feature = self.feature_mit_story()
+        self.grenzen()
+        self.voll(feature)
+        self.neue_story(feature)
+        self.voll(feature)  # geht wieder durch und ist danach erneut voll: ohne weitere Story bleibt es gesperrt
+
+    def test_s1740_k1a_abgenommene_story_oeffnet_das_feature(self):
+        story = self.story_berichtet(story=self.story_bereit())
+        with kern.lesen() as db:
+            feature = db.execute("SELECT parent FROM eintraege WHERE id = ?", (story,)).fetchone()["parent"]
+        with self.als("a1-teamcoach"):
+            self.ok(backlog.team_pruefung(story))
+        with self.als("qs-pruefer-1"):
+            self.ok(backlog.aussen_pruefung(story))
+        self.grenzen()
+        self.voll(feature)
+        with self.als(PO):
+            self.ok(backlog.abnehmen(story, messungen=self.abnahme_messungen(story)))
+        self.voll(feature)
+
+    def test_s1740_k1b_andere_statuswechsel_oeffnen_das_feature_nicht(self):
+        feature = self.feature_bereit()
+        story = self.story_bereit(feature)
+        self.grenzen()
+        self.voll(feature)
+        with self.als(AGENT):
+            self.ok(backlog.ziehen(story))
+        self.gesperrt(feature)
+        for status in ("in_arbeit", "zurueck", "bereit", "verworfen", "entwurf"):
+            with self.subTest(status=status):
+                self.sql("UPDATE eintraege SET status = ? WHERE id = ?", status, story)
+                self.gesperrt(feature)
+        self.sql("UPDATE eintraege SET status = 'abgenommen' WHERE id = ?", story)  # Gegenfall: nur dieser Wechsel öffnet
+        self.voll(feature)
+        self.sql("UPDATE eintraege SET status = 'abgenommen' WHERE id = ?", story)  # kein Wechsel
+        self.gesperrt(feature)
+
+    def test_s1740_k1b_fremdes_feature_oeffnet_nicht(self):
+        eigenes = self.feature_mit_story()
+        fremdes = self.feature_mit_story()
+        self.grenzen()
+        self.voll(eigenes)
+        self.voll(fremdes)
+        story = self.neue_story(fremdes)
+        self.sql("UPDATE eintraege SET status = 'abgenommen' WHERE id = ?", story)
+        self.gesperrt(eigenes)
+        self.voll(fremdes)  # Gegenfall: am Feature der Story zählt es
+
+    def test_s1740_k1c_tagesgrenze_haelt_trotz_neuer_stories(self):
+        feature = self.feature_mit_story()
+        self.grenzen(schleife=2, tag=5)
+        for _ in range(2):
+            self.hin(feature)
+            self.hin(feature)
+            self.neue_story(feature)
+        self.hin(feature)
+        self.neue_story(feature)
+        antwort = self.gesperrt(feature)
+        self.assertEqual((antwort["daten"]["zaehler"], antwort["daten"]["tagesgrenze"]), (5, 5))
+
+    def test_s1740_k1d_neuer_schritt_laeuft_auf_bestand_mit_280(self):
+        feature = self.feature_mit_story()
+        self.grenzen()
+        namen = ("bus_fortschritt_feature_neu", "bus_fortschritt_feature_abgenommen")
+
+        def trigger(db):
+            return {z["name"] for z in db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'bus_fortschritt_%'")}
+
+        with kern.transaktion() as db:  # der Bestand: 280 vermerkt, seine Trigger da, der neue Schritt noch nie gelaufen
+            for name in namen:
+                db.execute(f"DROP TRIGGER {name}")
+            db.execute("DELETE FROM migrationen WHERE name = '286_bus_fortschritt_feature'")
+            alt = trigger(db)
+            self.assertIsNotNone(db.execute("SELECT 1 FROM migrationen WHERE name = '280_bus_fortschritt'").fetchone())
+        self.assertEqual(alt, {f"bus_fortschritt_{name}" for name in ("status", "bericht", "kriterium", "einarbeitung")})
+        with kern.transaktion() as db:
+            kern._migrieren(db)
+            kern._schritt_bus_fortschritt_feature(db, set())  # zweimal ausgeführt dasselbe
+            self.assertEqual(trigger(db), alt | set(namen))
+            self.assertIsNotNone(db.execute("SELECT 1 FROM migrationen WHERE name = '286_bus_fortschritt_feature'").fetchone())
+        self.voll(feature)
+        self.neue_story(feature)
+        self.voll(feature)
+
+    def test_s1740_k1d_ohne_den_neuen_schritt_bleibt_das_feature_gesperrt(self):
+        """Gegenfall zu (d): Schritt 280 allein setzt keine Marke am Feature, er ist unverändert."""
+        feature = self.feature_mit_story()
+        self.grenzen()
+        self.sql("DROP TRIGGER bus_fortschritt_feature_neu")
+        self.voll(feature)
+        self.neue_story(feature)
+        self.gesperrt(feature)
+        with kern.transaktion() as db:
+            kern._schritt_bus_fortschritt(db, set())
+        self.neue_story(feature)
+        self.gesperrt(feature)
+
     def test_k2_kein_werkzeug_nimmt_eine_marke_an(self):
         """Ein Agent setzt die Marke nur durch Fortschritt: `code_senden` und `inhalt_senden` haben dafür kein Argument und schreiben die Tabelle nicht."""
         story = self.story_bereit()

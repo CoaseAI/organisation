@@ -19,13 +19,16 @@ Nachprüfung zu 0.13.0, N-1: Vor jedem Einarbeiten und vor jedem Vorspulen prüf
 import contextlib
 import fnmatch
 import functools
+import hashlib
 import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import traceback
 import unicodedata
 from datetime import timedelta
@@ -481,7 +484,9 @@ def _spulen(ziele, befunde):
             raise kern.Verweigert("kein_hauptzweig", produkt=produkt)
         if not _drauf(produkt, zweig, commit):
             raise kern.Verweigert("hauptzweig_weiter", produkt=produkt, ersatz=f"Den Hauptzweig ({zweig}) arbeitet die Plattform ein (Merge-Queue). Der T-UT arbeitet ihn nur nach einer Rückgabe, deren Text es "
-                                       f"verlangt, ein, nie bei geändertem Stand oder `objekte_unecht`: `einarbeiten_anfordern` mit produkt {produkt} und quelle main, dann neu berichten.")
+                                       f"verlangt, ein, nie bei geändertem Stand oder `objekte_unecht`: `einarbeiten_anfordern` mit produkt {produkt} und quelle main, dann neu berichten. "
+                                       "Ausnahme: Ist ein voller Lauf am eigenen Commit aus einem Grund der Umgebung rot (zum Beispiel sandbox_fehlt) und der Hauptzweig "
+                                       "inzwischen weiter, arbeitet der Umsetzer ihn ohne Rückgabe ein und misst den neuen Commit voll.")
         # Ohne Untermodule und ohne fsmonitor: `status` stiege sonst in jedes befüllte Untermodul ab, dessen Konfiguration niemand prüft (Prüfung zu 054, Befund 3)
         sauber = _git(_repo(produkt), "-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all")
         if sauber.returncode != 0 or sauber.stdout.strip():
@@ -620,6 +625,9 @@ TEXT_DATEIEN = ("plattformen/SCHNITTSTELLEN.md", "plattformen/OFFEN.md")
 # S-1478 (ADR 172, lockert 160): Diese Listen der öffentlichen Fassung rechnet der Takt wie TEXT_DATEIEN; dazu darf kein Eintrag doppelt entstehen
 # (`_eindeutig`). Fest im Code.
 OEFFENTLICH_DATEIEN = ("oeffentlich/zuordnung.tsv", "oeffentlich/neu.txt")  # paket-wirkwert: Namen für den Takt, beide Dateien sind privat
+# S-1672 (lockert 160): Die Schalter- und Rechte-Doku rechnet der Takt nach dem fertigen Bericht nur als Dreiwegemerge ohne Konflikt, nie über die
+# Einfüge-Regel (an derselben Stelle wäre die Reihenfolge offen), und nie mit doppelter Tabellenzeile (`_tabellen_eindeutig`). Fest im Code.
+SCHALTERDOKU = "oeffentlich/ersatz/docs/switches-and-rights.md"  # paket-wirkwert: Name für den Takt, die Datei ist privat
 MANIFEST_MUSTER = (re.compile(r"decisions/(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9_.-]*\.md"),  # keine Unterordner, kein doppelter Punkt
                    re.compile(r"operator/werkzeuge/k11-widerruf\.d/S-[0-9]+\.yaml"),
                    re.compile(r"oeffentlich/(?!.*\.\.)(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+"))  # S-1478: nur, wenn die Story die Datei trägt
@@ -813,6 +821,7 @@ def einarbeitbar(baum, main=None, ueberlappung=False):
     S-1396 (ADR 160), nur nach dem fertigen Bericht: Eine Datei aus TEXT_DATEIEN auf beiden Seiten geht mit Nachweisfolge wie eine überlappende Datei durch
     `_dreiwege` und `merge-tree`; endet der Dreiwegemerge dort mit Konflikt, rechnet die Plattform sie nur, wenn beide Seiten ausschließlich Zeilen einfügen.
     S-1478 (ADR 172): ebenso OEFFENTLICH_DATEIEN, aber nie mit einem doppelten Eintrag im Ergebnis (`_eindeutig`).
+    S-1672: SCHALTERDOKU ebenso, aber nur als Dreiwegemerge ohne Konflikt und mit eindeutigen Tabellenzeilen; sonst bleibt sie beim T-UT.
     `main` ist der Commit des Hauptzweigs, einmal aufgelöst (ohne ihn löst die Funktion selbst auf). Liefert {produkt, ordner, zweig, alt, main, basis, baum,
     union, ok, grund, dateien}: `union` die selbst gerechneten Pfade, `grund` je Nein (Schlüssel aus GRUENDE_EINARBEITEN), `dateien` höchstens DATEIEN_MAX.
     Ändert keinen Ref und keinen Arbeitsbaum; es entstehen nur Objekte."""
@@ -876,7 +885,7 @@ def einarbeitbar(baum, main=None, ueberlappung=False):
         gemeinsam = [p for p in gemeinsam if p not in gleich]
     if any(p in ZEILEN_DATEIEN for p in gemeinsam) and not _ueber_zustimmen(ordner, produkt, basis, main, mit_zustimmung=False):  # S-1041
         return nein("dateien_ueberlappen", gemeinsam)
-    texte = [] if ueberlappung else [p for p in gemeinsam if p in TEXT_DATEIEN + OEFFENTLICH_DATEIEN and p in haupt]
+    texte = [] if ueberlappung else [p for p in gemeinsam if p in (*TEXT_DATEIEN, *OEFFENTLICH_DATEIEN, SCHALTERDOKU) and p in haupt]
     if texte and _ueber_zustimmen(ordner, produkt, basis, main, mit_zustimmung=False):  # S-1396: ohne Nachweisfolge bleibt alles beim T-UT
         seiten = [_eintraege(ordner, c) for c in (basis, alt, main)]
         if any(s is None for s in seiten):
@@ -1000,11 +1009,34 @@ def _zugefuegt(basis, seite):
 
 def _eindeutig(pfad, inhalt):
     """S-1478: In OEFFENTLICH_DATEIEN steht jeder Eintrag (Text bis zum ersten Tab) nur einmal, sonst trügen beide Seiten denselben Pfad verschieden
-    ein, und der Bau der öffentlichen Fassung bräche ab. Kommentare und Leerzeilen zählen nicht; andere Dateien immer True."""
+    ein, und der Bau der öffentlichen Fassung bräche ab. Kommentare und Leerzeilen zählen nicht; S-1672: SCHALTERDOKU nach `_tabellen_eindeutig`;
+    andere Dateien immer True."""
+    if pfad == SCHALTERDOKU:
+        return _tabellen_eindeutig(inhalt)
     if pfad not in OEFFENTLICH_DATEIEN:
         return True
     eintraege = [z.split(b"\t", 1)[0] for z in inhalt.split(b"\n") if z.strip() and not z.startswith(b"#")]
     return len(set(eintraege)) == len(eintraege)
+
+
+def _tabellen_eindeutig(inhalt):
+    """S-1672: Trugen beide Seiten denselben Schalter an verschiedenen Stellen ein, endet der Dreiwegemerge ohne Konflikt und doch zweifelhaft. Darum steht
+    je Tabelle die erste Zelle nur einmal (in der Rechtetabelle die ganze Zeile, dort wiederholen sich Kennungen) und jede Marke `<!-- … -->` nur einmal."""
+    marken, gesehen, marke, davor = set(), set(), b"", b""
+    for zeile in inhalt.split(b"\n"):
+        if zeile.startswith(b"|"):
+            if not davor.startswith(b"|"):
+                gesehen, marke = set(), davor
+            schluessel = zeile if marke == b"<!-- rights -->" else zeile.split(b"|")[1].strip()
+            if schluessel in gesehen:
+                return False
+            gesehen.add(schluessel)
+        elif zeile.startswith(b"<!-- "):
+            if zeile in marken:
+                return False
+            marken.add(zeile)
+        davor = zeile
+    return True
 
 
 def _manifest_rechnen(basis, story, haupt, geloescht=frozenset(), vorhanden=frozenset()):
@@ -1256,7 +1288,8 @@ def kette(db, eintrag, produkt, commit):
     Fachreview gilt weiter; eine Testzeile ändert keine Prüfung (`testbasis.befehle` bleiben an `platforms.yaml` auf der SPERRLISTE gebunden), und nach der
     Einarbeitung misst `messlauf.nach_einarbeiten` die Suiten voll (`messlauf._karten` liest die Testkarte des Hauptzweigs mit).
     S-1336: ebenso für EINFUEGE_DATEIEN; die Story fügt dort weiter nur ihre eigenen Zeilen ein. S-1396: für TEXT_DATEIEN bleibt die Änderung der Story
-    gegenüber dem Hauptzweig erhalten (Dreiwegemerge oder Einfügungen), eine entfernte Manifestzeile bleibt entfernt. S-1478: ebenso OEFFENTLICH_DATEIEN."""
+    gegenüber dem Hauptzweig erhalten (Dreiwegemerge oder Einfügungen), eine entfernte Manifestzeile bleibt entfernt. S-1478: ebenso OEFFENTLICH_DATEIEN.
+    S-1672: ebenso SCHALTERDOKU (nur Dreiwegemerge); ihren Abgleich gegen den Code misst die Vollmessung am Merge-Commit neu."""
     ergebnis = [commit]
     while True:
         zeile = db.execute("SELECT von_commit FROM einarbeitungen WHERE story = ? AND runde = ? AND produkt = ? AND nach_commit = ? ORDER BY rowid DESC LIMIT 1",
@@ -1578,7 +1611,220 @@ def _feste_pruefungen(pruefungen):
     return nein
 
 
-def einarbeiten_vor_bericht(db, eintrag, erledigt, befunde=None):
+# --- S-1784: Rechnen ohne Schreibtransaktion --------------------------------
+# Der Takt hält beim Einarbeiten die Schreibsperre nicht, während git läuft. Er rechnet denselben Weg erst auf einer Kopie der Datenbank im Speicher (ohne
+# Kette) und merkt sich dabei die Antworten von git. In der Transaktion läuft derselbe Code noch einmal, git kommt nur aus diesem Vorrat; vorher vergleicht er
+# die Köpfe und Hauptzweige, die er aus den Dateien liest. Gemergt wird dazwischen, außerhalb der Transaktion.
+
+_VORRAT = threading.local()
+RUNDEN_VORRAT = 3
+
+
+class MergeFaellig(Exception):
+    """Der Weg verlangt einen Merge: `nach` (nach dem fertigen Bericht), die Prüfungen, die Identität und was die Buchung danach braucht."""
+
+    def __init__(self, nach, pruefungen, identitaet, alt=(), baeume=(), pflichten=()):
+        super().__init__("merge_faellig")
+        self.nach, self.pruefungen, self.identitaet = nach, pruefungen, identitaet
+        self.alt, self.baeume, self.pflichten = alt, baeume, pflichten
+
+
+class _GitFehlt(BaseException):
+    """In der Transaktion fehlt eine Antwort von git im Vorrat: zurückrollen und neu rechnen. BaseException, damit kein `except Exception` es schluckt."""
+
+
+def _konfig_aufruf(args):
+    """`git config --file <datei>`: die Prüfung der Git-Konfiguration (`prueflauf._konfig_lesen`). Sie gilt je Aufruf, ohne Zwischenspeicher."""
+    return len(args) > 3 and list(args[1:3]) == ["config", "--file"]
+
+
+def _git_schluessel(args, rest):
+    """Was die Antwort eines git-Aufrufs bestimmt. Dateien im Temp-Ordner (`merge-file`) zählen mit ihrem Inhalt, ihr Name ist jedes Mal neu. Die Datei einer
+    Konfigurationsprüfung zählt an jedem Ort mit Pfad und Inhalt: Eine geänderte Konfiguration hat keine Antwort im Vorrat."""
+    temp = tempfile.gettempdir() + os.sep
+    teile = []
+    for teil in map(str, args):
+        if teil.startswith(temp) and os.path.isfile(teil):
+            with open(teil, "rb") as datei:
+                teil = "inhalt:" + hashlib.sha256(datei.read()).hexdigest()
+        teile.append(teil)
+    if _konfig_aufruf(args):
+        try:
+            with open(args[3], "rb") as datei:
+                teile.append("stand:" + hashlib.sha256(datei.read()).hexdigest())
+        except OSError:
+            teile.append("stand:unlesbar")
+    env = rest.get("env") or {}
+    return (tuple(teile), rest.get("input"), str(rest.get("cwd") or ""), bool(rest.get("text")), env.get("GIT_DIR"), env.get("GIT_WORK_TREE"))
+
+
+class _GitAusVorrat:
+    """Steht in `prueflauf` und `backlog` an der Stelle von `subprocess`. Ohne aktiven Vorrat in diesem Thread läuft alles unverändert."""
+
+    def __init__(self, echt):
+        self._echt = echt
+
+    def __getattr__(self, name):
+        return getattr(self._echt, name)
+
+    def run(self, args, *weitere, **rest):
+        aktiv = getattr(_VORRAT, "aktiv", None)
+        if aktiv is None or not isinstance(args, (list, tuple)) or not args or args[0] != "git":
+            return self._echt.run(args, *weitere, **rest)
+        vorrat, rechnet = aktiv
+        schluessel = _git_schluessel(args, rest)
+        frisch = rechnet and _konfig_aufruf(args)  # beim Rechnen nie aus dem Vorrat
+        if frisch or schluessel not in vorrat:
+            if not rechnet:
+                raise _GitFehlt()
+            antwort = self._echt.run(args, *weitere, **rest)
+            if frisch and _git_schluessel(args, rest) != schluessel:
+                return antwort  # während des Lesens geändert: nicht merken, die Buchung rechnet dann neu
+            vorrat[schluessel] = antwort
+        return vorrat[schluessel]
+
+
+@contextlib.contextmanager
+def _aus_vorrat(vorrat, rechnet):
+    import backlog  # spät: backlog kennt diese Datei
+    for modul in (prueflauf, backlog):
+        if not isinstance(modul.subprocess, _GitAusVorrat):
+            modul.subprocess = _GitAusVorrat(modul.subprocess)
+    davor = getattr(_VORRAT, "aktiv", None)
+    _VORRAT.aktiv = (vorrat, rechnet)
+    try:
+        yield
+    finally:
+        _VORRAT.aktiv = davor
+
+
+def _ref_datei(gitdir, gemeinsam):
+    """(Ref, Commit) des HEAD in `gitdir`, nur aus Dateien gelesen (lose Refs, sonst `packed-refs` in `gemeinsam`). ("", "") ohne Antwort."""
+    try:
+        text = (gitdir / "HEAD").read_text(encoding="utf-8").strip()
+        if not text.startswith("ref: "):
+            return "", text
+        ref = text[5:]
+        if (gemeinsam / ref).is_file():
+            return ref, (gemeinsam / ref).read_text(encoding="utf-8").strip()
+        for zeile in (gemeinsam / "packed-refs").read_text(encoding="utf-8").splitlines():
+            commit, _, name = zeile.partition(" ")
+            if name == ref:
+                return ref, commit
+        return ref, ""
+    except (OSError, UnicodeDecodeError):
+        return "", ""
+
+
+def refstaende(story):
+    """{produkt: ((Zweig, Kopf) des Arbeitsbaums, (Hauptzweig, Commit))} ohne git, zum Vergleich in der Transaktion."""
+    ergebnis = {}
+    for ordner in sorted((kern.home() / "werkstatt" / story).glob("*")):
+        gitdir = prueflauf.arbeitsbaum_gitdir(ordner, ordner.name)
+        if gitdir is None:
+            continue
+        haupt = kern.home() / "produkte" / ordner.name / ".git"
+        ergebnis[ordner.name] = (_ref_datei(gitdir, haupt), _ref_datei(haupt, haupt))
+    return ergebnis
+
+
+def ohne_git_buchen(story, buchen, staende=None):
+    """Führt `buchen(db)` in einer Schreibtransaktion aus, ohne dass darin git läuft, und liefert sein Ergebnis. `buchen` muss die Bedingungen der Datenbank
+    selbst neu prüfen. `staende` (`refstaende`): der Stand, auf dem schon außerhalb gerechnet wurde (nach einem Merge). Haben sich Köpfe oder Hauptzweige
+    geändert, verweigert es `story_geaendert` und bucht nichts."""
+    for _ in range(RUNDEN_VORRAT):
+        vorher = refstaende(story) if staende is None else staende
+        vorrat = {}
+        kopie = sqlite3.connect(":memory:", isolation_level=None)
+        kopie.row_factory = sqlite3.Row
+        try:
+            with kern.lesen() as db:
+                db.backup(kopie)
+            with kern.ohne_kette(), _aus_vorrat(vorrat, True):
+                buchen(kopie)  # `Verweigert` und `MergeFaellig` gehen hier schon hinaus: Zu buchen ist dann nichts.
+        finally:
+            kopie.close()
+        try:
+            with kern.transaktion() as db:
+                if refstaende(story) != vorher:
+                    raise kern.Verweigert("story_geaendert")
+                with _aus_vorrat(vorrat, False):
+                    return buchen(db)
+        except _GitFehlt:
+            continue
+    raise kern.Verweigert("story_geaendert")
+
+
+def einarbeiten_ohne_sperre(story, pruefen, erledigt, befunde=None):
+    """S-1784: Schritt `einarbeiten` des Takts. `pruefen(db)` liefert die unveränderte, freie Story (`takt._einarbeiten_frei`). Alle Merges oder keiner:
+    Verweigert nach einem Merge etwas, nimmt der Aufrufer die Merges aus `erledigt` zurück."""
+    vorher = refstaende(story)  # Stand, auf dem gerechnet wird; eine Rückgabe nach gescheitertem Merge gilt nur für ihn
+    try:
+        return ohne_git_buchen(story, lambda db: einarbeiten(db, pruefen(db), erledigt, befunde, aussen=True))
+    except MergeFaellig as faellig:
+        plan = faellig
+    for p in plan.pruefungen:
+        e = {"story": story, "produkt": p["produkt"], "ordner": p["ordner"], "alt": p["alt"], "neu": "", "main": p["main"], "baum": False, "zweig": False}
+        erledigt.append(e)
+        try:
+            _zusammenfuehren(story, p, plan.identitaet, e)
+        except kern.Verweigert as fehler:
+            if not plan.nach:
+                raise
+            fehlgeschlagen = einarbeitung_zuruecksetzen(erledigt)
+            if fehler.grund == GRUND_UNSICHER and not fehlgeschlagen:
+                raise
+            gescheitert = _gescheitert(fehler, fehlgeschlagen)
+
+            def zurueck(db):
+                eintrag = pruefen(db)
+                if eintrag["status"] not in ("in_arbeit", "geprueft_team", "geprueft_aussen"):
+                    raise kern.Verweigert("status_falsch", status=eintrag["status"])
+                return _nicht_eingearbeitet(db, eintrag, plan.alt, gescheitert[0]["grund"], gescheitert)
+
+            return ohne_git_buchen(story, zurueck, vorher)
+    staende = refstaende(story)
+    for e in erledigt:
+        kopf, haupt = staende.get(e["produkt"], (("", ""), ("", "")))
+        if kopf[1] != e["neu"] or haupt[1] != e["main"]:
+            raise kern.Verweigert("story_geaendert")
+
+    def buchen(db):
+        eintrag = pruefen(db)
+        _noch_frei(db, eintrag, plan)
+        if plan.nach:
+            return _buchen_nach_bericht(db, eintrag, erledigt, plan.baeume, plan.pflichten, plan.identitaet)
+        return _buchen_vor_bericht(db, eintrag, erledigt, plan.identitaet)
+
+    return ohne_git_buchen(story, buchen, staende)
+
+
+def _noch_frei(db, eintrag, plan):
+    """S-1784: Was vor dem Merge galt und sich währenddessen in der Datenbank ändern kann, unter der Schreibsperre noch einmal."""
+    import etappenlauf  # spät: etappenlauf kennt über messlauf diese Datei
+    m = kern.modell()
+    if mergequeue.menschen_warten(db).get(eintrag["id"]):
+        raise kern.Verweigert("story_geaendert")
+    produkte = [b["produkt"] for b in plan.baeume if b.get("commit")] or [p["produkt"] for p in plan.pruefungen]
+    etappenlauf.stopp_verlangen(db, eintrag["id"], produkte)
+    if plan.nach:
+        mergequeue.verlangen(db, m, eintrag["id"], produkte)
+        if mergequeue.weicht(db, m, eintrag["id"]):
+            raise kern.Verweigert("hauptzweig_reserviert", ersatz="Eine andere Story ist in der Merge-Queue an der Reihe.")
+    if mergequeue.sperrt_einarbeiten(db, m, eintrag, plan.baeume):
+        raise kern.Verweigert("pflicht_messlauf", ersatz="Ein Pflicht-Messlauf am aktuellen Commit ist angefordert, läuft oder ist rot.")
+    if einarbeitungen_zahl(db, eintrag) >= EINARBEITEN_MAX:
+        raise kern.Verweigert("story_geaendert")
+
+
+def _gescheitert(fehler, fehlgeschlagen):
+    if fehlgeschlagen:
+        return [{"produkt": e["produkt"], "grund": "zuruecksetzen_fehlgeschlagen"} for e in fehlgeschlagen]
+    # R1-1: Eine falsche Nachprüfung des Merge-Baums behält ihren Grund für den T-UT und die Kette.
+    return [{"produkt": fehler.daten.get("produkt") or "", "grund": "merge_baum_falsch" if fehler.grund == "merge_baum_falsch" else "einarbeiten_fehlgeschlagen"}]
+
+
+def einarbeiten_vor_bericht(db, eintrag, erledigt, befunde=None, aussen=False):
     """S-705: Notfallpatch während einer Release-Reservierung vor dem fertigen Bericht. Die Plattform arbeitet den Hauptzweig ein, wenn kein Urteil nötig ist
     (`einarbeitbar`, feste Prüfungen, Deckel); sonst bleibt es beim T-UT, ohne Rückgabe und ohne Runde. Kein Berichtsstand, die Reservierung bleibt.
     `erledigt` wie bei `einarbeiten`. S-1276 (FR-411): Unter Merge-Stopp (S-473) verweigert er `etappenlauf_rot`, wie nach dem Bericht."""
@@ -1599,10 +1845,17 @@ def einarbeiten_vor_bericht(db, eintrag, erledigt, befunde=None):
     pruefungen = [einarbeitbar(b, ueberlappung=True) for b in baeume if b["produkt"] in produkte]
     if any(not p["ok"] for p in pruefungen) or _feste_pruefungen(pruefungen):
         return {"story": kennung, "status": "beim_t_ut"}
+    if aussen:  # S-1784: der Merge läuft außerhalb der Transaktion
+        raise MergeFaellig(False, pruefungen, identitaet, alt, baeume)
     for p in pruefungen:
         e = {"story": kennung, "produkt": p["produkt"], "ordner": p["ordner"], "alt": p["alt"], "neu": "", "main": p["main"], "baum": False, "zweig": False}
         erledigt.append(e)
         _zusammenfuehren(kennung, p, identitaet, e)  # scheitert einer, nimmt der Aufrufer alle zurück
+    return _buchen_vor_bericht(db, eintrag, erledigt, identitaet)
+
+
+def _buchen_vor_bericht(db, eintrag, erledigt, identitaet):
+    kennung = eintrag["id"]
     schritt, ts = kern.neue_id(db, "EI"), kern.jetzt_iso()
     for e in erledigt:
         db.execute("INSERT INTO einarbeitungen (id, story, runde, produkt, von_commit, nach_commit, main_sha, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1613,9 +1866,10 @@ def einarbeiten_vor_bericht(db, eintrag, erledigt, befunde=None):
     return {"id": schritt, "story": kennung, "status": "eingearbeitet", "runde": eintrag["runde"], "produkte": staende}
 
 
-def einarbeiten(db, eintrag, erledigt, befunde=None):
-    """Block 6: Schritt `einarbeiten` des Takts, in seiner offenen Transaktion (`takt._einarbeiten`; sie serialisiert gegen Abnahme, Prüfungen und Rückgaben,
-    git läuft darin wie beim Vorspulen). Entschieden wird hier, nicht beim Lesen der fälligen Arbeit:
+def einarbeiten(db, eintrag, erledigt, befunde=None, aussen=False):
+    """Block 6: Schritt `einarbeiten` in der offenen Transaktion `db`; sie serialisiert gegen Abnahme, Prüfungen und Rückgaben. Der Takt ruft es über
+    `einarbeiten_ohne_sperre` (S-1784): git kommt dann aus dem Vorrat, und statt zu mergen wirft es mit `aussen` `MergeFaellig`. Entschieden wird hier, nicht
+    beim Lesen der fälligen Arbeit:
     - Stand geändert: Rückgabe wie bisher (`grund_stand`). Ohne Hauptzweig: verweigert `kein_hauptzweig`. Hauptzweig nicht weiter: nichts zu tun.
     - Deckel (EINARBEITEN_MAX Schritte je Runde) erreicht, Identität der Firma ungültig, ein Produkt nicht `einarbeitbar` oder ein Merge gescheitert:
       Rückgabe wie bisher (`grund_hauptzweig` und Grund), nach `einarbeitung_zuruecksetzen` im selben Schritt.
@@ -1633,7 +1887,7 @@ def einarbeiten(db, eintrag, erledigt, befunde=None):
     if wartet:
         return {"story": kennung, "status": "wartet_auf_mensch", "aussenschritte": wartet}
     if eintrag["ebene"] == "story" and eintrag["status"] in mergequeue.VOR_BERICHT and not eintrag["bericht_fertig"]:  # S-1071: jede Story vor dem Bericht
-        return einarbeiten_vor_bericht(db, eintrag, erledigt, befunde)
+        return einarbeiten_vor_bericht(db, eintrag, erledigt, befunde, aussen)
     if eintrag["ebene"] != "story" or eintrag["status"] not in ("in_arbeit", "geprueft_team", "geprueft_aussen") or not eintrag["bericht_fertig"]:
         raise kern.Verweigert("status_falsch", status=eintrag["status"], bericht_fertig=eintrag["bericht_fertig"])
     baeume = prueflauf.koepfe(kennung)
@@ -1678,9 +1932,13 @@ def einarbeiten(db, eintrag, erledigt, befunde=None):
         nein = _feste_pruefungen(pruefungen)
     if nein:
         return _nicht_eingearbeitet(db, eintrag, alt, nein[0]["grund"], nein)
+    if mergequeue.weicht(db, m, kennung):  # S-1723: nur zur Rückgabe an der fremden Reservierung vorbei, nie zum Einarbeiten
+        raise kern.Verweigert("hauptzweig_reserviert", ersatz="Eine andere Story ist in der Merge-Queue an der Reihe.")
     # S-537: git für den Nachweis vor dem Merge, damit ein Fehler dabei keinen gelungenen Merge zurücknimmt. Die Dateien des Story-Zweigs ändert der Merge nicht.
     import fachreview  # spät, wie in `pruefstand`
     pflichten = fachreview.pflichten(baeume, m, fachreview.angefordert(db, kennung))
+    if aussen:  # S-1784: der Merge läuft außerhalb der Transaktion
+        raise MergeFaellig(True, pruefungen, identitaet, alt, baeume, pflichten)
     try:
         for p in pruefungen:
             e = {"story": kennung, "produkt": p["produkt"], "ordner": p["ordner"], "alt": p["alt"], "neu": "", "main": p["main"], "baum": False, "zweig": False}
@@ -1690,11 +1948,13 @@ def einarbeiten(db, eintrag, erledigt, befunde=None):
         fehlgeschlagen = einarbeitung_zuruecksetzen(erledigt, db)
         if fehler.grund == GRUND_UNSICHER and not fehlgeschlagen:
             raise
-        gescheitert = [{"produkt": e["produkt"], "grund": "zuruecksetzen_fehlgeschlagen"} for e in fehlgeschlagen]
-        if not gescheitert:  # R1-1: Eine falsche Nachprüfung des Merge-Baums behält ihren Grund für den T-UT und die Kette.
-            gescheitert = [{"produkt": fehler.daten.get("produkt") or "",
-                            "grund": "merge_baum_falsch" if fehler.grund == "merge_baum_falsch" else "einarbeiten_fehlgeschlagen"}]
+        gescheitert = _gescheitert(fehler, fehlgeschlagen)
         return _nicht_eingearbeitet(db, eintrag, alt, gescheitert[0]["grund"], gescheitert)
+    return _buchen_nach_bericht(db, eintrag, erledigt, baeume, pflichten, identitaet)
+
+
+def _buchen_nach_bericht(db, eintrag, erledigt, baeume, pflichten, identitaet):
+    kennung, m = eintrag["id"], kern.modell()
     schritt, ts, anzahl = kern.neue_id(db, "EI"), kern.jetzt_iso(), einarbeitungen_zahl(db, eintrag) + 1
     for e in erledigt:
         if db.execute("UPDATE berichtsstaende SET commit_hash = ?, ts = ? WHERE story = ? AND runde = ? AND produkt = ? AND commit_hash = ?",
@@ -2116,6 +2376,11 @@ def regel_in_gebrauch(db, regeln):
     return ergebnis
 
 
+def _security_pfade(regeln):
+    """{id: Pfade} der Regeln eines Registers mit der Fähigkeit security_review."""
+    return {r.get("id"): list(r.get("pfade") or []) for r in regeln if isinstance(r, dict) and r.get("faehigkeit") == "security_review"}
+
+
 @kern.antwortet
 def produkt_regeln_mensch(mensch, produkt, pruefungen=None, fachreviews=None, *, vorab=None, danach=None):
     """`./firma produkt regeln <name> [--pruefung ID]… [--fachreview "id|faehigkeit|pfad,pfad"]…`: ersetzt die angegebenen Listen im Register eines Produkts
@@ -2148,6 +2413,12 @@ def produkt_regeln_mensch(mensch, produkt, pruefungen=None, fachreviews=None, *,
         neue_regeln.append(regel)
     vorher = {"pruefungen": list(eintrag.get("pruefungen") or []), "fachreviews": [r.get("id") for r in eintrag.get("fachreviews") or [] if isinstance(r, dict)]}
     nachher = {"pruefungen": neue_pruefungen, "fachreviews": [r["id"] for r in neue_regeln]}
+    security_vorher, security_nachher = _security_pfade(eintrag.get("fachreviews") or []), _security_pfade(neue_regeln)
+    # S-1500 (Z-52, Vorlage v0.4, Bau 6): Fällt eine Regel mit security_review weg oder erfasst sie weniger Pfade, ist das Nur der Gründer. „Weniger“ heißt:
+    # Ein bisheriges Muster fehlt wörtlich; ein Muster gegen ein anderes abzuwägen wäre geraten.
+    if any(set(pfade) - set(security_nachher.get(regel, ())) for regel, pfade in security_vorher.items()):
+        handlung_weg.nur_gruender_terminal(mensch, "produkt.security_verengen")
+    security = {"security_pfade": {"vorher": security_vorher, "nachher": security_nachher}} if security_vorher or security_nachher else {}
     with kern.lesen() as db:
         gebraucht = regel_in_gebrauch(db, set(vorher["fachreviews"]) - set(nachher["fachreviews"]))
     if gebraucht:
@@ -2160,7 +2431,7 @@ def produkt_regeln_mensch(mensch, produkt, pruefungen=None, fachreviews=None, *,
             if vorab is not None:
                 vorab(db)
             kern.json_schreiben(pfad, {**eintrag, "pruefungen": neue_pruefungen, "fachreviews": neue_regeln, "geaendert": kern.jetzt_iso(), "geaendert_von": akteur})
-            kern.nachweis("integration.produkt_regeln", {"produkt": produkt, "vorher": vorher, "nachher": nachher}, akteur=akteur, db=db)
+            kern.nachweis("integration.produkt_regeln", {"produkt": produkt, "vorher": vorher, "nachher": nachher, **security}, akteur=akteur, db=db)
             if danach is not None:
                 danach(db, ergebnis)
     except BaseException:  # Prüfung zu 049: ohne Nachweis kein neues Register (wie `produkt_anlegen_mensch` und `hr`)

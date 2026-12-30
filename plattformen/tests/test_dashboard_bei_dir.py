@@ -87,11 +87,11 @@ class BeiDir(FirmaTest):
         zeilen = dashboard.bei_dir_zeilen(self.punkte())
         self.assertEqual(len(zeilen), 6)
         self.assertEqual(zeilen[-1], "und 2 weitere: `./firma lage`")
-        code, text = self.rufe("status")
+        code, text = self.rufe("status")  # S-1742: status kürzt nicht, das tun Tagesblatt und Bericht
         self.assertEqual(code, 0)
         self.assertIn("Bei dir: 7", text)
-        self.assertIn("  und 2 weitere: `./firma lage`", text)
-        self.assertEqual(sum(1 for z in text.splitlines() if z.startswith("  ") and "escalation" not in z and "eskalation" in z), 5)
+        self.assertNotIn("weitere: `./firma lage`", text)
+        self.assertEqual(sum(1 for z in text.splitlines() if z.startswith("  ") and "escalation" not in z and "eskalation" in z), 7)
 
     def test_leer(self):
         code, text = self.rufe("status")

@@ -4,6 +4,8 @@ Messläufe im Takt, Arbeiter und Warten. Basisklasse und Hilfen bleiben in `test
 Der Dateiname liegt in test_[k-z]*.py (Suite org-plattform-2), wie `test_messlauf.py`.
 """
 import json
+import sqlite3
+import subprocess
 import threading
 import time
 from datetime import timedelta
@@ -11,11 +13,13 @@ from unittest import mock
 
 from hilfe import FirmaTest
 from test_messlauf import BEFUND, DREI, GRUEN, MessTest, ROT
+from test_messpacht import AUSGABE, FernAufbau, fern_test
 
 import backlog
 import bus
 import festpruefung
 import kern
+import kernbudget
 import messlauf
 import planung
 import prueflauf
@@ -108,6 +112,54 @@ class ImTakt(MessTest):
         kern.stop_pfad().write_text("STOP\n", encoding="utf-8")
         self.nein(messlauf.ausfuehren("ML-3"), "stop")
 
+    def schreibsperre_frei(self):
+        db = sqlite3.connect(kern.db_pfad(), timeout=0, isolation_level=None)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("ROLLBACK")
+        finally:
+            db.close()
+
+    def abbrechen(self, weg, kennung):
+        """Die drei Wege, auf denen die Plattform einen Lauf abbricht."""
+        if weg == "takt_abgebrochen":
+            self.setzen(kennung, zustand="laeuft")
+            self.assertEqual(messlauf.abgebrochene_schliessen(), [kennung])
+        elif weg == "ohne_wirkung":
+            self.assertTrue(messlauf.aufgeben(kennung))
+        else:
+            with mock.patch.object(prueflauf, "commit_pruefen", side_effect=RuntimeError("kaputt")), mock.patch("sys.stderr"):
+                self.nein(messlauf.ausfuehren(kennung))
+
+    def test_s1733_abbruch_haelt_die_definition_des_commits_ausserhalb_der_schreibtransaktion_fest(self):
+        story, _, _ = self.mit_baum()
+        laufend = prueflauf.definition_sha(prueflauf.pruefungen(kern.modell())["unittest"])
+
+        def vom_commit(produkt, commit, m):
+            self.schreibsperre_frei()  # sonst sqlite3.OperationalError und damit kein Wert
+            return m
+
+        for weg in ("takt_abgebrochen", "ohne_wirkung", "absturz"):
+            with self.subTest(weg):
+                kennung = self.ok(self.anfordern("a1-autor-1", story, "unittest"))["angefordert"][0]["id"]
+                with mock.patch.object(messlauf, "modell_des_commits", side_effect=vom_commit):
+                    self.abbrechen(weg, kennung)
+                zeile = self.zeile(kennung)
+                self.assertEqual((zeile["zustand"], zeile["definition"]), ("fehler", laufend))
+
+    def test_s1733_zeitablauf_beim_festhalten_laesst_den_abbruch_nicht_scheitern(self):
+        story, _, _ = self.mit_baum()
+        fehler = {"takt_abgebrochen": subprocess.TimeoutExpired("git", 120), "ohne_wirkung": subprocess.TimeoutExpired("yaml", 60),
+                  "absturz": OSError("kaputt")}
+        for weg, ausnahme in fehler.items():
+            with self.subTest(weg):
+                kennung = self.ok(self.anfordern("a1-autor-1", story, "unittest"))["angefordert"][0]["id"]
+                with mock.patch.object(messlauf, "modell_des_commits", side_effect=ausnahme) as git:
+                    self.abbrechen(weg, kennung)
+                git.assert_called()
+                zeile = self.zeile(kennung)
+                self.assertEqual((zeile["zustand"], zeile["definition"] or ""), ("fehler", ""))
+
     def test_abgenommene_story_laeuft_trotzdem(self):
         """Spezifikation, Abschnitt 8 (F7 für abgenommen offen, OFFEN.md e054-10): Eine Anforderung an einer Story, die vor dem Lauf abgenommen wurde, läuft
         trotzdem; der T-PO bekommt seine Nachricht wie sonst. Für verworfen gilt seit Entscheidung 087 `test_verworfene_story_schliesst_ohne_sandbox`."""
@@ -175,7 +227,16 @@ class ImTakt(MessTest):
 class AnforderungenHilfe:
     """Legt offene Mess- und Zustimmungsläufe nur in der Tabelle an."""
 
+    def abgekoppelte_abwarten(self):
+        """S-1789: Ein abgekoppelter Durchgang wartet nicht auf seine Läufe. Schreibt einer noch, während die Testfirma gelöscht wird, scheitert das Aufräumen
+        (`Directory not empty`, ML-12864)."""
+        ende = time.monotonic() + 30
+        while takt.LAEUFT and time.monotonic() < ende:
+            time.sleep(0.05)
+        self.assertFalse(takt.LAEUFT, "abgekoppelte Läufe enden vor dem Aufräumen")
+
     def anforderungen(self, anzahl, story):
+        self.addCleanup(self.abgekoppelte_abwarten)  # nach dem Anlegen der Testfirma eingetragen, also vor ihrem Löschen ausgeführt
         with kern.transaktion() as db:
             for n in range(anzahl):
                 kennung = kern.neue_id(db, "ML")
@@ -431,6 +492,151 @@ class NichtImLaufWarten(MessTest):
         self.messen(story, "a1-autor-1")
         self.assertEqual(self.halt(story), ["weckbremse"])
         self.assertNotIn(takt.MAX_VERSUCHE, self.zaehler(story), "der Deckel ist nicht erreicht")
+
+
+class MainHaeltKeinenRechnerLeer(FernAufbau):
+    """S-1709 (OPL-511): Ein Lauf, der nur auf Main wartet, hält keinen Messrechner leer. ML-901 ist fernfähig (org-bootstrap, Messrechner MR1 mit einem
+    Platz); die Läufe auf Main sind Linux-Läufe (`org-linux`), die nie auf einen Messrechner gehen. Uhr und Schlaf der Vergabe sind ersetzt."""
+
+    def setUp(self):
+        super().setUp()
+        uhr = [1000.0]
+        for name, wert in (("UHR", lambda: uhr[0]), ("SCHLAFEN", lambda s: uhr.__setitem__(0, uhr[0] + s))):
+            patch = mock.patch.object(messlauf, name, wert)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for menge in ("ABGEWIESEN", "ENTSCHIEDEN", "NICHT_FERN", "GEWICHEN", "ZUGESAGT", "WARTEND", "LAUFEND"):
+            ziel = getattr(messlauf, menge, None)  # am alten Stand gibt es die neuen Register nicht
+            if ziel is not None:
+                ziel.clear()
+                self.addCleanup(ziel.clear)
+        self.verifiziert()
+        self.lokal = []
+
+        def lokal(pruefung, *a, **k):
+            self.lokal.append(pruefung)
+            return {"ergebnis": "gruen", "grund": "", "ausgabe": AUSGABE, "dauer_ms": 1}
+        patch = mock.patch.object(prueflauf, "commit_pruefen", lokal)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def lauf(self, kennung, pruefung="org-linux", zustand="angefordert", rechner="firmen-mac"):
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO messlaeufe (id, produkt, story, runde, team, commit_hash, pruefung, zustand, angefordert_von, angefordert, begonnen, rechner) "
+                       "VALUES (?, 'organisation', 'S-1', 1, 'O1', ?, ?, ?, 'a1-ut', ?, ?, ?)",
+                       (kennung, kennung[3:].rjust(40, "0"), pruefung, zustand, kern.jetzt_iso(), kern.jetzt_iso(), rechner))
+        if zustand == "laeuft":
+            messlauf.arbeiter_beginnt(kennung)  # sonst schlösse der Takt ihn als abgebrochen
+
+    def zeile(self, kennung):
+        return next(z for z in self.zeilen() if z["id"] == kennung)
+
+    def auswahl(self):
+        with kern.lesen() as db:
+            return [z["id"] for z in messlauf.naechste(db, messlauf.freie_slots(db))]
+
+    def fertig_warten(self, kennung):
+        for _ in range(200):
+            if kennung not in messlauf.LAUFEND and not takt.LAEUFT:
+                return
+            time.sleep(0.05)
+        self.fail("der Arbeiter endet nicht")
+
+    def main_voll(self):
+        """Alle Plätze auf Main mit wartenden Linux-Läufen belegt, ein älterer Linux-Lauf wartet angefordert dahinter."""
+        kern.konfiguration_setzen(messlauf_slots=2)
+        with kern.transaktion() as db:
+            db.execute("DELETE FROM messlaeufe WHERE id = 'ML-901'")
+        self.lauf("ML-11", zustand="laeuft")
+        self.lauf("ML-12", zustand="laeuft")
+        self.lauf("ML-13")
+        self.lauf("ML-901", "org-bootstrap")
+
+    def test_s1709_k1_freier_messrechner_nimmt_den_fernfaehigen_lauf_im_naechsten_durchgang(self):
+        self.main_voll()
+        gestartet = self.ok(takt.einmal(abgekoppelt=True))["gestartet"]
+        self.assertEqual([g["gegenstand"] for g in gestartet if g["art"] == "messlauf"], ["messlauf:ML-901"])
+        self.fertig_warten("ML-901")
+        self.assertEqual(self.fernlaeufe, [("ML-901", fern_test.KENNUNG)])
+        self.assertEqual((self.zeile("ML-901")["zustand"], self.zeile("ML-13")["zustand"], self.lokal), ("gruen", "angefordert", []))
+
+    def test_s1709_k2_ohne_freien_rechner_und_ohne_main_bleibt_er_angefordert(self):
+        self.lauf("ML-14", "org-bootstrap", zustand="laeuft", rechner=fern_test.KENNUNG)  # MR1 ist voll
+        with kernbudget.belegen(kernbudget.budget()):  # Main kann nicht sofort rechnen
+            self.ok(messlauf.ausfuehren("ML-901"))
+            zeile = self.zeile("ML-901")
+            self.assertEqual((zeile["zustand"], zeile["rechner"], zeile["gestartet"], self.lokal), ("angefordert", "firmen-mac", None, []))
+            self.assertEqual(self.auswahl(), [], "er belegt keinen Platz und wird nicht vergeblich gestartet")
+        with kern.transaktion() as db:
+            db.execute("UPDATE messlaeufe SET zustand = 'gruen' WHERE id = 'ML-14'")
+        messlauf.arbeiter_endet("ML-14")
+        self.assertEqual(self.auswahl(), ["ML-901"], "der zuerst freie Rechner nimmt ihn")
+        self.ok(messlauf.ausfuehren("ML-901"))
+        self.assertEqual((self.zeile("ML-901")["zustand"], self.zeile("ML-901")["rechner"]), ("gruen", fern_test.KENNUNG))
+
+    def test_s1709_k2_kann_main_sofort_rechnen_laeuft_er_dort(self):
+        self.lauf("ML-14", "org-bootstrap", zustand="laeuft", rechner=fern_test.KENNUNG)
+        self.ok(messlauf.ausfuehren("ML-901"))
+        self.assertEqual((self.zeile("ML-901")["zustand"], self.zeile("ML-901")["rechner"], self.lokal), ("gruen", "firmen-mac", ["org-bootstrap"]))
+
+    def test_s1709_k3_der_aeltere_bekommt_den_freien_rechner_vor_neuen(self):
+        kern.konfiguration_setzen(messlauf_slots=1)
+        self.lauf("ML-902", "org-bootstrap")
+        self.lauf("ML-15", zustand="laeuft")  # Main voll
+        self.assertEqual(self.auswahl(), ["ML-901"])
+
+    def test_s1709_k3_laeufe_auf_messrechnern_halten_keinen_linux_lauf_auf(self):
+        kern.konfiguration_setzen(messlauf_slots=1)
+        with kern.transaktion() as db:
+            db.execute("DELETE FROM messlaeufe WHERE id = 'ML-901'")
+        for kennung in ("ML-16", "ML-17", "ML-18"):
+            self.lauf(kennung, "org-bootstrap", zustand="laeuft", rechner=fern_test.KENNUNG)
+        self.lauf("ML-19")
+        self.lauf("ML-902", "org-bootstrap")  # neuer fernfähiger Lauf: MR1 voll, er nimmt dem Linux-Lauf den Platz nicht
+        self.assertEqual(self.auswahl(), ["ML-19"])
+
+    def test_s1709_k3_ohne_nutzbaren_rechner_zaehlt_das_alter_auf_main(self):
+        kern.konfiguration_setzen(messlauf_slots=1)
+        messlauf.ABGEWIESEN[fern_test.KENNUNG] = messlauf.UHR() + 60  # MR1 eben abgewiesen: nicht frei, nicht voll
+        self.lauf("ML-20")
+        with kernbudget.belegen(kernbudget.budget()):
+            self.assertEqual(self.auswahl(), ["ML-901"], "der ältere nimmt den Platz und reiht sich in das Kern-Budget ein")
+
+    def test_s1709_k3_ein_zurueckgestellter_weicht_keinem_schwereren_mehr(self):
+        messlauf.WARTEND["ML-950"] = 10 ** 9
+        messlauf.GEWICHEN.add("ML-901")
+        self.ok(messlauf.ausfuehren("ML-901"))
+        self.assertEqual(self.fernlaeufe, [("ML-901", fern_test.KENNUNG)])
+
+    def test_s1709_k4_grenze_auf_main_und_zwei_durchgaenge(self):
+        kern.konfiguration_setzen(messlauf_slots=2)
+        with kern.transaktion() as db:
+            db.execute("DELETE FROM messlaeufe WHERE id = 'ML-901'")
+        for kennung in ("ML-21", "ML-22", "ML-23"):
+            self.lauf(kennung)
+        erste = self.auswahl()
+        self.assertEqual(erste, ["ML-21", "ML-22"])
+        for kennung in erste:  # belegt, aber noch nicht 'laeuft' (BF-109)
+            messlauf.arbeiter_beginnt(kennung)
+        self.assertEqual(self.auswahl(), [])
+
+    def test_s1709_k4_zwei_durchgaenge_vergeben_den_platz_des_rechners_nur_einmal(self):
+        self.main_voll()
+        self.lauf("ML-902", "org-bootstrap")
+        self.assertEqual(self.auswahl(), ["ML-901"])
+        messlauf.arbeiter_beginnt("ML-901")
+        self.assertEqual(self.auswahl(), [])
+
+    def test_s1709_k4_gesperrter_rechner_und_probe_ohne_spur(self):
+        self.main_voll()
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO messrechner_sperren (rechner, messlauf, gegen, gesperrt) VALUES (?, 'ML-1', 'ML-2', ?)", (fern_test.KENNUNG, kern.jetzt_iso()))
+        self.assertEqual(self.auswahl(), [], "gesperrt heißt kein Platz, und auf Main ist keiner frei")
+        self.assertTrue(kernbudget.sofort(1, kern.jetzt_iso()))
+        with kernbudget.belegen(kernbudget.budget()):
+            self.assertFalse(kernbudget.sofort(1, kern.jetzt_iso()))
+        self.assertTrue(kernbudget.sofort(kernbudget.budget(), kern.jetzt_iso()), "die Probe belegt nichts")
+        self.assertFalse(kernbudget.sofort(1, kern.jetzt_iso(), zugesagt=[kernbudget.budget()]))
 
 
 class Warten(MessTest):

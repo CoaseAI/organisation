@@ -136,7 +136,8 @@ class PlanInhalt(FirmaTest):
                  self.p, f"{ziel}:k1", kern.jetzt_iso())
         with kern.lesen() as db:
             paket = planung.eingabepaket(db, self.p)
-        self.assertEqual(paket, {"planung": self.p, "plan_hash": self.hashwert(), "planinhalt": self.inhalt()})
+        self.assertEqual({k: w for k, w in paket.items() if k != "beilage"}, {"planung": self.p, "plan_hash": self.hashwert(), "planinhalt": self.inhalt()})
+        self.assertEqual(paket["beilage"]["version"], 1)  # S-1677: die Beilage liegt daneben
         self.assertEqual(paket["planinhalt"]["zurueckstellungsliste"], [{"kriterium": f"{ziel}:k1", "grund": "später"}])
         self.assertEqual(paket["plan_hash"], planung._sha256_kanonisch(paket["planinhalt"]))
         antrag = self.ok(self.beantragen())["id"]

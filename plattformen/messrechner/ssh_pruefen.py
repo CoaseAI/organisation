@@ -9,7 +9,8 @@ Skript keine Verbindung auf. Es liest weder die SSH-Konfiguration noch known_hos
 
 Geprüft wird am Rechner: ein freier Befehl, ein angehängter Befehl und die Anmeldung ohne Befehl werden abgewiesen; Pseudo-Terminal und Port-Weiterleitung
 verweigert der Server; die Schlüsselzeile hat die feste Form; kein Lauf hat etwas zurückgelassen; die feste Prüfliste findet keine Zugangsdaten und keine
-Daten aus laufzeit/ (S-754). Die Ausgabe ist ein JSON-Objekt mit der Kennung des Rechners.
+Daten aus laufzeit/ (S-754). S-1770 (F-359): Der Rechner hat seinen eigenen Schlüssel (dazu `<schlüssel>.pub` neben jeder Schlüsseldatei des Modells), die
+Prüfliste Messrechner (Zeilen 1 bis 7) hat keinen Fund, und der Rechner erreicht Main nicht von sich aus. Die Ausgabe ist ein JSON-Objekt mit der Kennung des Rechners.
 Rückgabewert 0 grün, 1 rot, 2 abgewiesen (keine Sitzung am Rechner). Zeigt der Server einen anderen Host-Schlüssel als das Modell, bricht ssh vor der
 Anmeldung ab, und das Skript weist ab (`host_schluessel_abweichend`), ohne weitere Proben.
 Checked by: plattformen/tests/test_messrechner.py."""
@@ -18,6 +19,7 @@ import binascii
 import datetime
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -67,6 +69,36 @@ def eintrag(modell, kennung):
     if funde[0].get("host_fingerprint") != fingerprint(schluessel):
         raise Abgewiesen("host_fingerprint_abweichend")
     return funde[0]
+
+
+def eigener_schluessel(modell, rechner, schluesseldatei, am_rechner):
+    """S-1770 (F-359): (ok, Befund). Das Modell nennt je Messrechner eine eigene Schlüsseldatei, benutzt wird die des Rechners, und die feste Zeile am Rechner
+    (`am_rechner` ist ihr Fingerprint) trägt genau deren öffentlichen Schlüssel (`<datei>.pub`), den kein anderer Messrechner trägt."""
+    def datei(eintrag):
+        wert = str(eintrag.get("schluesseldatei") or "")
+        return os.path.normpath(os.path.expanduser(wert)) if wert else ""
+
+    def oeffentlich(pfad):
+        try:
+            return fingerprint(Path(pfad + ".pub").read_text(encoding="utf-8"))
+        except (OSError, ValueError, Abgewiesen):
+            return None
+
+    eigene = datei(rechner)
+    andere = [datei(e) for e in modell["messrechner"] if e.get("kennung") != rechner["kennung"]]
+    if not eigene:
+        return False, "keine Schlüsseldatei im Modell"
+    if eigene in andere:
+        return False, "Schlüsseldatei steht bei mehreren Messrechnern"
+    if os.path.normpath(os.path.expanduser(str(schluesseldatei))) != eigene:
+        return False, "nicht die Schlüsseldatei dieses Messrechners"
+    stand = oeffentlich(eigene)
+    if stand is None or stand != am_rechner:
+        return False, "die feste Zeile am Rechner trägt nicht diesen Schlüssel"
+    fremde = [oeffentlich(a) for a in andere if a]
+    if None in fremde or stand in fremde:
+        return False, "Schlüssel nicht nachweislich verschieden von denen der anderen Messrechner"
+    return True, "eigener Schlüssel"
 
 
 def aufruf(known_hosts, alias, schluesseldatei):
@@ -145,7 +177,17 @@ def pruefen(modell, kennung, adresse, schluesseldatei, runner=subprocess.run, ge
         liste = stand.get("zugangsdaten") or []
         probe("keine_zugangsdaten", stand.get("ohne_zugangsdaten") is True and liste and all(z.get("ok") is True for z in liste),
               "; ".join(f"{z.get('id')}: {z.get('befund')}" for z in liste if z.get("ok") is not True) or ("keine" if liste else "keine Angabe"))
+        probe("eigener_schluessel", *eigener_schluessel(modell, rechner, schluesseldatei, stand.get("schluessel_fingerprint")))
+        punkte = stand.get("pruefliste") or []
+        funde = [f"Zeile {z.get('zeile')} {f.get('art')}: {f.get('fundstelle')}" for z in punkte for f in z.get("funde") or []]
+        funde += [f"nicht erlaubt: {p}" for p in stand.get("nicht_erlaubt") or []]
+        vollstaendig = [z.get("zeile") for z in punkte] == [zeile for zeile, _ in messrechner.PRUEFLISTE] and stand.get("nicht_erlaubt") == []
+        probe("pruefliste_ohne_funde", vollstaendig and all(z.get("ok") is True for z in punkte),
+              "; ".join(funde) or ("keine" if vollstaendig else "keine Angabe"))
+        main_weg = stand.get("main") or {}
+        probe("main_nicht_erreichbar", main_weg.get("ok") is True, str(main_weg.get("befund", "keine Angabe")))
     return {"rechner": kennung, "host_fingerprint": rechner["host_fingerprint"], "skript_sha256": skript_sha,
+            "pruefliste": stand.get("pruefliste"), "nicht_erlaubt": stand.get("nicht_erlaubt"),
             "nicht_geprueft": stand.get("nicht_geprueft"),
             "pruefskript_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             "zeit": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),

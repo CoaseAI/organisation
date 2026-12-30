@@ -18,12 +18,71 @@ import planung
 PRUEFER = "a1-autor-1"
 
 
+FRAGEN = (  # S-1675: Wortlaut unverändert, in dieser Reihenfolge
+    "Gibt es zu jeder Angabe unter `braucht` eine Story oder vorhandene Unterlage, die sie liefert, und enthält sie alles, was die Kriterien der empfangenden Story verlangen?",
+    "Hat jedes Kriterium des Ziels Arbeit, die es wirklich erfüllt, nicht nur formal zugeordnete?",
+    "Widersprechen sich zwei Kriterien, oder setzt die Abnahme zweier Stories jeweils die Abnahme der anderen voraus, auch wenn es nur im Wortlaut steht?",
+    "Kann jedes Kriterium zu seinem Messzeitpunkt vollständig erfüllt und gemessen sein? Umfasst es Teile, die erst spätere Stories liefern („alle …“): Welches Kriterium prüft diese Teile dann?",
+    "Stehen Erstprüfung, Korrektur und Nachprüfung in dieser Reihenfolge im Plan?",
+    "Ist jede fachlich nötige Reihenfolge als Kante gesetzt?",
+    "Hat jede Kante einen fachlichen Grund, oder könnten die Stories parallel laufen?",
+    "Kann die zuständige Rolle die Arbeit mit ihren Rechten, Werkzeugen und Zugängen ausführen? Fehlt die Angabe im Paket: „nicht prüfbar“ melden.",
+    "Passt die Testsuite zum Produkt, liefert der Messweg jeden verlangten Wert, und ist der Ausgangszustand vor jedem Lauf festgelegt?",
+    "Nennt `aendert` alle Dateien samt Begleitdateien (Tests, Testkarte, Manifest, Zuordnung, Änderungsprotokoll)?",
+    "Gibt es dieselbe Arbeit zweimal, auch mit anderem Wortlaut?",
+    "Ist jede Story für sich lieferbar, ohne Bündelung gegen einen Termin oder Takt?",
+    "Gibt es jedes genannte Dokument, jede Vorlage und jede Kennung?",
+    "Sind Schritte des Gründers und Außenschritte mit Zeitpunkt eingeplant?",
+    "Trifft der Plan eine Annahme oder lässt er etwas offen, ohne es zu benennen? Nur melden, wenn keine der Fragen 1 bis 14 passt.",
+    "Werden mehrere Stories oder Releases voraussichtlich kurz nacheinander fertig, die sich gemeinsam testen und abnehmen lassen? Dann den Bündelvorschlag nennen: welche gehören zusammen, welche nicht, und warum.",
+)
+KENNUNGEN = tuple(f"PF-{n}" for n in range(1, 17))
+
+
 class Checkliste(unittest.TestCase):
-    def test_checkliste_hat_regel_ids_und_festen_auftrag(self):
+    def test_checkliste_hat_die_16_fragen_und_festen_auftrag(self):
         daten = planpruefer.checkliste()
-        ids = [r["id"] for r in daten["regeln"]]
-        self.assertEqual((ids[0], ids[37], ids[38], ids[-1], len(ids)), ("R-1", "R-38", "RN-1", "RN-12", 50))
+        self.assertEqual([(r["id"], r["text"]) for r in daten["regeln"]], list(zip(KENNUNGEN, FRAGEN)))
+        alte = {*(f"R-{n}" for n in range(1, 39)), *(f"RN-{n}" for n in range(1, 13))}
+        self.assertFalse(alte & set(KENNUNGEN))
         self.assertIn("`urteil`", daten["auftrag"])
+
+    def test_schwere_steht_in_den_daten_und_nur_frage_16_ist_vorschlag(self):
+        regeln = planpruefer.checkliste()["regeln"]
+        self.assertEqual([r["schwere"] for r in regeln], ["hoch" if n in (1, 2, 3, 4, 5, 6, 8, 9) else "mittel" for n in range(1, 17)])
+        self.assertEqual([r["id"] for r in regeln if r.get("vorschlag")], ["PF-16"])
+
+    def test_auftrag_traegt_die_zusaetze(self):
+        auftrag = planpruefer.checkliste()["auftrag"]
+        for satz in ("`zitat` ist genau eine zusammenhängende Stelle; betrifft ein Befund zwei Stellen, steht die zweite wörtlich in `text`.",
+                     "Frage 16 bezieht sich nur auf Stories und Releases im Eingabepaket, was außerhalb liegt, ist kein Fall von nicht prüfbar.",
+                     "Frage 12 bleibt: Jede Story muss für sich lieferbar sein", "nur Test und Abnahme gebündelt, nicht der Zuschnitt",
+                     "`nicht_pruefbar`: true"):
+            self.assertIn(satz, auftrag)
+
+    def test_linter_checkliste_leer_neu_oder_abweichend(self):
+        def linter(*zeilen):
+            daten = copy.deepcopy(planlinter.laden())
+            daten.update(schweren=["hoch", "mittel"], regeln=[{**z, "schwere": "hoch"} for z in daten["regeln"]],
+                         checkliste=[{"regel": r, "version": 1, "schwere": s, "sperrt": False, "impuls_art": "schnitt", "adressat": "Test", "quelle": "Test"}
+                                     for r, s in zeilen])
+            return daten
+
+        self.assertEqual(planlinter.laden()["checkliste"], [])
+        self.assertEqual(sorted(planpruefer.checkliste_abgleichen(linter(("PF-1", "hoch"), ("PF-16", "mittel")))), ["PF-1", "PF-16"])
+        for daten, fehler in ((linter(), "checkliste: leer"), (linter(("R-1", "hoch")), "checkliste: abweichend_von_planpruefer"),
+                              (linter(("PF-1", "mittel")), "checkliste: abweichend_von_planpruefer")):
+            with self.subTest(fehler=fehler), self.assertRaises(kern.Verweigert) as fang:
+                planpruefer.checkliste_abgleichen(daten)
+            self.assertEqual((fang.exception.grund, fang.exception.daten["fehler"]), ("planlinter_ungueltig", [fehler]))
+
+    def test_negativ_alte_oder_fremde_kennung_in_der_checkliste(self):
+        for kennung in ("R-1", "PF-17"):
+            daten = copy.deepcopy(planpruefer.checkliste())
+            daten["regeln"][0]["id"] = kennung
+            with self.subTest(kennung=kennung), self.assertRaises(kern.Verweigert) as fang:
+                planpruefer.checkliste(daten)
+            self.assertEqual(fang.exception.grund, "planpruefer_checkliste_ungueltig")
 
     def test_negativ_geaenderte_checkliste_verweigert(self):
         daten = planpruefer.checkliste()

@@ -32,10 +32,12 @@ import hashlib
 import json
 import re
 import sqlite3
+from collections import Counter
 from pathlib import Path
 
 import ausfuehrbarkeit
 import controlling
+import detail
 import fachtabellen
 import kern
 import kettenfelder
@@ -44,6 +46,7 @@ import p2
 import p2_halt
 import planlinter
 import planpruefer
+import plattformschalter
 import storyfelder
 import systemblick
 import tickets
@@ -1986,9 +1989,13 @@ def hash_pruefen(db, kennung, gegenstand, m=None, zurueckstellungen_abweichend=(
 
 
 def eingabepaket(db, kennung, m=None):
-    """Das Eingabepaket des Planprüfers (SV-12): Planung, Plan-Hash und genau der Planinhalt, über den der Hash gebildet ist."""
+    """Das Eingabepaket des Planprüfers (SV-12): Planung, Plan-Hash, genau der Planinhalt, über den der Hash gebildet ist, und daneben die Beilage aus Modell
+    und Datenbank (S-1677, `planpruefung.beilage`). Sie geht nicht in den Plan-Hash ein, wohl aber in `planpruefer.eingabe_sha256`."""
+    import planpruefung
+    m = m or kern.modell()
     inhalt = planinhalt(db, kennung, m)
-    return planpruefer.eingabe_pruefen({"planung": kennung, "plan_hash": _sha256_kanonisch(inhalt), "planinhalt": inhalt})
+    return planpruefer.eingabe_pruefen({"planung": kennung, "plan_hash": _sha256_kanonisch(inhalt), "planinhalt": inhalt,
+                                        planpruefer.BEILAGE: planpruefung.beilage(db, kennung, m, inhalt)})
 
 
 def _plan_hash_der_vorlage(db, kennung):
@@ -2037,6 +2044,7 @@ def _abhaengig_kreis(db, kennung, von, auf):
 # --- Werkzeuge: Phase B (E-PO) -------------------------------------------
 
 @kern.werkzeug("Planung, nur E-PO, Phase B: Deine Einheit trägt zu einem Ziel der Planung nichts bei. Grund Pflicht.")
+@detail.ohne_zitat
 def nicht_betroffen(planung_id: str, ziel: str, grund: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2060,6 +2068,7 @@ def nicht_betroffen(planung_id: str, ziel: str, grund: str):
 
 
 @kern.werkzeug("Planung, nur E-PO, Phase B: Abhängigkeit deines Features von einem Feature einer anderen Einheit anfragen. Nur auf dieselbe oder eine frühere Etappe, kreisfrei. Der andere E-PO nimmt an oder lehnt ab.")
+@detail.ohne_zitat
 def abhaengigkeit_anfragen(von_feature: str, auf_feature: str, grund: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2133,11 +2142,13 @@ def _anfrage_beantworten(abhaengigkeit_id, status, text):
 
 
 @kern.werkzeug("Planung, nur E-PO der angefragten Einheit, Phase B: Abhängigkeit annehmen.")
+@detail.ohne_zitat
 def abhaengigkeit_annehmen(abhaengigkeit_id: str, notiz: str = ""):
     return _anfrage_beantworten(abhaengigkeit_id, "angenommen", notiz)
 
 
 @kern.werkzeug("Planung, nur E-PO der angefragten Einheit, Phase B: Abhängigkeit ablehnen. Grund Pflicht; die anfragende Einheit plant dann neu.")
+@detail.ohne_zitat
 def abhaengigkeit_ablehnen(abhaengigkeit_id: str, grund: str):
     kern.pflicht(grund=grund)
     return _anfrage_beantworten(abhaengigkeit_id, "abgelehnt", grund)
@@ -2532,89 +2543,273 @@ def _schnitt_muss_ohne_traeger(db, story_id, teile):
     return ohne
 
 
+# S-1645, k3 (5): Diese Codes heißen „nicht prüfbar“, nicht „Mangel“. Sie werden nie von der alten Story übernommen und zählen auch an der ganzen Planung.
+SCHNITT_NICHT_PRUEFBAR = ("grenze_fehlt", "kriterien_unbekannt", "graph_fehlt", "abgleich_fehlt", "uebergang_ungueltig", "fristfolge_ungueltig")
+
+
+def _schnitt_rechnen(db, planung_id, m):
+    """S-1645: der Plan, die Daten und die Einwände, ohne Rücksicht auf den Schalter des Tors und das Alter der Planung, mit jeder Regel aus den Daten, auch
+    einer dort abgeschalteten."""
+    daten = planlinter.daten_pruefen()
+    plan = {**planlinter.plan_lesen(db, planung_id, m), "regeln_an": None}
+    daten = {**daten, "schalter": {r: "an" for r in daten["schalter"]}}
+    return plan, daten, planlinter._nach_freigabe(planlinter.einwaende(plan, daten))
+
+
+def _schnitt_alte_maengel(db, planung_id, story_id, m):
+    """S-1645: {(Regel, Code): Anzahl} der Einwände an der alten Story, vor dem ersten Schreiben des Schnitts. None, wenn er sich nicht rechnen lässt oder die
+    Story im Plan des Linters fehlt: Dann entsteht kein Vermerk."""
+    try:
+        plan, _, funde = _schnitt_rechnen(db, planung_id, m)
+        if not any(s["id"] == story_id for s in plan["stories"]):
+            return None
+        return Counter((e["regel"], e["code"]) for e in funde if story_id in e["kennung"].split(":"))
+    except Exception:  # der Schnitt selbst hängt nicht am Vermerk
+        return None
+
+
+def _schnitt_linter(db, planung_id, teile, m, alt):
+    """S-1645 (G-36): der Linter zum Schnitt, nur für den Vermerk; er verweigert nie, das Tor bleibt, wo es ist. Liefert (gruen, befund für den Nachweis).
+    Neu ist ein Mangel, wenn ein Teil bei derselben Regel und demselben Code mehr Einwände hat als die alte Story (`alt`); dann stehen alle dieses Teils zu
+    Regel und Code unter `einwaende`, sonst je Teil unter `uebernommen`. Verglichen wird die Anzahl, nicht die Kennung. Grün nur mit bekanntem `alt`, ohne
+    neuen Mangel und ohne ungeprüfte Regel; die Codes `SCHNITT_NICHT_PRUEFBAR` sind immer neu. Ausgenommen ist allein, was die Daten unter
+    `vermerk_ohne_quelle` genau nennen (Regel, Code, Feld); die Prüfung der Daten lässt dort nur L8 ohne Datenquelle für kosten_usd zu."""
+    try:
+        plan, daten, alle = _schnitt_rechnen(db, planung_id, m)
+        funde = [(e, [t for t in teile if t in e["kennung"].split(":")]) for e in alle]
+        anzahl = Counter((t, e["regel"], e["code"]) for e, an in funde for t in an)
+        einwaende, uebernommen = [], []
+        for e, an in funde:
+            nicht_pruefbar = e["code"] in SCHNITT_NICHT_PRUEFBAR
+            if not an and not (nicht_pruefbar and e["kennung"] == planung_id):
+                continue
+            eintrag = {f: e[f] for f in ("regel", "code", "kennung")}
+            if nicht_pruefbar or alt is None or any(anzahl[(t, e["regel"], e["code"])] > alt[(e["regel"], e["code"])] for t in an):
+                einwaende.append(eintrag)
+            else:
+                uebernommen += [{"teil": t, **eintrag} for t in an]
+        ungeprueft = [{"regel": z["regel"], "code": z["code"], "feld": z["feld"]} for z in planlinter.nicht_anwendbar(plan, daten)]
+        ausnahmen = daten["vermerk_ohne_quelle"]
+        gruen = alt is not None and not einwaende and all(u in ausnahmen for u in ungeprueft)
+        gilt_nicht = [{"regel": r, "code": "nur_planfreigabe"} for r in planlinter.NUR_PLANFREIGABE if any(z["regel"] == r for z in daten["regeln"])]
+        return gruen, {"einwaende": einwaende, "uebernommen": uebernommen, "ungeprueft": ungeprueft, "gilt_hier_nicht": gilt_nicht,
+                       **({"alter_stand": "nicht_gerechnet"} if alt is None else {})}
+    except Exception as fehler:  # auch ein Fehler des Linters bricht den Schnitt nicht ab: dann kein Vermerk
+        return False, {"fehler": fehler.grund if isinstance(fehler, kern.Verweigert) else type(fehler).__name__}
+
+
 @kern.werkzeug("Planung, nur T-PO des Teams der Story, in Phase C und nach der Freigabe (S-504): Kanten einer Story auf ihre `teile` übertragen, nachdem du sie mit "
                "`eintrag_anlegen` geschnitten hast. teile: Stories desselben Features und Teams, nie gezogen, nicht am Ende. Jedes Teil bekommt jede Vorgängerin der "
                "Story und ihren `eingang`; jede Story, die auf sie wartet, wartet danach auch auf jedes Teil. Keine Kante der Story fällt weg. Jedes "
                "Muss, das die Story trägt, muss ein Teil tragen (`kriterium_traegt`), sonst traeger_fehlt. Verweigert wird auch bei einem offenen Außenschritt an ihr, "
                "bei einer wirksamen ausdrücklichen Kante (ausdrueckliche_kante) und wenn die neue Kante auf eine Story eines anderen Teams käme (fremde_folge).")
+@detail.ohne_zitat
 def story_schneiden(story_id: str, teile: list, grund: str):
-    import ablaufgraph
-    import aussen
-    import backlog  # backlog importiert dieses Modul
     m = kern.modell()
     wer = kern.ich(m)
+    _schnitt_eingabe(story_id, teile, grund)
+    with kern.transaktion() as db:
+        return _schneiden(db, m, wer, story_id, teile, grund)
+
+
+def _schnitt_eingabe(story_id, teile, grund):
     kern.pflicht(story_id=story_id, grund=grund)
     if not teile or not all(isinstance(t, str) and t.strip() for t in teile) or len(set(teile)) != len(teile) or story_id in teile:
         raise kern.Verweigert("teile_ungueltig", erwartet="verschiedene Stories, nicht die Story selbst")
+
+
+def _schneiden(db, m, wer, story_id, teile, grund, abschluss=None):
+    """S-504: der Schnitt in der offenen Transaktion, für `story_schneiden` und das Werkzeug aus S-1670. `abschluss` (S-1670) läuft nach dem Schnitt, dem
+    Linter zum Schnitt und dem Vermerk; was er liefert, steht im Nachweis und in der Antwort, eine Weigerung darin rollt den Schnitt zurück."""
+    import ablaufgraph
+    import aussen
+    import backlog  # backlog importiert dieses Modul
+    import konsequenzautomat
+    story, _, planung = _vorgaenger_vorab(db, story_id, wer, m)
+    if story["status"] in ENDE:
+        raise kern.Verweigert("status_falsch", status=story["status"])
+    wartet = aussen.offen_an(db, story_id)
+    if wartet:  # Seine Sperre hinge sonst nur an der alten Story; als Kante ließe er sich nach einer Ablehnung nicht mehr lösen.
+        raise kern.Verweigert("aussenschritt_offen", aussenschritt=wartet)
+    knoten = f"story:{story_id}"
+    fest = []  # Wer ausdrückliche Kanten setzen darf, ist nicht entschieden (S-495, OFFEN.md): Auch der Schnitt setzt keine und verweigert.
+    for k in db.execute("SELECT von, nach FROM ablauf_kanten WHERE von = ? OR nach = ? ORDER BY von, nach", (knoten, knoten)).fetchall():
+        vorn, hinten = ablaufgraph.zustand(db, k["von"]), ablaufgraph.zustand(db, k["nach"])
+        if not (hinten and hinten["erfuellt"]) and not (vorn and vorn["erfuellt"]):
+            fest.append([k["von"], k["nach"]])
+    if fest:
+        raise kern.Verweigert("ausdrueckliche_kante", kanten=fest, ersatz="Diese Kanten setzt nur Code der Plattform; übertragen kann sie der Schnitt nicht.")
+    zeilen = []
+    for teil in teile:
+        zeile, _ = _story_mit_ziel(db, teil)
+        if zeile["parent"] != story["parent"] or zeile["team"] != story["team"] or (planung_von(db, teil) or {"id": None})["id"] != planung["id"]:
+            raise kern.Verweigert("ausserhalb", story=teil, ersatz="nur Stories desselben Features, Teams und derselben Planung")
+        if zeile["status"] not in ("entwurf", "bereit") or zeile["fence"]:
+            raise kern.Verweigert("status_falsch", story=teil, status=zeile["status"])
+        zeilen.append(zeile)
+    ohne = _schnitt_muss_ohne_traeger(db, story_id, teile)
+    if ohne:
+        raise kern.Verweigert("traeger_fehlt", traeger=ohne, ersatz="Nenne mit `kriterium_traegt`, welches Kriterium eines Teils sie trägt.")
+    seit_sperre = konsequenzautomat.geaendert_seit_sperre(db, story)  # S-1696: vor dem ersten Schreiben; nur für den Nachweis
+    vorher = [v for v in _kanten(db, story_id) if v not in teile]
+    nachher = [z["story"] for z in db.execute("SELECT v.story FROM story_vorgaenger v JOIN eintraege e ON e.id = v.story WHERE v.vorgaengerin = ? "
+                                              "AND e.status NOT IN ('abgenommen', 'verworfen') ORDER BY v.story", (story_id,)) if z["story"] not in teile]
+    spaet = []
+    for folge in nachher:  # Eine neue Kante braucht an der wartenden Story dieselben Rechte wie `story_vorgaenger_setzen`
+        fehlt = [t for t in teile if t not in _kanten(db, folge)]
+        if not fehlt:
+            continue
+        zeile = db.execute("SELECT * FROM eintraege WHERE id = ?", (folge,)).fetchone()
+        if not kern.ist_team_po(wer["id"], zeile["team"], m):
+            raise kern.Verweigert("fremde_folge", story=folge, team=zeile["team"], ersatz="Der T-PO ihres Teams setzt die Kanten auf die Teile zuerst "
+                                                                                          "(`story_vorgaenger_setzen`), dann schneide.")
+        _vorgaenger_vorab(db, folge, wer, m)  # Planung eingefroren oder nicht in Phase C: dann auch kein Schnitt
+        if (planung_von(db, folge) or {"id": None})["id"] != planung["id"]:
+            raise kern.Verweigert("andere_planung", story=folge)
+        if zeile["status"] in LAUFEND:
+            spaet.append(folge)
+    linter = planlinter.vor_aenderung(db, planung["id"], m) if planung["status"] == "freigegeben" else None  # S-508: wie `backlog.eintrag_aendern`
+    alte_maengel = _schnitt_alte_maengel(db, planung["id"], story_id, m)  # S-1645: vor dem ersten Schreiben des Schnitts
+    kanten = [[v, t] for t in teile for v in vorher if _schnitt_kante(db, wer["id"], v, t)]
+    kanten += [[t, f] for t in teile for f in nachher if _schnitt_kante(db, wer["id"], t, f)]
+    eingang, aenderungen = {}, []
+    for zeile in zeilen:
+        da = eingang_knoten(zeile[STORY_EINGANG])
+        dazu = [a["wert"] for a in storyfelder.zerlegen(story[STORY_EINGANG])
+                if eingang_knoten(a["wert"]) and eingang_knoten(a["wert"])[0] not in (*da, f"story:{zeile['id']}")]
+        if dazu:
+            eingang[zeile["id"]] = "; ".join([*(a["wert"] for a in storyfelder.zerlegen(zeile[STORY_EINGANG])), *dazu])
+            vorher_text, ts = zeile[STORY_EINGANG], kern.jetzt_iso()
+            db.execute("UPDATE eintraege SET eingang = ?, geaendert = ? WHERE id = ?", (eingang[zeile["id"]], ts, zeile["id"]))
+            kennung = kern.neue_id(db, "EA")  # Nachweis je Teil wie in `backlog.eintrag_aendern`
+            db.execute("INSERT INTO eintrag_aenderungen (id, eintrag, feld, vorher, nachher, von, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (kennung, zeile["id"], STORY_EINGANG, vorher_text, eingang[zeile["id"]], wer["id"], ts))
+            eingang_tor(db, db.execute("SELECT * FROM eintraege WHERE id = ?", (zeile["id"],)).fetchone())  # S-504
+            aenderungen.append({"id": kennung, "eintrag": zeile["id"], "sha256": {"vorher": backlog._sha256(vorher_text),
+                                                                                  "nachher": backlog._sha256(eingang[zeile["id"]])}})
+    planlinter.nach_aenderung(db, planung["id"], linter, m, "story_schneiden")  # nach dem Schreiben; eine Weigerung rollt es zurück
+    gruen, zum_schnitt = _schnitt_linter(db, planung["id"], teile, m, alte_maengel)  # S-1645 (G-36): für den Vermerk; verweigert hier nichts
+    zum_schnitt["vermerk"] = gruen and konsequenzautomat.schnitt_vermerken(db, story, teile, wer["id"])
+    for betroffen in sorted({*teile, *(k[1] for k in kanten)}):
+        geaendert(db, db.execute("SELECT * FROM eintraege WHERE id = ?", (betroffen,)).fetchone())
+    folge_daten = abschluss(db, gruen, zum_schnitt) if abschluss else {}  # S-1670
+    p2.marken_pruefen(db, planung["id"], m)  # S-565: Auch die Kanten des Schnitts ändern die Pakete.
+    erloschen = _go_vorab_erloeschen(db, planung["id"])  # S-711 (b): ein Schnitt, der den Planinhalt ändert, lässt das gebundene Go vorab erlöschen
+    kern.nachweis("planung.story_schneiden", {"story": story_id, "teile": teile, "grund": grund, "kanten": kanten, "eingang": sorted(eingang),
+                                              "aenderungen": aenderungen, "linter_zum_schnitt": zum_schnitt, **({"spaet": spaet} if spaet else {}),
+                                              **({"geaendert_seit_sperre": seit_sperre} if seit_sperre else {}), **folge_daten}, db=db)
+    return {"story": story_id, "teile": teile, "kanten": kanten, "eingang": sorted(eingang), **erloschen, **folge_daten}
+
+
+# --- S-1670: Neuschnitt einer gesperrten Story mit Zustimmung des E-PO ---------
+
+NEUSCHNITT_FELDER = ("was", "fuer_wen", "wozu", "konsequenz", "qualitaet", "aendert", "braucht", "erzeugt", "eingang", "faehigkeiten", "voraussetzungen",
+                     "messplan", "parent", "team", "einheit", "sprint", "etappe_sprint")
+
+
+def neuschnitt_an():
+    """S-1670: nur genau {"ein": true} aus plattformschalter.json (im Modell). Fehlt er oder ist er unlesbar, gilt aus."""
+    try:
+        return kern.modell()["platforms"].get(plattformschalter.NEUSCHNITT) == {"ein": True}
+    except Exception:  # bewusst breit: fail-closed
+        return False
+
+
+def _schnitt_stempel(db, story_id, teile):
+    """S-1670: Kennung genau dieses Schnitts: Story und Teile mit Feldern, jüngster Änderung (`eintrag_aenderungen`, damit ein zurückgestelltes Feld nicht den
+    alten Stempel ergibt), aktuellen Kriterien, Trägern und Vorgängerinnen, dazu die wartenden Stories."""
+    stand = []
+    for kennung in [story_id, *sorted(teile)]:
+        zeile = db.execute("SELECT * FROM eintraege WHERE id = ?", (kennung,)).fetchone()
+        juengste = db.execute("SELECT id FROM eintrag_aenderungen WHERE eintrag = ? ORDER BY rowid DESC LIMIT 1", (kennung,)).fetchone()
+        stand.append({"id": kennung, "felder": {f: zeile[f] for f in NEUSCHNITT_FELDER}, "aenderung": juengste["id"] if juengste else "",
+                      "kriterien": sorted([k["schluessel"], k["version"]] for k in zielblick._kriterien(db, kennung)),
+                      "traeger": sorted([z["schluessel"], z["traeger"]] for z in db.execute(
+                          "SELECT schluessel, traeger FROM kriterium_traeger WHERE eintrag = ?", (kennung,))),
+                      "vorgaenger": _kanten(db, kennung)})
+    wartend = sorted(z["story"] for z in db.execute("SELECT story FROM story_vorgaenger WHERE vorgaengerin = ?", (story_id,)))
+    return "NS-" + _sha256_kanonisch({"stand": stand, "wartend": wartend})[:16]
+
+
+def _zustimmung_form(story_id, teile, stempel):
+    """S-1670: der Wortlaut, mit dem der E-PO zustimmt. Er wird ganz verglichen: Eine Ablehnung, die dieselben Kennungen nennt, ist keine Zustimmung."""
+    return f"Zustimmung Neuschnitt {story_id}, Teile {', '.join(sorted(teile))}, Stempel {stempel}"
+
+
+def _zustimmung_pruefen(db, story, teile, zustimmung, m):
+    """S-1670: `zustimmung` ist eine Entscheidung des E-PO der Einheit der Story, deren Feld entscheidung genau `_zustimmung_form` dieses Schnitts ist. Sie gilt
+    nicht mehr, wenn derselbe E-PO danach eine Entscheidung gebucht hat, die den Stempel nennt und im Feld entscheidung nicht genau diese Form hat: Jede
+    Abweichung sperrt, gleich wie die Rücknahme formuliert ist. Liefert den E-PO, für die Kette."""
+    import backlog
+    stempel = _schnitt_stempel(db, story["id"], teile)
+    e_po = einheiten(m).get(story["einheit"])
+    form = _zustimmung_form(story["id"], teile, stempel)
+    bitte = (f"{e_po or 'Der E-PO der Einheit'} bucht mit `entscheidung_buchen` eine Entscheidung, deren Feld entscheidung genau „{form}“ lautet; "
+             "dann `story_schneiden` mit ihrer Kennung als zustimmung.")
+    if not zustimmung:
+        raise kern.Verweigert("zustimmung_fehlt", schnitt=stempel, ersatz=bitte)
+    beschluss = db.execute("SELECT rowid AS nr, agent, entscheidung FROM entscheidungen WHERE id = ?", (zustimmung,)).fetchone()
+    if beschluss is None:
+        raise kern.Verweigert("zustimmung_unbekannt", schnitt=stempel, ersatz=bitte)
+    if not e_po or beschluss["agent"] != e_po:
+        raise kern.Verweigert("zustimmung_nicht_vom_e_po", einheit=story["einheit"], ersatz=bitte)
+    if beschluss["entscheidung"].strip() != form:
+        fehlt = [k for k in (story["id"], *teile, stempel) if not re.search(backlog.KENNUNG_IM_TEXT.format(re.escape(k)), beschluss["entscheidung"])]
+        if fehlt:
+            raise kern.Verweigert("zustimmung_anderer_schnitt", schnitt=stempel, fehlt=fehlt, ersatz=bitte)
+        raise kern.Verweigert("zustimmung_form_abweichend", schnitt=stempel, ersatz=bitte)
+    nennt = re.compile(backlog.KENNUNG_IM_TEXT.format(re.escape(stempel)), re.IGNORECASE)
+    for spaeter in db.execute("SELECT e.id, e.titel, e.optionen, e.entscheidung, e.begruendung, e.erwartung, b.quellen, b.bezug FROM entscheidungen e "
+                              "LEFT JOIN entscheidung_belege b ON b.id = e.id WHERE e.agent = ? AND e.rowid > ? ORDER BY e.rowid", (e_po, beschluss["nr"])):
+        if spaeter["entscheidung"].strip() != form and any(nennt.search(spaeter[f] or "") for f in spaeter.keys() if f != "id"):
+            raise kern.Verweigert("zustimmung_zurueckgenommen", schnitt=stempel, ruecknahme=spaeter["id"], ersatz=bitte)
+    return e_po
+
+
+def _neuschnitt(story_id: str, teile: list, grund: str, zustimmung: str = ""):
+    import backlog
+    import konsequenzautomat
+    m = kern.modell()
+    wer = kern.ich(m)
+    if not neuschnitt_an():  # vor jedem Lesen der Story
+        raise kern.Verweigert("story_neuschnitt_aus", schluessel=plattformschalter.NEUSCHNITT)
+    _schnitt_eingabe(story_id, teile, grund)
     with kern.transaktion() as db:
-        story, _, planung = _vorgaenger_vorab(db, story_id, wer, m)
-        if story["status"] in ENDE:
-            raise kern.Verweigert("status_falsch", status=story["status"])
-        wartet = aussen.offen_an(db, story_id)
-        if wartet:  # Seine Sperre hinge sonst nur an der alten Story; als Kante ließe er sich nach einer Ablehnung nicht mehr lösen.
-            raise kern.Verweigert("aussenschritt_offen", aussenschritt=wartet)
-        knoten = f"story:{story_id}"
-        fest = []  # Wer ausdrückliche Kanten setzen darf, ist nicht entschieden (S-495, OFFEN.md): Auch der Schnitt setzt keine und verweigert.
-        for k in db.execute("SELECT von, nach FROM ablauf_kanten WHERE von = ? OR nach = ? ORDER BY von, nach", (knoten, knoten)).fetchall():
-            vorn, hinten = ablaufgraph.zustand(db, k["von"]), ablaufgraph.zustand(db, k["nach"])
-            if not (hinten and hinten["erfuellt"]) and not (vorn and vorn["erfuellt"]):
-                fest.append([k["von"], k["nach"]])
-        if fest:
-            raise kern.Verweigert("ausdrueckliche_kante", kanten=fest, ersatz="Diese Kanten setzt nur Code der Plattform; übertragen kann sie der Schnitt nicht.")
-        zeilen = []
+        story, _ = _story_mit_ziel(db, story_id)
+        if not kern.ist_team_po(wer["id"], story["team"], m):
+            raise kern.Verweigert("nur_t_po_des_teams")
+        sperre = konsequenzautomat.neuschnitt_sperre(db, story)
+        if story["status"] in ENDE or not sperre:
+            raise kern.Verweigert("story_nicht_gesperrt", story=story_id)
+        offen = [z["id"] for z in db.execute("SELECT e.id FROM story_vorgaenger v JOIN eintraege e ON e.id = v.vorgaengerin WHERE v.story = ? "
+                                             "AND e.ebene = 'adhoc' AND e.status NOT IN ('abgenommen', 'verworfen') ORDER BY e.id", (story_id,))]
+        if offen:  # Die Kante eines Adhoc geht nicht auf die Teile über (`_kanten`): Sie ginge verloren.
+            raise kern.Verweigert("adhoc_offen", adhoc=offen)
         for teil in teile:
-            zeile, _ = _story_mit_ziel(db, teil)
-            if zeile["parent"] != story["parent"] or zeile["team"] != story["team"] or (planung_von(db, teil) or {"id": None})["id"] != planung["id"]:
-                raise kern.Verweigert("ausserhalb", story=teil, ersatz="nur Stories desselben Features, Teams und derselben Planung")
-            if zeile["status"] not in ("entwurf", "bereit") or zeile["fence"]:
-                raise kern.Verweigert("status_falsch", story=teil, status=zeile["status"])
-            zeilen.append(zeile)
-        ohne = _schnitt_muss_ohne_traeger(db, story_id, teile)
-        if ohne:
-            raise kern.Verweigert("traeger_fehlt", traeger=ohne, ersatz="Nenne mit `kriterium_traegt`, welches Kriterium eines Teils sie trägt.")
-        vorher = [v for v in _kanten(db, story_id) if v not in teile]
-        nachher = [z["story"] for z in db.execute("SELECT v.story FROM story_vorgaenger v JOIN eintraege e ON e.id = v.story WHERE v.vorgaengerin = ? "
-                                                  "AND e.status NOT IN ('abgenommen', 'verworfen') ORDER BY v.story", (story_id,)) if z["story"] not in teile]
-        spaet = []
-        for folge in nachher:  # Eine neue Kante braucht an der wartenden Story dieselben Rechte wie `story_vorgaenger_setzen`
-            fehlt = [t for t in teile if t not in _kanten(db, folge)]
-            if not fehlt:
-                continue
-            zeile = db.execute("SELECT * FROM eintraege WHERE id = ?", (folge,)).fetchone()
-            if not kern.ist_team_po(wer["id"], zeile["team"], m):
-                raise kern.Verweigert("fremde_folge", story=folge, team=zeile["team"], ersatz="Der T-PO ihres Teams setzt die Kanten auf die Teile zuerst "
-                                                                                              "(`story_vorgaenger_setzen`), dann schneide.")
-            _vorgaenger_vorab(db, folge, wer, m)  # Planung eingefroren oder nicht in Phase C: dann auch kein Schnitt
-            if (planung_von(db, folge) or {"id": None})["id"] != planung["id"]:
-                raise kern.Verweigert("andere_planung", story=folge)
-            if zeile["status"] in LAUFEND:
-                spaet.append(folge)
-        linter = planlinter.vor_aenderung(db, planung["id"], m) if planung["status"] == "freigegeben" else None  # S-508: wie `backlog.eintrag_aendern`
-        kanten = [[v, t] for t in teile for v in vorher if _schnitt_kante(db, wer["id"], v, t)]
-        kanten += [[t, f] for t in teile for f in nachher if _schnitt_kante(db, wer["id"], t, f)]
-        eingang, aenderungen = {}, []
-        for zeile in zeilen:
-            da = eingang_knoten(zeile[STORY_EINGANG])
-            dazu = [a["wert"] for a in storyfelder.zerlegen(story[STORY_EINGANG])
-                    if eingang_knoten(a["wert"]) and eingang_knoten(a["wert"])[0] not in (*da, f"story:{zeile['id']}")]
-            if dazu:
-                eingang[zeile["id"]] = "; ".join([*(a["wert"] for a in storyfelder.zerlegen(zeile[STORY_EINGANG])), *dazu])
-                vorher_text, ts = zeile[STORY_EINGANG], kern.jetzt_iso()
-                db.execute("UPDATE eintraege SET eingang = ?, geaendert = ? WHERE id = ?", (eingang[zeile["id"]], ts, zeile["id"]))
-                kennung = kern.neue_id(db, "EA")  # Nachweis je Teil wie in `backlog.eintrag_aendern`
-                db.execute("INSERT INTO eintrag_aenderungen (id, eintrag, feld, vorher, nachher, von, ts) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (kennung, zeile["id"], STORY_EINGANG, vorher_text, eingang[zeile["id"]], wer["id"], ts))
-                eingang_tor(db, db.execute("SELECT * FROM eintraege WHERE id = ?", (zeile["id"],)).fetchone())  # S-504
-                aenderungen.append({"id": kennung, "eintrag": zeile["id"], "sha256": {"vorher": backlog._sha256(vorher_text),
-                                                                                      "nachher": backlog._sha256(eingang[zeile["id"]])}})
-        planlinter.nach_aenderung(db, planung["id"], linter, m, "story_schneiden")  # nach dem Schreiben; eine Weigerung rollt es zurück
-        for betroffen in sorted({*teile, *(k[1] for k in kanten)}):
-            geaendert(db, db.execute("SELECT * FROM eintraege WHERE id = ?", (betroffen,)).fetchone())
-        p2.marken_pruefen(db, planung["id"], m)  # S-565: Auch die Kanten des Schnitts ändern die Pakete.
-        erloschen = _go_vorab_erloeschen(db, planung["id"])  # S-711 (b): ein Schnitt, der den Planinhalt ändert, lässt das gebundene Go vorab erlöschen
-        kern.nachweis("planung.story_schneiden", {"story": story_id, "teile": teile, "grund": grund, "kanten": kanten, "eingang": sorted(eingang),
-                                                  "aenderungen": aenderungen, **({"spaet": spaet} if spaet else {})}, db=db)
-    return {"story": story_id, "teile": teile, "kanten": kanten, "eingang": sorted(eingang), **erloschen}
+            _story_mit_ziel(db, teil)
+        backlog._offenes_vor_verwerfen_pruefen(db, story_id)  # wie beim Verwerfen durch den T-PO: offene Anträge, Außenschritte und geltende Go
+        e_po = _zustimmung_pruefen(db, story, teile, zustimmung, m)
+
+        def abschluss(db, gruen, zum_schnitt):
+            if not gruen:
+                raise kern.Verweigert("linter_rot", befund=zum_schnitt)
+            ende = backlog._verwerfen(db, wer["id"], wer["id"], story_id, f"Neu geschnitten in {', '.join(teile)} mit Zustimmung {zustimmung}: {grund}", m,
+                                      bestaetigung={"antrag": zustimmung, "ersatz": teile, "beantragt_von": wer["id"], "zugestimmt_von": e_po})
+            return {"zustimmung": zustimmung, "zugestimmt_von": e_po, "gesperrt": sperre, "verwerfung": ende["id"]}
+
+        return _schneiden(db, m, wer, story_id, teile, grund, abschluss)
+
+
+# Als Werkzeug und in der Kette heißt er wie die Funktion `story_schneiden`, deren Verhalten ohne Schalter bleibt wie nach S-1645.
+_neuschnitt.__name__ = "story_schneiden"
+story_neu_schneiden = kern.werkzeug(
+    "Nur T-PO des Teams, ausgeschaltet bis zur Entscheidung des Gründers (story_neuschnitt_aus): eine vom Konsequenzautomaten gesperrte Story neu schneiden. "
+    "teile: mit `eintrag_anlegen` geschnittene Stories desselben Features und Teams, nie gezogen. zustimmung: Kennung D-n einer Entscheidung deines E-PO, deren "
+    "Feld entscheidung genau die Form „Zustimmung Neuschnitt <Story>, Teile <S-a, S-b>, Stempel <NS-…>“ hat (sonst zustimmung_form_abweichend); ohne sie "
+    "nennt die Weigerung zustimmung_fehlt den Wortlaut. Ändert sich danach die Story oder ein Teil, gilt sie nicht mehr, auch wenn die Änderung zurückgestellt "
+    "wird; ebenso, wenn dein E-PO danach eine Entscheidung bucht, die den Stempel nennt und nicht genau diese Form hat (zustimmung_zurueckgenommen). Ein offener Kriterienantrag, ein "
+    "offener Außenschritt oder ein geltendes Go an der alten Story verweigern. Kanten und eingang gehen auf die Teile, jedes Muss braucht ein Teil als "
+    "Träger, der Plan-Linter muss grün sein (linter_rot). Dann endet die alte Story als verworfen.")(detail.ohne_zitat(_neuschnitt))
 
 
 @kern.werkzeug("Planung, nur T-PO: geschätzte Laufzeit eines Sprints in Stunden. Nur mit einer beendeten, einigen Sitzung dieser Planung, an der T-PO, T-AM und mindestens ein T-UT des Teams teilgenommen haben (`termin_anfragen` mit planung). "
@@ -2666,18 +2861,24 @@ def sprint_schaetzen(sprint_id: str, stunden: float, termin_id: str):
 @kern.werkzeug("Planung, nur T-PO, Phase C: Dein Team ist fertig. Verweigert, solange ein Feature des Teams keine Story hat, eine Story nicht bereit oder nicht eingeplant ist, ein Sprint leer oder ungeschätzt ist, "
                "ein Impuls unbeantwortet ist (`impuls_beantworten`) oder ein Muss-Kriterium eines Features deines Teams keine Story hat, die es trägt "
                "(featurekriterium_ohne_traeger, 0.16.6: `kriterium_traegt` an der Story). S-464: verweigert auch `faehigkeit_unbekannt`, `voraussetzung_ungueltig` "
-               "und `voraussetzung_offen` (eine Lücke der Ausführbarkeit ohne angelegten Ausweg).")
+               "und `voraussetzung_offen` (eine Lücke der Ausführbarkeit ohne angelegten Ausweg). Entscheidung 155: verweigert `lehren_faellig`, solange das "
+               "Team fällige Lehren aus Retros hat (entscheiden mit `massnahme_nachhalten`).")
 def team_fertig(planung_id: str, team: str = ""):
     import planpruefung  # spät: planpruefung importiert planung
+    import retro_kaskade  # spät: retro_kaskade → controlling
 
     m = kern.modell()
     wer = kern.ich(m)
     team = _team_des_po(wer, team, m)
     p2.nachziehen(planung_id, m)  # S-564: Marke Schritt 1
+    with kern.lesen() as db:  # Entscheidung 155: die Kette nicht unter Schreibsperre lesen
+        lehren = retro_kaskade.sperrende_lehren(db, team, m)
     with kern.transaktion() as db:
         planung = _planung(db, planung_id)
         if planung["status"] != "teams":
             raise kern.Verweigert("planung_nicht_in_phase_teams", status=planung["status"])
+        if lehren:
+            raise kern.Verweigert("lehren_faellig", lehren=lehren, wege=retro_kaskade.SPERRE_WEGE)
         luecken = _team_luecken(db, planung_id, team)
         if luecken:
             raise kern.Verweigert("team_nicht_fertig", luecken=luecken)
@@ -2704,6 +2905,7 @@ def team_fertig(planung_id: str, team: str = ""):
 @kern.werkzeug("Planung, nur E-PO in Phase B (für deine Einheit) und T-PO in Phase C (für dein Team, `team` nur, wenn du PO mehrerer Teams bist), beide auch nach der Freigabe zu einem Impuls in der laufenden Planung: einen offenen Impuls beantworten. "
                "antwort umgesetzt, abgelehnt oder nicht_betroffen; text Pflicht. umgesetzt geht erst nach einer Änderung an deinem Plan. "
                "Ohne Antwort verweigern einheit_fertig und team_fertig.")
+@detail.ohne_zitat
 def impuls_beantworten(impuls_id: str, antwort: str, text: str, team: str = ""):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2974,6 +3176,29 @@ def _in_seiten(stuecke, grenze):
     return seiten
 
 
+def seiten_von(inhalt):
+    """S-1673: die gemeinsame Aufteilung für die Werkzeuge des Planprüfers, nach dem Muster von `planung_lesen`. None: `inhalt` passt ganz in eine Antwort."""
+    if _laenge(inhalt) <= SEITE_NUTZ_ZEICHEN:
+        return None
+    return _in_seiten([s for k, v in inhalt.items() for s in _zerlegen(str(k), v, SEITE_NUTZ_ZEICHEN)], SEITE_NUTZ_ZEICHEN)
+
+
+def antwortseite(kopf, inhalt, seite):
+    """S-1673: eine Antwort höchstens `ANTWORT_MAX_ZEICHEN` lang. `kopf` steht auf jeder Seite, `inhalt` wird geteilt. Passt er ganz, kommt ohne `seite`
+    (oder mit 1) alles wie ungeteilt. Liefert (antwort, seitennummer). Weigert seite_ungueltig und seite_ausserhalb."""
+    if isinstance(seite, bool) or not isinstance(seite, int) or seite < 0:
+        raise kern.Verweigert("seite_ungueltig")
+    seiten = seiten_von(inhalt)
+    nr = seite or 1
+    anzahl = len(seiten) if seiten else 1
+    if nr > anzahl:
+        raise kern.Verweigert("seite_ausserhalb")
+    if seiten is None:
+        return {**kopf, **inhalt}, nr
+    return {**kopf, "seite": nr, "seiten": anzahl, "naechste_seite": nr + 1 if nr < anzahl else None, "teile": seiten[nr - 1],
+            "hinweis": "Die Teile tragen ihren Pfad; Teile mit `#text` sind Abschnitte eines langen Textes. Weiter mit `seite`."}, nr
+
+
 def _vorlage_in_seiten(planung_id, ganz, seite, sprint, etappe):
     if isinstance(seite, bool) or not isinstance(seite, int) or seite < 0:
         raise kern.Verweigert("seite_ungueltig")
@@ -3041,10 +3266,11 @@ def go_vorab_gilt(db, planung_id, neu=False):
     return bool(gebunden) and bool(jetzt) and all(b["plan_hash"] == jetzt for b in gebunden)
 
 
-# E1 a/b (Startvorlage 0.19.0, fail-closed): `story_schneiden` steht nicht auf der Positivliste und ist darum kein Werkzeug (wie in backlog.WERKZEUGE);
-# die Funktion bleibt. `_weg_schneiden` nennt es im Auftrag weiter nur, wenn die Positivliste es nennt.
+# S-1670 (A-973): Das Werkzeug `story_schneiden` steht auf der Positivliste; angeboten wird es nur bei eingeschaltetem Schalter
+# (`profile.werkzeuge_zugelassen`). `_weg_schneiden` nennt es im Auftrag nur, wenn beides gilt.
 WERKZEUGE = [nicht_betroffen, abhaengigkeit_anfragen, abhaengigkeit_annehmen, abhaengigkeit_ablehnen, einheit_fertig,
-             sprint_anlegen, story_einplanen, story_vorgaenger_setzen, story_vorgaenger_entfernen, sprint_schaetzen, team_fertig, impuls_beantworten, planung_lesen]
+             sprint_anlegen, story_einplanen, story_vorgaenger_setzen, story_vorgaenger_entfernen, story_neu_schneiden, sprint_schaetzen, team_fertig,
+             impuls_beantworten, planung_lesen]
 
 
 # --- Takt: fällige Planungsarbeit (liest nur) ----------------------------
@@ -3148,7 +3374,11 @@ def faellige_arbeit(db, m):
                 ungeschaetzt = [l.split(":", 1)[1] for l in luecken if l.startswith("sprint_ungeschaetzt:")]
                 ausfuehrbar = ausfuehrbarkeit.offen(db, kennung, team, m)  # S-464: nennt, was `team_fertig` sonst erst beim Melden verweigert
                 zustand += "".join(f"|{l}" for l in ausfuehrbar)  # legt ein anderer den Ausweg an, weckt der Takt den T-PO wieder
-                auftrag = _auftrag_team(db, kennung, team, m) + _offen(luecken + ausfuehrbar) + p2.auftrag(db, planung, "team", team, m)
+                lehren = _lehren_offen(db, team, m)  # Entscheidung 155: eine Entscheidung ändert den Zustand, der Takt weckt den T-PO wieder
+                zustand += "".join(f"|{l}" for l in lehren)
+                auftrag = _auftrag_team(db, kennung, team, m) + _offen(luecken + ausfuehrbar + lehren) + p2.auftrag(db, planung, "team", team, m)
+                if lehren:
+                    auftrag += _auftrag_lehren(team)
                 letzte = db.execute("SELECT * FROM termine WHERE planung = ? AND von = ? AND status = 'beendet' AND rowid > ? ORDER BY rowid DESC LIMIT 1",
                                     (kennung, po, _seit_impuls(db, kennung, po))).fetchone()
                 if ungeschaetzt and letzte is not None and entscheidungsrunde(db, letzte):
@@ -3163,6 +3393,22 @@ def faellige_arbeit(db, m):
     import p2_werkzeuge  # S-564, Rechte-Teil: die Beitragenden von P2 nur bei Schalter beitraege an; aus kommt nichts dazu
     import planpruefung  # S-485, Rechte-Teil: der Planprüfer nur bei eingeschaltetem Werkzeug; aus kommt nichts dazu
     return arbeit + p2_werkzeuge.wecken(db, m, vorgemerkt) + planpruefung.wecken(db, m)
+
+
+def _lehren_offen(db, team, m):
+    """Entscheidung 155: was `team_fertig` wegen fälliger Lehren verweigern würde, als `lehre_faellig:M-n`. Wirft nie: Der Takt darf daran nicht stehen bleiben."""
+    import retro_kaskade  # spät: retro_kaskade → controlling
+
+    try:
+        return [f"lehre_faellig:{kennung}" for kennung in retro_kaskade.sperrende_lehren(db, team, m)]
+    except Exception as fehler:
+        return [f"lehren_nicht_pruefbar:{type(fehler).__name__}"]
+
+
+def _auftrag_lehren(team):
+    """Nur Kennungen und Wege; den Wortlaut zeigt `massnahmen` als gerahmte Daten."""
+    return (f" Fällige Lehren sperren `team_fertig`: Lies sie mit `massnahmen` (team {team}, nur_faellig) und entscheide je Lehre mit `massnahme_nachhalten`: "
+            "erledigt mit Beleg, verworfen mit Grund oder einmal mit neuer frist und Grund.")
 
 
 def _zurueck_stand(db, kennung):
@@ -3212,14 +3458,15 @@ def _weg_verwerfen():
 
 
 def _weg_schneiden():
-    """S-504, S-721: Satz für den Auftrag des T-PO, leer, solange die Positivliste `story_schneiden` nicht nennt: Der Server bietet es dann nicht an. Auch leer,
-    wenn sie unlesbar ist."""
+    """S-504, S-721, S-1670: Satz für den Auftrag des T-PO, leer, solange die Positivliste `story_schneiden` nicht nennt oder der Schalter des Neuschnitts aus
+    ist: Der Server bietet es dann nicht an. Auch leer, wenn eines davon unlesbar ist."""
     import profile
     try:
         da = "story_schneiden" in profile.werkzeug_positivliste().get("backlog", [])
     except kern.Verweigert:
         da = False
-    return "Beim Teilen überträgt `story_schneiden` ihre Kanten auf die Teile. " if da else ""
+    return ("Eine vom Konsequenzautomaten gesperrte Story schneidest du mit Zustimmung deines E-PO neu: `story_schneiden` überträgt ihre Kanten auf die Teile "
+            "und beendet sie. ") if da and neuschnitt_an() else ""
 
 
 def _auftrag_team(db, kennung, team, m=None):

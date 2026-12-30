@@ -34,6 +34,8 @@ import abschlusscode
 import ausfuehrbarkeit
 import aussen
 import bus
+import detail
+import dienstleister
 import entscheidungspflicht
 import etappenlauf
 import ergebnisse
@@ -86,7 +88,7 @@ ENDE = planung.ENDE  # Eintrag 048: abgenommen oder verworfen
 CLAIM_MAX_MINUTEN = 10080
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MAX_RUNDEN = 4  # je Story: Jede Rückgabe ändert den Zustand. Danach entscheidet der PO, nicht der nächste Lauf. Rückgaben nach einem Prüflauf zählen nicht (Eintrag 039).
-FORTSETZEN_MAX = 0  # VZ-7 (Z-37, S-381): fest 0, keine Option. Der T-PO setzt keine Story fort, die an der Rundengrenze, am Deckel oder ohne Wirkung steht; das tun Gruender oder das Sparring. Halt C (alle fähigen T-UT haben zurückgegeben) zählt nicht und bleibt dem T-PO.
+FORTSETZEN_MAX = 2  # VZ-7 (Eintrag 125, Nachtrag; Gründer 23.12.2026): fester Wert, keine Option. So oft setzt der T-PO je Story eine Halt an Rundengrenze, Deckel oder ohne Wirkung fort, danach Gruender oder das Sparring. Halt C (alle fähigen T-UT haben zurückgegeben) zählt nicht und bleibt dem T-PO.
 KENNUNG_IM_TEXT = r"(?<![\w-]){}(?![\w-])"  # Eintrag 046: S-1 trifft nicht in S-17.
 # S-459 (Z-38 A-k9; Entscheidung des Gründers 03.12.: jetzt bauen, ausgeschaltet). Zwei Schalter (seit RS-02b drei) in der Tabelle `k9_schalter`, es gilt die jüngste Zeile je
 # Schalter; nur der Stand genau an schaltet ein. Ohne Zeile, mit einem anderen Stand oder unlesbar ist er aus. Schreiben nur `_k9_schalten`, der Weg des Gründers
@@ -150,9 +152,16 @@ EINGRIFF_SPERRE_SCHALTER = "eingriff_sperre"
 #   Leser sind `_dublette_pruefen`, `verworfene_dublette` und `takt.einmal`, alle über `schalter_an`.
 DUBLETTE_SCHALTER = "dublettensperre"
 EIN_LAUF_SCHALTER = "ein_lauf_je_agent"
+# - TEILAUFTRAG_SCHALTER (S-1500, Vorlage v0.4 Bau 7), ausgeliefert aus. Aus verweigert `dienstleister.teilauftrag_anlegen` gleich nach der Identität
+#   `teilauftrag_anlegen_aus`.
+TEILAUFTRAG_SCHALTER = "teilauftrag_anlegen"
+# - BUENDEL_SCHALTER (S-1728), ausgeliefert aus. Aus verweigert `buendel_schliessen` gleich nach der Identität (`buendel_schliessen_aus`).
+BUENDEL_SCHALTER = "buendel_schliessen"
+# - BUENDEL_ARCHITEKT_SCHALTER (S-1745, E16-21), ausgeliefert aus. Aus bekommt der Architekt bei `buendel uebernehmen` `nur_gruender_terminal` (einspielen.py).
+BUENDEL_ARCHITEKT_SCHALTER = "buendel_uebernehmen_architekt"
 K9_SCHALTER = (BESETZEN_SCHALTER, FORTSETZEN_SCHALTER, GERUEST_SCHALTER, MANGEL_SCHALTER, VORMERKEN_SCHALTER, EINGANGSFILTER_SCHALTER,
                RUECKNAHME_SCHALTER, STAB_NACHRICHTEN_SCHALTER, STAB_LAUF_SCHALTER, STAB_SITZUNG_VOLL_SCHALTER, TUT_ROLLE_SCHALTER, EINGRIFF_SPERRE_SCHALTER,
-               DUBLETTE_SCHALTER, EIN_LAUF_SCHALTER)
+               DUBLETTE_SCHALTER, EIN_LAUF_SCHALTER, TEILAUFTRAG_SCHALTER, BUENDEL_SCHALTER, BUENDEL_ARCHITEKT_SCHALTER)
 K9_AN, K9_AUS = "an", "aus"
 TUT_ROLLE_ERSATZ = ("Den Schalter setzt nur der Gründer im eigenen Terminal (`backlog.k9_einschalten_mensch('gruender', 'tut_rolle_setzen', grund)`); bis "
                     "dahin bleibt die tut_rolle eines bestehenden T-UT, wie sie ist.")
@@ -168,7 +177,7 @@ VORMERKEN_ERSATZ = ("Den Schalter setzt nur der Gründer im eigenen Terminal (`b
 RUECKNAHME_ERSATZ = ("Den Schalter setzt nur der Gründer im eigenen Terminal (`backlog.k9_einschalten_mensch('gruender', 'zurueckstellung_zuruecknehmen', "
                      "grund)`); bis dahin bleibt die Zurückstellung aus der Planfreigabe stehen, die Zielabnahme geht dann mit dem Kriterium als "
                      "zurückgestellt.")
-URSACHE_ARTEN = ("prueflauf", "aussenschritt", "infra", "kriterium")  # S-459, Z36-k9: die plattformbelegten Ursachen (i) bis (iii), (iv) S-1056, abschließend
+URSACHE_ARTEN = ("prueflauf", "aussenschritt", "infra", "kriterium", "aendert", "zurueckstellung")  # S-459, Z36-k9: die plattformbelegten Ursachen (i) bis (iii), (iv) S-1056, (v) S-1383, (vi) S-1659, abschließend
 # 0.13.0, Block 1: zweiter Deckel je Story und gezählter Runde, gegen Schleifen aus Ausnahmen, die nicht als Runde zählen. Gezählt werden Läufe und Kosten
 # der Story in `laeufe` seit `deckel_seit`. Erreicht gilt derselbe Halt wie an der Rundengrenze: keine Vergabe, `ziehen` verweigert, der T-PO setzt fort.
 # 0.18.2-1 (Richtung Gruender 2026-11-25): Standard 24 Läufe und 20 USD (vorher 12 und 5), einstellbar über `story_deckel_laeufe` und `story_deckel_usd` in
@@ -651,6 +660,7 @@ def _einschub_feature(db, team, einheit, etappe, m):
     "und es entsteht nichts. "
     "S-1056: Ist `dublettensperre` eingeschaltet, verweigert ein Feature oder eine Story mit gleichem Inhalt im selben Ziel eintrag_dublette."
 )
+@detail.ohne_zitat
 def eintrag_anlegen(ebene: str, was: str, fuer_wen: str, wozu: str, konsequenz: str, qualitaet: str, parent: str = "", etappe: str = "", teams: list = None,
                     korrektur_zu: str = "", aendert: str = "", braucht: str = "", erzeugt: str = "", k1: str = "", k1_pruefart: str = "urteil",
                     faehigkeiten: str = "", voraussetzungen: str = "", eingang: str = ""):
@@ -751,6 +761,7 @@ def eintrag_anlegen(ebene: str, was: str, fuer_wen: str, wozu: str, konsequenz: 
                "aussenschritt; ohne ort der Ort der Rolle, sonst ort_unpassend). Misst der T-PO (abnahmenotiz), verlangt `abnehmen` die Notiz. "
                "0.15.0: `stufe` muss, soll, kann oder leer (leer: aus dem Textanfang; widerspricht sie ihm, stufe_widerspricht_text). `messung` nur bei zahl, "
                "die Messvorschrift als JSON " + zaehlung.FORM + ": An einer Story zählt dann die Plattform nach dem grünen Prüflauf, nicht der T-PO. "
+               "S-528: Neue zahl-Kriterien an Stories ab dem Zeitpunkt in `zahl_nur_messlauf_ab` brauchen ein Prüfskript (`messung` mit Regel messlauf_gezaehlt). "
                "0.16.6: Danach an Feature und Story mit `kriterium_traegt` nennen, welches Kriterium darüber es trägt. "
                "S-521: `ausnahme` nur bei Stufe soll oder kann: die Entscheidung D-n (Ebene einheit oder unternehmen, mit der Kennung des Eintrags), die eine Ausnahme "
                "erlaubt. Das Feld zeigt sie im Plan und ändert an der Abnahme nichts. "
@@ -760,6 +771,7 @@ def eintrag_anlegen(ebene: str, was: str, fuer_wen: str, wozu: str, konsequenz: 
                "ein Vorschlag mit der Lücke „Gründer setzt“. "
                "S-656: Das k1 einer Story trägt höchstens `story_max_teilkriterien` Teilkriterien (Standard 5), sonst story_zu_gross; bei einer neuen Fassung "
                "nur, wenn die Zahl steigt. Gezählt: Zeilen mit Listenzeichen ohne Einrückung oder mit Marke (a) bis (z) am Anfang, dazu Marken nach Strichpunkt.")
+@detail.ohne_zitat
 def kriterium_setzen(eintrag_id: str, schluessel: str, messbar: str, pruefart: str, pruefung: str = "", misst: str = "", ort: str = "", stufe: str = "",
                      messung: str = "", ausnahme: str = "", messzeitpunkt: str = "", werte_von: str = ""):
     m = kern.modell()
@@ -1056,6 +1068,7 @@ def _aendert_zustimmung(wer, eintrag, genannt, m):
                "aendert_kein_pfad (auch beim Anlegen). In bereit oder zurueck ändert `aendert` nur der E-PO der Einheit der Story, allein in einem Aufruf (Zustimmung); "
                "sonst aendert_nur_mit_zustimmung.")
 
+@detail.ohne_zitat
 def eintrag_aendern(eintrag_id: str, was: str = "", fuer_wen: str = "", wozu: str = "", konsequenz: str = "", qualitaet: str = "", aendert: str = "",
                     braucht: str = "", erzeugt: str = "", faehigkeiten: str = "", voraussetzungen: str = "", eingang: str = "", messplan: str = ""):
     m = kern.modell()
@@ -1215,14 +1228,14 @@ def ziehen(eintrag_id: str, minuten: int = 240):
         wartet = aussen.offen_an(db, eintrag_id)
         if wartet:  # Eintrag 052: Die Story wartet auf einen Menschen. Auch kein Lauf von Hand zieht sie, sonst liefe die Arbeit am Ergebnis vorbei.
             raise kern.Verweigert("aussenschritt_offen", aussenschritt=wartet)
-        mergequeue.fortschreiben(db, m)  # S-705: ein abgelaufener Claim beendet die Release-Reservierung, bevor ein neuer ihn überschreibt
+        mergequeue.fortschreiben(db, m, zieht=eintrag_id)  # S-705: ein abgelaufener Claim beendet die Release-Reservierung, bevor ein neuer ihn überschreibt; S-1723: wer zieht, behält die kurze
         darf, grund = planung.ziehbar(db, eintrag)  # Block 1: auch vorgaenger_offen
         if not darf:
             raise kern.Verweigert(grund, **({"vorgaengerinnen": planung.vorgaenger_offen(db, eintrag_id)} if grund == "vorgaenger_offen" else {}),
                                  **planung.ziehen_ersatz(grund))
         gesperrt = konsequenzautomat.sperre(db, eintrag)  # S-582: vor dem Halt, denn `fortsetzen` hebt die Sperre nicht auf; ausgeschaltet immer leer
         if gesperrt:
-            raise kern.Verweigert(gesperrt, rote_iterationen=konsequenzautomat.rote_iterationen(eintrag))
+            raise kern.Verweigert(gesperrt, rote_iterationen=konsequenzautomat.rote_iterationen(eintrag, db))
         deckel = deckel_erreicht(db, eintrag)
         if runden_ueber(db, eintrag) or deckel:  # Eintrag 046: auch kein Lauf von Hand und kein retry, bis fortgesetzt ist. Sonst gälte FORTSETZEN_MAX nur für den Takt.
             raise kern.Verweigert("angehalten", grenze=runden_grenze(db, eintrag_id), **({"deckel": deckel_stand(db, eintrag)} if deckel else {}),
@@ -1344,6 +1357,8 @@ def arbeitsbaum_anlegen(eintrag_id: str, fence: int, produkt: str = ""):
             "hinweis": f"Committen: `commit_erstellen` mit eintrag_id {eintrag_id}, produkt {produkt} und einer nachricht. Den Hauptzweig ({zweig}) "
                        "arbeitet die Plattform ein (Merge-Queue). Du arbeitest ihn nur nach einer Rückgabe, deren Text es verlangt, ein, nie bei geändertem "
                        "Stand oder `objekte_unecht`: `einarbeiten_anfordern` mit quelle main, bei Konflikt Marken mit Edit lösen, dann `commit_erstellen`. "
+                       "Ausnahme: Ist ein voller Lauf am eigenen Commit aus einem Grund der Umgebung rot (zum Beispiel sandbox_fehlt) und der Hauptzweig "
+                       "inzwischen weiter, arbeitet der Umsetzer ihn ohne Rückgabe ein und misst den neuen Commit voll. "
                        f"Lesen mit Shell: `{git} status`, `{git} diff`, `{git} log`."}
 
 
@@ -1370,6 +1385,7 @@ def vorschlag_arbeitsbaum(thema: str):
                "Lauf nicht grün oder ohne Ergebnis, verfällt die Vormerkung, die Story bleibt bei dir, und ein Bericht am selben Commit verweigert messplan_rot. "
                "Ein neuer Commit verwirft die laufende Vollmessung. S-445: Bei Kriterien mit misst T-UT hältst du im fertigen Bericht in `messungen` "
                "{schlüssel: {status, wert, beleg}} fest, was du gemessen hast; Pflicht bei Stufe soll oder kann (messung_fehlt).")
+@detail.ohne_zitat
 def bericht_abgeben(eintrag_id: str, fence: int, zusammenfassung: str, belege: list = None, fertig: bool = True, messungen: dict = None):
     wer = kern.ich()
     kern.pflicht(zusammenfassung=zusammenfassung)
@@ -1421,7 +1437,7 @@ def bericht_abgeben(eintrag_id: str, fence: int, zusammenfassung: str, belege: l
             raise kern.Verweigert("claim_abgelaufen")
         if fertig:  # S-406 (A-k23 Teil 1, T-90): Sequenz Bau, Bericht, Messung, Prüfung, Abnahme; kein fertiger Bericht vor dem Ende eines Messlaufs
             _kein_sicherheitsbefund_frueher(db, eintrag)  # S-912: offener Sicherheitsbefund aus früherer Runde sperrt den fertigen Bericht
-            eingriff.sperre_pruefen(db, abgleich)  # S-876: hinter dem Schalter eingriff_sperre (ausgeliefert aus)
+            eingriff.sperre_pruefen(db, abgleich, eintrag_id)  # S-876: hinter dem Schalter eingriff_sperre (ausgeliefert aus)
             laeuft = messlauf.offen_an(db, eintrag_id)
             if laeuft:
                 raise kern.Verweigert("messlauf_offen", id=laeuft, ersatz="Der Messlauf läuft noch. Beende den Lauf, die Plattform weckt dich; berichte nach seinem Ende (`messlaeufe`).")
@@ -1505,6 +1521,7 @@ def _pruefung_eintragen(db, eintrag, stufe, wer, notiz, neuer_status, **zusatz):
                "Die Pflichtprüfungen des Produkts (Eintrag 042) zählen wie Kriterien. Nicht bestanden heißt befund und zurueckgeben. "
                "S-445: Bei Kriterien mit misst T-AM hältst du in `messungen` {schlüssel: {status, wert, beleg}} fest, was du gemessen hast; Pflicht bei Stufe "
                "soll oder kann (messung_fehlt).")
+@detail.ohne_zitat
 def team_pruefung(eintrag_id: str, notiz: str = "", messungen: dict = None):
     m = kern.modell()
     wer = kern.ich(m)
@@ -1545,6 +1562,7 @@ def team_pruefung(eintrag_id: str, notiz: str = "", messungen: dict = None):
                "auf ein Kriterium dieser Story zugestimmt hat (vier_augen_kriterium, 0.13.0). Hat der Takt den Hauptzweig eingearbeitet, erst nach grünem Prüflauf "
                "am neuen Commit (prueflauf_fehlt, prueflauf_rot, prueflauf_veraltet; 0.13.0) und mit den Pflicht-Reviews am neuen Stand (fachreview_fehlt, S-537). S-445: Bei Kriterien mit misst Prüfzelle hältst du in `messungen` "
                "{schlüssel: {status, wert, beleg}} fest, was du gemessen hast; Pflicht bei Stufe soll oder kann (messung_fehlt).")
+@detail.ohne_zitat
 def aussen_pruefung(eintrag_id: str, notiz: str = "", messungen: dict = None):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2090,6 +2108,7 @@ def _feature_ziel_tor(db, feature_id, gemessen):
                "Zielkriteriums; sonst zielkriterium_ohne_messstand. Ist es oder das Zielkriterium nicht erfüllt: kriterium_nicht_erfuellt, dann eine Story "
                "beim T-PO nachbestellen. Was Gruender oder der Architekt misst, legt die Abnahme als Außenschritt an (aussenschritt_offen). S-497: Ein Feature braucht ein Review "
                "des Architekten (review_fehlt, review_veraltet, review_nicht_erfuellt).")
+@detail.ohne_zitat
 def abnehmen(eintrag_id: str, notiz: str = "", messungen: dict = None):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2534,7 +2553,9 @@ def rueckgabe_buchen(db, eintrag, ereignis="rueckgabe", art="", kriterium="", gr
                (int(ereignis == "rueckgabe_auto"), ts, *werte, eintrag["id"]))  # S-1276: zählfrei setzt die Folge roter Läufe nicht zurück
     # RS-13 (F-212): Spur und Code des Übergangs für zurueckgeben, _infra_nachtrag und fachreview_abgeben, vor jeder weiteren Zeile; `art` bleibt in rueckgaben
     spur.uebergang(db, eintrag["id"], eintrag["status"], "zurueck", "zurueckgeben")
-    ergebnisse.rueckgabe_schreiben(db, eintrag["id"], eintrag["runde"] + 1, art, von, kriterium=kriterium, grund=grund, ursache=ursache)
+    kennung = ergebnisse.rueckgabe_schreiben(db, eintrag["id"], eintrag["runde"] + 1, art, von, kriterium=kriterium, grund=grund, ursache=ursache)
+    if regel["runde"]:  # S-1658: nur, was die Rundengrenze zählt; sonst zöge der Automat es doppelt ab
+        konsequenzautomat.einordnen(db, eintrag, kennung, lage, art, von=von, kriterium=kriterium, ursache=ursache)
     return ereignis, lage
 
 
@@ -2550,6 +2571,7 @@ def rueckgabe_buchen(db, eintrag, ereignis="rueckgabe", art="", kriterium="", gr
                "mit Konsequenzautomat ist prueflauf nicht wählbar, zaehlung nur der T-PO bei der Abnahme, stand_geaendert nur nach dem fertigen Bericht), "
                "kriterium optional der Schlüssel des Kriteriums, an dem es scheitert. "
                "E7-b1: `ursache` ist Pflicht, genau einer von infrastruktur, kriterium, bau, umfang (pflichtfeld_leer:ursache, ursache_unbekannt).")
+@detail.ohne_zitat
 def zurueckgeben(eintrag_id: str, grund: str, art: str = "", kriterium: str = "", ursache: str = ""):
     """`ursache` hat nur deshalb einen Standardwert, damit ein Aufruf ohne sie `pflichtfeld_leer:ursache` bekommt statt `parameter_fehlt` aus dem Schema."""
     m = kern.modell()
@@ -3205,6 +3227,48 @@ def _fremde_kriterienaenderung(db, story, seit):
     return any(_wirklicher_akteur(z["akteur"], z["weg"]) not in ("", wer) for z in erteilt)
 
 
+def _ergaenzte_fehlende_datei(db, eintrag, seit, rueckgabe):
+    """S-1383 (OPL-387): Hat der E-PO der Einheit nach der letzten Rückgabe (`rueckgabe`) und Fortsetzung (`seit`) eine Datei in `aendert` ergänzt, die bei
+    einer Weigerung `eingriff_nicht_angekuendigt` dieser Story (nach `seit`, nicht nach der Rückgabe) fehlte? Welche Datei fehlte, sagt nur die REFUSED-Zeile
+    der Kette, nie ein Freitext. Die Datei war am Stand der Grenze nicht gedeckt und ist es jetzt. Die Kette wird nur gelesen, wenn es eine Änderung gibt."""
+    m = kern.modell()
+    aenderungen = db.execute("SELECT vorher, nachher, von FROM eintrag_aenderungen WHERE eintrag = ? AND feld = 'aendert' AND ts > ? ORDER BY rowid",
+                             (eintrag["id"], max(seit, rueckgabe))).fetchall()
+    vom_epo = [z for z in aenderungen if kern.einheit_des_po(z["von"], m) == eintrag["einheit"]]
+    if not vom_epo:
+        return False
+    fehlend = set()
+    for zeile in kern.nachweise_lesen():
+        daten = zeile.get("daten") or {}
+        if (zeile.get("art") == "backlog.bericht_abgeben" and zeile.get("ergebnis") == "REFUSED" and daten.get("grund") == "eingriff_nicht_angekuendigt"
+                and daten.get("story") == eintrag["id"] and seit < zeile.get("ts", "") <= rueckgabe):
+            fehlend.update(daten.get("dateien") or [])
+    return any(not eingriff.gedeckt(aenderungen[0]["vorher"], datei) and eingriff.gedeckt(_feld(eintrag, "aendert"), datei)
+               and any(not eingriff.gedeckt(z["vorher"], datei) and eingriff.gedeckt(z["nachher"], datei) for z in vom_epo)
+               for datei in fehlend)
+
+
+def _aufgehobene_zurueckstellung(db, story, seit):
+    """S-1659 (H-37 H2, OPL-478): Ist nach `seit` (letzte Rückgabe und Fortsetzung) eine Zurückstellung (`defer`) der Story aufgehoben worden, und keine mehr
+    offen? Aufgehoben heißt: durch `resolve.evidence` geschlossen (Zeile in `verben`) oder vom Takt am Fakt beendet (Kettenzeile `takt.verb_geschlossen` mit
+    `geweckt`; verworfen und unbekannte Freigabe zählen nicht, eine zurückgenommene Zeile auch nicht). Wer jetzt fortsetzt, darf sie weder gesetzt noch selbst
+    aufgehoben haben, sonst öffnete er sich das Fortsetzen selbst (wie bei `kriterium`, Entscheidung 138). Nie aus Freitext. Liest nur."""
+    wer = _wirklicher_akteur((kern.kontext_oder_none() or {}).get("agent"), kern.entscheidungsweg())
+    zeilen = db.execute("SELECT id, status, agent FROM verben WHERE verb = 'defer' AND gegenstand = ? ORDER BY ts, id", (story,)).fetchall()
+    if any(z["status"] == "offen" for z in zeilen):
+        return False
+    for zurueck in zeilen:
+        if zurueck["status"] != "geschlossen" or (wer and zurueck["agent"] == wer):
+            continue
+        aufgehoben = db.execute("SELECT agent FROM verben WHERE verb = 'resolve.evidence' AND gegenstand = ? AND ts > ?", (zurueck["id"], seit)).fetchall()
+        if any(not wer or z["agent"] != wer for z in aufgehoben):
+            return True
+        ende = kern.nachweis_zeile("takt.verb_geschlossen", zurueck["id"])
+        if (ende.get("daten") or {}).get("geweckt") is True and ende.get("ts", "") > seit:
+            return True
+    return False
+
+
 def ursache_seit_fortsetzung(db, eintrag):
     """S-459 (Z36-k9, k9-Fortsetzen): die plattformbelegte Ursache seit der letzten Fortsetzung der Story, sonst ''. Abschließend:
     (i) `prueflauf`: eine Rückgabe der Art prueflauf, die die Plattform geschrieben hat;
@@ -3213,7 +3277,11 @@ def ursache_seit_fortsetzung(db, eintrag):
     (iii) `infra`: eine Rückgabe der Art infra, die die Plattform geschrieben hat (gemessen bei S-467/S-468);
     (iv) `kriterium` (S-1056, OPL-216): eine erteilte Kriterienänderung der Story (Antrag `angenommen`, seine Freigabe `erteilt`), entschieden nach der letzten
         Rückgabe und nach der letzten Fortsetzung, und erteilt von einem anderen wirklichen Akteur als dem, der jetzt fortsetzt (`_wirklicher_akteur`). Ein
-        offener oder abgelehnter Antrag, eine Änderung ohne Freigabe und ein nicht feststellbarer Akteur auf einer der beiden Seiten zählen nicht.
+        offener oder abgelehnter Antrag, eine Änderung ohne Freigabe und ein nicht feststellbarer Akteur auf einer der beiden Seiten zählen nicht;
+    (v) `aendert` (S-1383, OPL-387): eine nach der letzten Rückgabe und Fortsetzung vom E-PO ergänzte Datei in `aendert`, die bei einer Weigerung
+        `eingriff_nicht_angekuendigt` fehlte (`_ergaenzte_fehlende_datei`);
+    (vi) `zurueckstellung` (S-1659, OPL-478): eine nach der letzten Rückgabe und Fortsetzung aufgehobene Zurückstellung der Story, ohne dass noch eine offen
+        ist, und nicht von dem gesetzt oder aufgehoben, der jetzt fortsetzt (`_aufgehobene_zurueckstellung`).
     Ein entsperrtes Hindernis (S-467) erkennt (ii) noch nicht. Liest nur."""
     story = eintrag["id"]
     letzte_fortsetzung = db.execute("SELECT ts FROM fortsetzungen WHERE story = ? ORDER BY rowid DESC LIMIT 1", (story,)).fetchone()
@@ -3230,6 +3298,10 @@ def ursache_seit_fortsetzung(db, eintrag):
         return ""
     if _fremde_kriterienaenderung(db, story, max(seit, letzte["ts"])):  # S-1056 (OPL-216)
         return "kriterium"
+    if _ergaenzte_fehlende_datei(db, eintrag, seit, letzte["ts"]):  # S-1383 (OPL-387)
+        return "aendert"
+    if _aufgehobene_zurueckstellung(db, story, max(seit, letzte["ts"])):  # S-1659
+        return "zurueckstellung"
     genannt = set(aussen.KENNUNG.findall(letzte["grund"] or "")) | set(aussen.KENNUNG.findall(_feld(eintrag, "voraussetzungen")))
     for schritt in sorted(genannt):
         zeile = db.execute("SELECT * FROM aussenschritte WHERE id = ?", (schritt,)).fetchone()
@@ -3251,7 +3323,8 @@ def aenderung_pruefen(db, eintrag, an):
         raise kern.Verweigert("fortsetzen_ohne_aenderung", letzte_rueckgabe=letzter, ursachen=list(URSACHE_ARTEN),
                               ersatz="Seit der letzten Fortsetzung hat sich nichts geändert, das die Plattform belegt. Nenne mit --an einen anderen bauenden "
                                      "T-UT des Teams als den der letzten Rückgabe, warte auf eine Ursache (Prüflauf, abgeschlossener Außenschritt, "
-                                     "Infrastruktur, erteilte Kriterienänderung), oder lass die Story anders schneiden, eskalieren oder verwerfen.")
+                                     "Infrastruktur, erteilte Kriterienänderung, vom E-PO ergänzte fehlende Datei in `aendert`, aufgehobene Zurückstellung), "
+                                     "oder lass die Story anders schneiden, eskalieren oder verwerfen.")
     if an:
         raise kern.Verweigert("an_ungueltig", an=an, erwartet="nicht der Agent der letzten Rückgabe")
     return ursache
@@ -3259,6 +3332,7 @@ def aenderung_pruefen(db, eintrag, an):
 
 # S-1314 (Punkt 6): Gründe in `wartezeiten`, die zur Liegezeit einer Story zählen, und der Basiswert aus Z-44, mit dem sie verglichen wird.
 LIEGEZEIT_GRUENDE = ("kein_freier_ut", "max_parallel", "laeuft_schon", "weckbremse", "hauptzweig_reserviert", "messlauf", "nachmessung",
+                     "kerne_belegt",  # S-1699: vorher als laeuft_schon gezählt
                      "etappenlauf_offen", "ohne_wirkung", "alle_gaben_zurueck", "einwand_offen", "kein_fachreviewer")
 LIEGEZEIT_BASIS = {"median_h": 3.86, "n": 50}
 
@@ -3375,7 +3449,8 @@ def _fortsetzen(db, eintrag, gruende, von, entscheidung, grund, art, zaehlt, an_
                "oder alle fähigen T-UT haben sie zurückgegeben. `entscheidung` ist deine eigene, noch unbenutzte Entscheidung (entscheidung_buchen), gebucht nach der letzten "
                "Änderung der Story, die die Story mit ihrer Kennung in titel oder entscheidung nennt; der nächste T-UT liest sie in `lesen` mit abschnitt fortsetzungen. Wirkung: genau eine weitere "
                "gezählte Runde, der Takt vergibt wieder; nach Rückgaben aller fähigen T-UT dürfen sie die Story wieder bekommen. Wegen Rundengrenze, Deckel oder ohne Wirkung "
-               f"höchstens {FORTSETZEN_MAX}-mal je Story (VZ-7: der T-PO setzt so nicht fort, das tun Gruender oder das Sparring; nach Rückgaben aller fähigen T-UT bleibt es erlaubt). Wartet die Story auf eine Vorgängerin, verweigert es (vorgaenger_offen).")
+               f"höchstens {FORTSETZEN_MAX}-mal je Story (VZ-7: danach setzen Gruender oder das Sparring fort; nach Rückgaben aller fähigen T-UT zählt es nicht). Wartet die Story auf eine Vorgängerin, verweigert es (vorgaenger_offen).")
+@detail.ohne_zitat
 def fortsetzen(eintrag_id: str, entscheidung: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -3481,6 +3556,7 @@ def _beteiligt(wer, eintrag, m):
 
 @kern.werkzeug("Befund: art einwand (`kriterium` ist der Schlüssel des Kriteriums, dazu `beleg`; stoppt die Kette) oder meinung (wird nur gezählt). Erst der Befund, dann `zurueckgeben`. Nur Beteiligte. sicherheit=true markiert Sicherheitsbezug. "
                "Ein Einwand an einer abgenommenen Story lässt sie abgenommen und erzeugt am offenen Feature eine Nacharbeit (`nacharbeit_erledigen`); eine meinung dort oder ein abgenommenes Feature: bereits_abgenommen.")
+@detail.ohne_zitat
 def befund(eintrag_id: str, art: str, text: str = "", kriterium: str = "", beleg: str = "", sicherheit: bool = False):
     m = kern.modell()
     wer = kern.ich(m)
@@ -3541,7 +3617,7 @@ def _abgenommen_nach(story_id, befunde):
         if e.get("ergebnis") != "DECIDED":
             continue
         kennung = (e.get("daten") or {}).get("id")
-        if e.get("art") == "backlog.abnehmen" and kennung == story_id:
+        if e.get("art") in ("backlog.abnehmen", "backlog.buendel_schliessen") and kennung == story_id:  # S-1728: auch über ein Bündel
             abnahme = e["seq"]
         elif e.get("art") == "backlog.befund" and kennung in befunde:
             einwaende[kennung] = e["seq"]
@@ -3946,6 +4022,7 @@ def _antrag_ort(db, antrag):
                "S-507: Im Status bereit auch an einem Feature (E-PO der Einheit) und an einem Ziel (Stab), ohne dass die Planung zurückfällt. Jede solche Änderung "
                "geht gleich als Freigabe Art kriterium an Gruender, der sie nur im eigenen Terminal erteilt oder ablehnt; eine vererbte Prüfung ändert sie nicht. Ein fremder "
                "Eintrag: bezug_fremd. S-554: An einem Ziel mit Zielvorgang (P1) verweigert es p1_fuehrt_plattform; dort ändert sich das Kriterium nur über P1.")
+@detail.ohne_zitat
 def kriterium_aendern_beantragen(eintrag_id: str, schluessel: str, messbar: str, pruefart: str, grund: str, pruefung: str = "", misst: str = "", ort: str = "",
                                  stufe: str = "", messung: str = "", ausnahme: str = "", messzeitpunkt: str = "", werte_von: str = ""):
     m = kern.modell()
@@ -4203,6 +4280,7 @@ def kriterium_zustimmen(antrag_id: str):
 
 @kern.werkzeug("Einen offenen Antrag auf ein geändertes Kriterium ablehnen, mit Grund (0.13.0, Block 3): der E-PO der Einheit, eine Prüfzelle (bei schaerfen) "
                "oder der T-PO, der ihn gestellt hat (zurückziehen). Liegt er als Freigabe bei Gruender, entscheidet Gruender.")
+@detail.ohne_zitat
 def kriterium_ablehnen(antrag_id: str, grund: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -4356,11 +4434,16 @@ def _verwerfen_durch_po_pruefen(db, eintrag, ersatz):
     if wartend:
         raise kern.Verweigert("nachfolgerin_wartet", stories=wartend,
                               ersatz="Zuerst neu verdrahten: Der T-PO der wartenden Story löst die Vorgängerin mit `story_vorgaenger_entfernen` und setzt den Ersatz.")
-    antraege = [a["id"] for a in antraege_offen(db, eintrag["id"])]
+    _offenes_vor_verwerfen_pruefen(db, eintrag["id"])
+
+
+def _offenes_vor_verwerfen_pruefen(db, story_id):
+    """S-510, auch für den Neuschnitt (S-1670): kein offener Kriterienantrag, kein offener Außenschritt und kein geltendes Go an der Story."""
+    antraege = [a["id"] for a in antraege_offen(db, story_id)]
     if antraege:
         raise kern.Verweigert("kriterium_antrag_offen", antraege=antraege)
     schritte = [z["id"] for z in db.execute("SELECT id, bezug, paket, status, go_sha256, go_widerrufen FROM aussenschritte ORDER BY rowid")
-                if eintrag["id"] in (z["bezug"], aussen._paket_story(z["paket"]))
+                if story_id in (z["bezug"], aussen._paket_story(z["paket"]))
                 and (z["status"] in aussen.OFFEN or (z["go_sha256"] and not z["go_widerrufen"]))]
     if schritte:
         raise kern.Verweigert("aussenschritt_offen", aussenschritte=schritte)
@@ -4370,6 +4453,7 @@ def _verwerfen_durch_po_pruefen(db, eintrag, ersatz):
     "Nur T-PO des Teams der Story, ausgeschaltet bis zur Freigabe: beantragt, eine eigene, nie gezogene Story (Entwurf oder bereit) zu verwerfen. grund und ersatz "
     "Pflicht; ersatz ist eine andere Story derselben Planung, die ihren Inhalt übernimmt. Wartet eine Story auf sie, verdrahtest du zuerst neu. "
     "Verworfen ist sie erst, wenn der E-PO mit `verwerfen_bestaetigen` zustimmt.")
+@detail.ohne_zitat
 def verwerfen_beantragen(eintrag_id: str, grund: str, ersatz: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -4420,6 +4504,7 @@ def verwerfen_bestaetigen(antrag_id: str):
 
 
 @kern.werkzeug("Nur E-PO der Einheit oder der T-PO, der den Antrag gestellt hat (zurückziehen): lehnt den Antrag VA-n ab, eine Story zu verwerfen; grund Pflicht. Die Story bleibt.")
+@detail.ohne_zitat
 def verwerfen_ablehnen(antrag_id: str, grund: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -4569,6 +4654,7 @@ def _mangel_an():
                "der Story ersetzt den offenen; nach der Zustimmung verweigert es bereits_verschoben, außer die Ziel-Story ist verworfen oder die Frist vorbei "
                "(dann neu verschieben). Zugestimmt hält der Mangel die Abnahme des Features, dessen Muss er nennt, und die des Features der Ziel-Story "
                "(mangel_offen), bis die Ziel-Story abgenommen ist. Ausgeschaltet bis zur Freigabe des Gründers: mangel_verschieben_aus.")
+@detail.ohne_zitat
 def mangel_verschieben(mangel: str, story_id: str, ziel_story: str, kriterium: str, muss: str, frist: str):
     m = kern.modell()
     wer = kern.ich(m)
@@ -4633,6 +4719,7 @@ def mangel_zustimmen(verschiebung_id: str):
 @kern.werkzeug("Einen Adhoc (AH-n) schließen (S-590, ON-k8): nur sein eingetragener Eigner, mit Beleg in der Form des erwarteten Typs; danach kann die "
                "blockierte Story weiter. Verweigert adhoc_schliessen_aus, solange der Gründer das Schließen nicht eingeschaltet hat, vor jeder anderen Prüfung; "
                "sonst nicht_eigner, adhoc_unbekannt, status_falsch, beleg_platzhalter, beleg_passt_nicht.")
+@detail.ohne_zitat
 def adhoc_abschliessen(adhoc_id: str, beleg: str):
     import adhoc as ebene  # eigener Name: `adhoc` heißt in diesem Modul auch ein Parameter (`_eintrag`)
     m = kern.modell()
@@ -4644,11 +4731,39 @@ def adhoc_abschliessen(adhoc_id: str, beleg: str):
     return {"id": adhoc_id, "status": "abgenommen"}
 
 
+@kern.werkzeug("Eine festgefahrene Adhoc (AH-n) durch eine neue ersetzen (S-1664): nur der E-PO der Einheit der blockierten Story, mit Grund. Festgefahren "
+               "stellt die Plattform selbst fest: Eigner archiviert, oder seit dem Anlegen nie geweckt, obwohl ein Weckversuch ohne STOP und ohne laufenden Lauf "
+               "belegt ist. was, erwartet, erwartet_typ, empfaenger: die neue Adhoc an derselben Story und demselben Impuls, mit anderem Eigner; die alte endet "
+               "im selben Schritt als verworfen. Verweigert adhoc_ersetzen_aus, solange der Gründer das Ersetzen nicht eingeschaltet hat, vor jeder anderen "
+               "Prüfung; sonst ersatz_fehlt, adhoc_unbekannt, status_falsch, fremde_einheit, nur_e_po, eigner_wurde_geweckt, nicht_festgefahren, "
+               "eigner_unveraendert, erwartet_platzhalter, erwartet_typ_unbekannt, empfaenger_unbekannt.")
+@detail.ohne_zitat
+def adhoc_ersetzen(adhoc_id: str, grund: str, was: str = "", erwartet: str = "", erwartet_typ: str = "", empfaenger: str = ""):
+    import adhoc as ebene  # wie oben
+    m = kern.modell()
+    wer = kern.ich(m)
+    with kern.transaktion() as db:
+        neu, feststellung = ebene.ersetzen(db, adhoc_id, was, erwartet, erwartet_typ, empfaenger, grund, wer["id"])  # Schalter, Rolle und Stand prüft es
+        kern.nachweis("backlog.adhoc_ersetzen", {"alt": adhoc_id, "neu": neu, "weg": "werkzeug"}, db=db)
+    return {"id": neu, "ersetzt": adhoc_id, "feststellung": feststellung}
+
+
+def _wenn_gelistet(werkzeug):
+    """S-1664: Ein neues Werkzeug kommt erst ins Angebot, wenn der Gründer es in `model/werkzeug_positivliste.json` einträgt; unlesbar heißt nicht gelistet."""
+    import profile
+    try:
+        return [werkzeug] if werkzeug.werkzeug["name"] in profile.werkzeug_positivliste().get("backlog", []) else []
+    except kern.Verweigert:
+        return []
+
+
 @kern.werkzeug("Den Konsequenzimpuls an einer Story nach I2 geben (S-582, ON-k7): nur E-PO oder E-AM der Einheit der Story (Tandem; der E-UT berät im Termin). "
-               "ursache aus der festen Liste der Rückgabe-Ursachen, tasks: Liste von {was, erwartet, erwartet_typ, empfaenger} (mindestens ein Adhoc-Task), "
+               f"ursache: was am System die Ursache ist, einer von {', '.join(konsequenzautomat.SYSTEM_URSACHEN)} (nicht die Ursache einer Rückgabe), "
+               "tasks: Liste von {was, erwartet, erwartet_typ, empfaenger} (mindestens ein Adhoc-Task), "
                "erwartet: die Zahl roter Iterationen der Story, für die der Impuls gilt. Verweigert automat_ausgeschaltet und impuls_ohne_recht, solange der "
                "Gründer Automat und Impulsrecht nicht eingeschaltet hat; sonst nicht_tandem_der_einheit, status_falsch, stand_veraltet, impuls_schon_gegeben und "
                "die Weigerungen der Adhoc-Tasks.")
+@detail.ohne_zitat
 def konsequenz_impuls_geben(story: str, ursache: str, tasks: list, erwartet: int):
     m = kern.modell()
     wer = kern.ich(m)
@@ -4659,22 +4774,34 @@ def konsequenz_impuls_geben(story: str, ursache: str, tasks: list, erwartet: int
 
 
 @kern.werkzeug("Auftrag, Checkliste und Eingabepaket des Planprüfers zum offenen Planantrag lesen (S-485, G-31), mit plan_hash und eingabe_sha256 für "
-               "`pruefung_abgeben`. Nur die vom Gründer benannte Identität des Planprüfers, unabhängig von der Planung. Verweigert planpruefer_werkzeug_aus, "
+               "`pruefung_abgeben`. Gibt das Paket eine Frage nicht her, trägt der Befund dazu das Feld nicht_pruefbar: true, nicht nur einen Freitext. "
+               "Nur die vom Gründer benannte Identität des Planprüfers, unabhängig von der Planung. Verweigert planpruefer_werkzeug_aus, "
                "solange der Gründer das Werkzeug nicht eingeschaltet hat, vor jeder anderen Prüfung; sonst planpruefer_ausgeschaltet, planung_nicht_beantragt, "
-               "pruefer_nicht_unabhaengig, nur_planpruefer.", liest=True)
-def planpruefung_lesen(planung_id: str):
+               "pruefer_nicht_unabhaengig, nur_planpruefer. S-1673: Eine Antwort hat höchstens 40.000 Zeichen. Passt das Paket, kommt es ganz; sonst als "
+               "{seite, seiten, teile: [{pfad, wert}], naechste_seite}, planung, plan_hash und eingabe_sha256 auf jeder Seite; `seite` (ab 1) ruft eine ab "
+               "(seite_ungueltig, seite_ausserhalb). `pruefung_abgeben` verlangt, dass derselbe Lauf jede Seite gelesen hat.")
+def planpruefung_lesen(planung_id: str, seite: int = 0):
     import planpruefung  # spät: planpruefung importiert dieses Modul in seinen Funktionen
     m = kern.modell()
     wer = kern.ich(m)
+    # S-1673: kein `liest=True` mehr, der Lesestand wird geschrieben (Probe und Arten nur zum Lesen verweigern). Geschrieben wird nach dem Lesen, kurz.
     with kern.lesen() as db:
-        return planpruefung.auftrag_lesen(db, planung_id, wer["id"], m)
+        antwort, nr, inhalt = planpruefung.auftrag_seite(planpruefung.auftrag_lesen(db, planung_id, wer["id"], m), seite)
+    with kern.transaktion() as db:
+        planpruefung.gelesen_merken(db, wer["id"], planung_id, inhalt, nr)
+        kern.nachweis("backlog.planpruefung_lesen", {"planung": planung_id, "plan_hash": antwort["plan_hash"], "eingabe_sha256": antwort["eingabe_sha256"],
+                                                     "seite": nr, "weg": "werkzeug"}, db=db)
+    return antwort
 
 
 @kern.werkzeug("Bericht des Planprüfers zum offenen Planantrag abgeben (S-485, G-31, k7-Bericht): ergebnis {planung, plan_hash, urteil, befunde}, je Befund "
-               "regel, kennung, text, schwere und zitat; eingabe_sha256 aus `planpruefung_lesen`. Einmal je Plan-Hash und Eingabepaket. Der Bericht lehnt nichts "
+               "regel, kennung, text, schwere und zitat; eingabe_sha256 aus `planpruefung_lesen`. Gibt das Paket eine Frage nicht her, trägt der Befund dazu das "
+               "Feld nicht_pruefbar: true, nicht nur einen Freitext. Einmal je Plan-Hash und Eingabepaket. Der Bericht lehnt nichts "
                "ab und erteilt nichts; er steht in der Vorlage und am Impuls des Ablehnenden. Verweigert planpruefer_werkzeug_aus, solange der Gründer das "
                "Werkzeug nicht eingeschaltet hat, vor jeder anderen Prüfung; sonst wie das Verb (planpruefer_ausgeschaltet, planung_nicht_beantragt, "
-               "pruefer_nicht_unabhaengig, nur_planpruefer, pruefung_eingabe_abweichend, pruefung_bereits_da und die Weigerungen des Berichts).")
+               "pruefer_nicht_unabhaengig, nur_planpruefer, pruefung_eingabe_abweichend, pruefung_bereits_da und die Weigerungen des Berichts). S-1673: "
+               "zuletzt seiten_ungelesen mit fehlende_seiten, solange dieser Lauf nicht jede Seite aus `planpruefung_lesen` gelesen hat.")
+@detail.ohne_zitat
 def pruefung_abgeben(planung_id: str, eingabe_sha256: str, ergebnis: dict):
     import planpruefung  # spät, wie oben
     m = kern.modell()
@@ -4686,6 +4813,34 @@ def pruefung_abgeben(planung_id: str, eingabe_sha256: str, ergebnis: dict):
     return antwort
 
 
+@kern.werkzeug("Probelauf des Planprüfers stellen (S-1676), nur eine Identität der Prüfzelle, weder an V3 beteiligt noch als Planprüfer benannt: "
+               "planinhalt_fehler (Objekt) mit fünf eingebauten Fehlern, fehler (fünf Kennungen, je eine im Fehlerplan) und planinhalt_sauber. Liefert zwei "
+               "Paketkennungen PPP-n für `planpruefung_lesen`. Verweigert planpruefer_werkzeug_aus vor jeder anderen Prüfung, sonst nur_pruefzelle, "
+               "waehler_an_v3_beteiligt, v3_beteiligte_unklar, waehler_als_planpruefer_vorgesehen, probelauf_material_ungueltig. Das Material der Vorprobe nie verwenden.")
+@detail.ohne_zitat
+def probelauf_material(planinhalt_fehler: dict, fehler: list, planinhalt_sauber: dict):
+    import planpruefung  # spät, wie oben
+    wer = kern.ich(kern.modell())
+    with kern.transaktion() as db:
+        antwort = planpruefung.probelauf_material_buchen(db, planinhalt_fehler, fehler, planinhalt_sauber, wer)  # dort steht planung.probelauf_material
+        kern.nachweis("backlog.probelauf_material", {"probe": antwort["probe"], "weg": "werkzeug"}, db=db)
+    return antwort
+
+
+@kern.werkzeug("Die drei Rohberichte eines Probelaufs einreichen (S-1676), nur der Architekt: probe PPR-n, berichte die drei Kennungen PPB-n (zwei zum "
+               "Fehlerplan, einer zum sauberen). Die Plattform rechnet das Ergebnis; einschalten kann danach nur der Gründer. Verweigert "
+               "planpruefer_werkzeug_aus vor jeder anderen Prüfung, sonst nur_architekt, probelauf_unbekannt, probelauf_schon_gebucht, "
+               "probelauf_berichte_unvollstaendig, probelauf_gepruefter_bucht_nie, waehler_als_planpruefer_vorgesehen, nur_planpruefer, probelauf_veraltet, probelauf_loesung_fehlt.")
+@detail.ohne_zitat
+def probelauf_buchen(probe: str, berichte: list):
+    import planpruefung  # spät, wie oben
+    wer = kern.ich(kern.modell())
+    with kern.transaktion() as db:
+        antwort = planpruefung.probelauf_buchen_db(db, probe, berichte, wer)  # dort steht planpruefer.probelauf_gebucht
+        kern.nachweis("backlog.probelauf_buchen", {"probe": probe, "ergebnis": antwort["ergebnis"], "weg": "werkzeug"}, db=db)
+    return antwort
+
+
 # S-691, Nachbesserung 3 (Befunde 1 und 2): der Agentenweg des Planprüfers zum Bericht nach k6, hinter denselben Schaltern des Gründers wie S-485
 # (`planpruefung.werkzeug_frei`) und S-691 (`planpruefung.k6_schalter`), ausgeliefert beide aus. Kein neuer Schalter, keine neue Identität.
 @kern.werkzeug("Auftrag, Checkliste und Eingabepaket des Planprüfers zu einem offenen Antrag auf ein geändertes Kriterium an einer freigegebenen Planung "
@@ -4693,26 +4848,33 @@ def pruefung_abgeben(planung_id: str, eingabe_sha256: str, ergebnis: dict):
                "das Lesen steht in der Kette. "
                "Nur die vom Gründer benannte Identität des Planprüfers, unabhängig von der Planung. Verweigert planpruefer_werkzeug_aus, solange der Gründer "
                "das Werkzeug nicht eingeschaltet hat, vor jeder anderen Prüfung; sonst k6_aus, antrag_unbekannt, antrag_entschieden, planpruefer_ausgeschaltet, "
-               "planung_nicht_freigegeben, pruefer_nicht_unabhaengig, nur_planpruefer.")
-def planpruefung_kriterium_lesen(antrag_id: str):
+               "planung_nicht_freigegeben, pruefer_nicht_unabhaengig, nur_planpruefer. S-1674: Eine Antwort hat höchstens 40.000 Zeichen. Passt das "
+               "Paket, kommt es ganz; sonst als {seite, seiten, teile: [{pfad, wert}], naechste_seite}, antrag, planung, die Plan-Hashes und eingabe_sha256 "
+               "auf jeder Seite; `seite` (ab 1) ruft eine ab (seite_ungueltig, seite_ausserhalb). `pruefung_kriterium_abgeben` verlangt, dass derselbe Lauf "
+               "jede Seite gelesen hat.")
+def planpruefung_kriterium_lesen(antrag_id: str, seite: int = 0):
     import planpruefung  # spät, wie oben
     m = kern.modell()
     wer = kern.ich(m)
     # Kein `liest=True`: Die Vorschau des Stands nach der Änderung schreibt in einem Sicherungspunkt und rollt ihn zurück (`stand_nach_aenderung`), braucht
     # also eine Transaktion. Darum gilt das Werkzeug als schreibend (Probe, Arten nur zum Lesen) und hinterlässt einen Eintrag, wer welches Paket gelesen hat.
     with kern.transaktion() as db:
-        antwort = planpruefung.kriterium_auftrag_lesen(db, antrag_id, wer["id"], m)
+        antwort, nr, inhalt = planpruefung.auftrag_seite(planpruefung.kriterium_auftrag_lesen(db, antrag_id, wer["id"], m), seite)
+        planpruefung.gelesen_merken(db, wer["id"], antwort["planung"], inhalt, nr)
         kern.nachweis("backlog.planpruefung_kriterium_lesen", {"antrag": antrag_id, "planung": antwort["planung"], "plan_hash": antwort["plan_hash"],
-                                                               "eingabe_sha256": antwort["eingabe_sha256"], "weg": "werkzeug"}, db=db)
+                                                               "eingabe_sha256": antwort["eingabe_sha256"], "seite": nr, "weg": "werkzeug"}, db=db)
     return antwort
 
 
 @kern.werkzeug("Bericht des Planprüfers zu einem offenen Antrag auf ein geändertes Kriterium an einer freigegebenen Planung abgeben (S-691, Z36-k6): ergebnis "
                "{planung, plan_hash, urteil, befunde} zum Plan-Hash nach der Änderung, je Befund regel, kennung, text, schwere und zitat; eingabe_sha256 aus "
-               "`planpruefung_kriterium_lesen`. Einmal je Plan-Hash und Eingabepaket. Der Bericht erteilt nichts; erteilen kann danach nur der Architekt mit "
+               "`planpruefung_kriterium_lesen`. Gibt das Paket eine Frage nicht her, trägt der Befund dazu das Feld nicht_pruefbar: true, nicht nur einen "
+               "Freitext. Einmal je Plan-Hash und Eingabepaket. Der Bericht erteilt nichts; erteilen kann danach nur der Architekt mit "
                "Zustimmung des E-PO. Verweigert planpruefer_werkzeug_aus, solange der Gründer das Werkzeug nicht eingeschaltet hat, vor jeder anderen Prüfung; "
                "sonst wie das Verb (k6_aus, antrag_unbekannt, antrag_entschieden, planpruefer_ausgeschaltet, planung_nicht_freigegeben, "
-               "pruefer_nicht_unabhaengig, nur_planpruefer, pruefung_eingabe_abweichend, pruefung_bereits_da und die Weigerungen des Berichts).")
+               "pruefer_nicht_unabhaengig, nur_planpruefer, pruefung_eingabe_abweichend, pruefung_bereits_da und die Weigerungen des Berichts). S-1674: "
+               "zuletzt seiten_ungelesen mit fehlende_seiten, solange dieser Lauf nicht jede Seite aus `planpruefung_kriterium_lesen` gelesen hat.")
+@detail.ohne_zitat
 def pruefung_kriterium_abgeben(antrag_id: str, eingabe_sha256: str, ergebnis: dict):
     import planpruefung  # spät, wie oben
     m = kern.modell()
@@ -4748,6 +4910,7 @@ def ruecknahme_frei(db=None):
                "eingeschaltet hat, vor jeder anderen Prüfung; sonst wie das Verb (nur_e_po, planpruefer_ausgeschaltet, planung_nicht_in_phase_einheiten, "
                "einheit_nicht_in_planung, pflichtfeld_leer, text_zu_lang:grund, kriterium_ungueltig, kriterium_nicht_in_planung, kriterium_unbekannt, "
                "bereits_zurueckgestellt, kriterium_gedeckt).")
+@detail.ohne_zitat
 def zurueckstellung_vormerken(planung_id: str, kriterium: str, grund: str):
     import planpruefung  # spät, wie oben
     m = kern.modell()
@@ -4760,16 +4923,17 @@ def zurueckstellung_vormerken(planung_id: str, kriterium: str, grund: str):
     return antwort
 
 # E1 a/b (Startvorlage 0.19.0, Entscheidung des Gründers 04.12., fail-closed): Werkzeuge, die nicht auf der Positivliste stehen, kommen nicht ins Angebot.
-# `planung.story_schneiden` bleibt Funktion mit derselben Prüfung und Wirkung, ist aber kein MCP-Werkzeug; ein Werkzeug kommt erst zurück, wenn der Gründer es
-# dort einträgt und es hier wieder steht. RS-36 (Entscheidung Gruender 09.12., F5): Die drei Werkzeuge zum Verwerfen aus S-510 stehen wieder auf der Liste und hier;
+# `planung.story_schneiden` bleibt Funktion mit derselben Prüfung und Wirkung. Das Werkzeug dieses Namens (S-1670, A-973, `planung.story_neu_schneiden`) braucht
+# die Zustimmung des E-PO und wird nur mit eigenem, ausgeliefert ausgeschaltetem Schalter angeboten. RS-36 (Entscheidung des Gründers 09.12., F5): Die drei Werkzeuge zum Verwerfen aus S-510 stehen wieder auf der Liste und hier;
 # wirken können sie nur mit dem Schalter `story_verwerfen`. S-529 (Eintrag 098, auf Gruenders „ich folge deinen Empfehlungen“ vom 10.12.): ebenso
 # `mangel_verschieben` und `mangel_zustimmen`, wirksam nur mit dem Schalter MANGEL_SCHALTER. S-484 (Eintrag 102): ebenso `zurueckstellung_vormerken` des
 # E-PO, wirksam nur mit dem Schalter VORMERKEN_SCHALTER.
 # Checked by: tests/test_e1ab_befund_werkzeuge.py, tests/test_b_k5_messregeln.py (MangelWerkzeuge), tests/test_s484_vormerken_werkzeug.py.
 
-WERKZEUGE = [adhoc_abschliessen, konsequenz_impuls_geben, planpruefung_lesen, pruefung_abgeben, planpruefung_kriterium_lesen, pruefung_kriterium_abgeben, zurueckstellung_vormerken, eintrag_anlegen, eintrag_aendern, kriterium_setzen, kriterium_traegt, kriterium_aendern_beantragen, kriterium_zustimmen, kriterium_ablehnen, verwerfen_beantragen, verwerfen_bestaetigen, verwerfen_ablehnen, mangel_verschieben, mangel_zustimmen, bereit_setzen, release_kennzeichnen, ziehen, arbeitsbaum_anlegen, vorschlag_arbeitsbaum, bericht_abgeben, team_pruefung, aussen_pruefung, abnehmen, zurueckgeben, befund, nacharbeit_erledigen, liste, lesen,
+WERKZEUGE = [adhoc_abschliessen, *_wenn_gelistet(adhoc_ersetzen), konsequenz_impuls_geben, planpruefung_lesen, pruefung_abgeben, planpruefung_kriterium_lesen, pruefung_kriterium_abgeben, probelauf_material, probelauf_buchen, zurueckstellung_vormerken, eintrag_anlegen, eintrag_aendern, kriterium_setzen, kriterium_traegt, kriterium_aendern_beantragen, kriterium_zustimmen, kriterium_ablehnen, verwerfen_beantragen, verwerfen_bestaetigen, verwerfen_ablehnen, mangel_verschieben, mangel_zustimmen, bereit_setzen, release_kennzeichnen, ziehen, arbeitsbaum_anlegen, vorschlag_arbeitsbaum, bericht_abgeben, team_pruefung, aussen_pruefung, abnehmen, zurueckgeben, befund, nacharbeit_erledigen, liste, lesen,
              fortsetzen, story_besetzen, *planung.WERKZEUGE, *fachreview.WERKZEUGE, *aussen.WERKZEUGE, *messlauf.WERKZEUGE, *werkstatt.WERKZEUGE, *firmenwissen.WERKZEUGE, *invarianten.WERKZEUGE,
-             entscheidungspflicht.schritt_entscheidung_buchen]  # S-643: Buchungsweg der Claim-Inhaber
+             entscheidungspflicht.schritt_entscheidung_buchen,  # S-643: Buchungsweg der Claim-Inhaber
+             dienstleister.teilauftrag_anlegen]  # S-1500: nur E-PO, ausgeschaltet bis zum Schalter des Gründers
 
 
 # --- Wege für Menschen und Freigabe (kein MCP) ---------------------------
@@ -5182,6 +5346,314 @@ def extern_abnehmen_liste(mensch, kennungen, ref, grund):
     return ergebnisse_
 
 
+# --- S-1728: eine Einzelstory nach der Abnahme ihres Bündels schließen -----------------------------------------------------------------------------------
+# Recht (Antwort des Gründers 28.12.2026): nur der T-PO der Einzelstory, nur für eine Story, die nachweislich in einem abgenommenen Bündel steckt. Schalter
+# BUENDEL_SCHALTER, ausgeliefert aus. Ohne neuen Messlauf: Alle Belege hängen am abgenommenen Commit des Bündels, jeder fehlende hat seine eigene Weigerung.
+# Welche Stories enthalten sind, steht nur im strukturierten Ergebnis eines Fachreviews des Bündels: `befunde` ist als Ganzes JSON
+# {"enthaltene_stories": [{"story": "S-n", "kriterien": [{"schluessel": "k1", "version": 1, "fundstelle": "…", "urteil": "erfuellt"}]}]}.
+# Freitext, `eingang` und eine bloße Erwähnung zählen nicht. Checked by: tests/test_buendel_schliessen.py.
+BUENDEL_EREIGNIS = "buendel_schliessen"
+BUENDEL_VON = ('in_arbeit', 'geprueft_team', 'geprueft_aussen')  # ohne wartet_mensch: das löst nur der Gründer
+BUENDEL_URTEILE = ("erfuellt", "nicht_erfuellt", "offen")
+BUENDEL_EIGENE_ROLLEN = ("T-PO", "Architekt", "Gruender")
+
+
+def _buendel_vorfahr(produkt, vorfahr, nachfahr):
+    """Steckt `vorfahr` in `nachfahr`? Ohne Ersatzobjekte; jeder git-Fehler zählt als nein."""
+    return integration._git(integration._repo(produkt), *integration.OHNE_ERSATZ, "merge-base", "--is-ancestor", vorfahr, nachfahr).returncode == 0
+
+
+def _buendel_zweig_kopf(produkt, story):
+    """Der Kopf von story/<story> im Produkt, "" ohne Zweig."""
+    antwort = integration._git(integration._repo(produkt), *integration.OHNE_ERSATZ, "rev-parse", "--verify", "-q", f"refs/heads/story/{story}")
+    return antwort.stdout.strip() if antwort.returncode == 0 else ""
+
+
+def _buendel_neue_commits(story, stand):
+    """Produkte, deren Zweig story/<story> nicht auf dem berichteten Commit steht. Alle Produkte zählen: Ohne Bericht (`integration.abweichung`:
+    nicht_berichtet) ist ein Zweig nur unschädlich, wenn er schon im Hauptzweig steckt."""
+    neu = []
+    for repo in sorted((kern.home() / "produkte").iterdir()):
+        kopf = _buendel_zweig_kopf(repo.name, story) if (repo / ".git").exists() else ""
+        if not kopf or kopf == stand.get(repo.name):
+            continue
+        zweig = integration.hauptzweig(repo.name)
+        if repo.name in stand or not zweig or not _buendel_vorfahr(repo.name, kopf, f"refs/heads/{zweig}"):
+            neu.append(repo.name)
+    return neu
+
+
+def _buendel_enthaltene(db, buendel, staende, nennungen):
+    """Die Stories, deren Autoren das Bündel nicht prüfen: alle, die ein Fachreview nennt, und jede, deren berichteter Commit im abgenommenen Commit steckt und
+    die noch offen oder über dieses Bündel geschlossen ist. So greift die Sperre auch, wenn der Prüfer seine eigene Story weglässt."""
+    enthalten = set().union(*(set(s) for _, s in nennungen))
+    for z in db.execute("SELECT s.story, s.produkt, s.commit_hash FROM berichtsstaende s JOIN eintraege e ON e.id = s.story AND e.runde = s.runde "
+                        "WHERE s.story != ? AND (e.status NOT IN ('abgenommen', 'verworfen') "
+                        "OR EXISTS (SELECT 1 FROM kriterium_ergebnisse k WHERE k.eintrag = e.id AND k.bezug = ?))",
+                        (buendel["id"], buendel["id"])).fetchall():
+        if z["story"] not in enthalten and z["produkt"] in staende and _buendel_vorfahr(z["produkt"], z["commit_hash"], staende[z["produkt"]]):
+            enthalten.add(z["story"])
+    return enthalten
+
+
+def _buendel_mitwirkende(db, story):
+    """Wer zur Story berichtet, sie gezogen oder den Claim hat: dieselbe Regel wie für den Prüfer der Story (`fachreview.ausgeschlossen`)."""
+    zeile = db.execute("SELECT id, claim_agent FROM eintraege WHERE id = ?", (story,)).fetchone()
+    return fachreview.ausgeschlossen(db, zeile or {"id": story, "claim_agent": None})
+
+
+def _buendel_rolle(k):
+    """Wer das Kriterium misst. Zuerst `kern.misst_aussen` (Feld oder Text), wie bei `abnehmen`; ohne Angabe der T-PO bei Abnahmenotiz, urteil und zahl."""
+    rolle = kern.misst_aussen(k) or k["misst"] or ("T-PO" if k["ort"] == "abnahmenotiz" or k["pruefart"] in T_PO_PRUEFARTEN else "")
+    return "Gruender" if k["ort"] == "aussenschritt" and rolle not in BUENDEL_EIGENE_ROLLEN else rolle
+
+
+def _buendel_nennungen(db, buendel, staende):
+    """[(Fachreview-Zeile, {story: {schluessel: Angabe}})] der ok-Reviews der Runde des Bündels, deren Commit im abgenommenen Commit steckt, älteste zuerst.
+    Ein Ergebnis, das nicht genau die Form hat, nennt nichts (fail-closed). Nennt es eine Story oder eines ihrer Kriterien doppelt, steht dort None
+    statt der Angaben: Sonst verdeckte die zweite Angabe die erste, auch ein nicht_erfuellt. Die anderen Stories bleiben schließbar (k3)."""
+    gefunden = []
+    for z in db.execute("SELECT * FROM fachreviews WHERE story = ? AND runde = ? AND ergebnis = 'ok' ORDER BY rowid", (buendel["id"], buendel["runde"])):
+        if z["produkt"] not in staende or not _buendel_vorfahr(z["produkt"], z["commit_hash"], staende[z["produkt"]]):
+            continue
+        try:
+            liste = json.loads(z["befunde"])["enthaltene_stories"]
+            stories = {}
+            for s in liste:
+                angaben = {k["schluessel"]: k for k in s["kriterien"]}
+                stories[s["story"]] = None if s["story"] in stories or len(angaben) != len(s["kriterien"]) else angaben
+        except (ValueError, KeyError, TypeError):
+            continue
+        gefunden.append((z, stories))
+    return gefunden
+
+
+def _buendel_belege(db, m, buendel):
+    """k1: die Belege am Bündel. Liefert {produkt: commit} des abgenommenen Stands."""
+    if buendel["ebene"] != "story" or buendel["status"] != "abgenommen":
+        raise kern.Verweigert("buendel_nicht_abgenommen", buendel=buendel["id"], status=buendel["status"])
+    staende = integration.berichtet(db, buendel)
+    fehlt = sorted(p for p, c in staende.items()
+                   if not integration.hauptzweig(p) or not _buendel_vorfahr(p, c, f"refs/heads/{integration.hauptzweig(p)}"))
+    if not staende or fehlt:
+        raise kern.Verweigert("buendel_nicht_im_hauptzweig", buendel=buendel["id"], produkte=fehlt)
+    for produkt, commit in sorted(staende.items()):
+        for pid in messlauf.pflicht_am_buendel(m, produkt):
+            lauf = messlauf._voll_gemessen(db, produkt, commit, pid)  # nur voll, selbst gemessen, ohne Auswahl
+            if lauf is None or lauf["zustand"] != "gruen":
+                raise kern.Verweigert("buendel_messung_fehlt", buendel=buendel["id"], produkt=produkt, commit=commit, pruefung=pid)
+            zeile = db.execute("SELECT befund FROM messlaeufe WHERE id = ?", (lauf["id"],)).fetchone()
+            try:
+                uebersprungen = json.loads(zeile["befund"])["uebersprungen"]
+            except (ValueError, KeyError, TypeError):
+                uebersprungen = None
+            if uebersprungen != 0:
+                raise kern.Verweigert("buendel_messung_uebersprungen", buendel=buendel["id"], messlauf=lauf["id"], pruefung=pid, uebersprungen=uebersprungen)
+    for stufe, grund in (("team", "buendel_teampruefung_fehlt"), ("aussen", "buendel_aussenpruefung_fehlt")):
+        if not db.execute("SELECT 1 FROM pruefungen WHERE eintrag = ? AND runde = ? AND stufe = ?", (buendel["id"], buendel["runde"], stufe)).fetchone():
+            raise kern.Verweigert(grund, buendel=buendel["id"])
+    return staende
+
+
+def _buendel_einzelstory(db, eintrag, wer, staende, buendel, baeume):
+    """k2: Die Einzelstory ist unverändert im Bündel und an ihr ist nichts offen. Liefert ihren berichteten Stand."""
+    bericht = db.execute("SELECT runde, ts FROM berichte WHERE eintrag = ? AND fertig = 1 ORDER BY rowid DESC LIMIT 1", (eintrag["id"],)).fetchone()
+    if bericht is None:
+        raise kern.Verweigert("bericht_fehlt", id=eintrag["id"])
+    if bericht["runde"] != eintrag["runde"]:
+        raise kern.Verweigert("bericht_alte_runde", id=eintrag["id"], bericht_runde=bericht["runde"], runde=eintrag["runde"])
+    if eintrag["status"] not in BUENDEL_VON:
+        raise kern.Verweigert("status_falsch", status=eintrag["status"], erlaubt=list(BUENDEL_VON))
+    stand = integration.berichtet(db, eintrag)
+    neu = _buendel_neue_commits(eintrag["id"], stand)
+    if neu:
+        raise kern.Verweigert("neuer_commit", id=eintrag["id"], produkte=neu)
+    # wie `_stand_pruefen`; ein geräumter Arbeitsbaum hält nicht an, der berichtete Commit wird unten am Bündel geprüft
+    unterschiede = [u for u in integration.abweichung(db, eintrag, baeume) if not u.endswith(":arbeitsbaum_fehlt")]
+    if unterschiede:
+        raise kern.Verweigert("stand_geaendert", id=eintrag["id"], unterschiede=unterschiede)
+    draussen = sorted(p for p, c in stand.items() if p not in staende or not _buendel_vorfahr(p, c, staende[p]))
+    if not stand or draussen:
+        raise kern.Verweigert("commit_nicht_im_buendel", id=eintrag["id"], buendel=buendel, produkte=draussen)
+    spaeter = [k["schluessel"] for k in _kriterien_aktuell(db, eintrag["id"]) if k["ts"] > bericht["ts"]]
+    if spaeter:
+        raise kern.Verweigert("kriterium_fassung_geaendert", id=eintrag["id"], kriterien=spaeter)
+    if eintrag["claim_agent"] and eintrag["claim_ablauf"] and kern.zeit_lesen(eintrag["claim_ablauf"]) > kern.jetzt():
+        raise kern.Verweigert("claim_lebt", id=eintrag["id"], agent=eintrag["claim_agent"], bis=eintrag["claim_ablauf"])
+    lauf = db.execute("SELECT agent, run FROM sperren WHERE gegenstand = ? AND ablauf > ? AND agent != ?", (eintrag["id"], kern.jetzt_iso(), wer["id"])).fetchone()
+    if lauf:
+        raise kern.Verweigert("laeuft", id=eintrag["id"], agent=lauf["agent"], run=lauf["run"])
+    messung = messlauf.offen_an(db, eintrag["id"])
+    if messung:
+        raise kern.Verweigert("messlauf_offen", id=messung)
+    _kein_einwand(db, eintrag)
+    _kein_antrag_offen(db, eintrag["id"])
+    antrag = db.execute("SELECT id FROM verwerf_antraege WHERE eintrag = ? AND status = 'offen'", (eintrag["id"],)).fetchone()
+    if antrag:
+        raise kern.Verweigert("verwerf_antrag_offen", id=eintrag["id"], antrag=antrag["id"])
+    schritt = aussen.offen_an(db, eintrag["id"])
+    if schritt:
+        raise kern.Verweigert("aussenschritt_offen", aussenschritt=schritt)
+    vorgaengerinnen = planung.vorgaenger_offen(db, eintrag["id"])
+    if vorgaengerinnen:
+        raise kern.Verweigert("vorgaenger_offen", vorgaengerinnen=vorgaengerinnen)
+    _kante_haelt(db, eintrag)
+    if mergequeue.ist_release(db, eintrag):  # S-1741: die Gegenmessung (S-1312) am Commit des Bündels, nur lesend
+        offen = messlauf.release_gegenmessung_am_commit(db, staende)
+        if offen:
+            raise kern.Verweigert(messlauf.RELEASE_PFLICHT, offen=offen,
+                                  ersatz="Am Commit des Bündels ist die Gegenmessung offen oder abweichend. Schließe nach ihrem Ende (`messlaeufe`), "
+                                         "sonst nimm die Story auf dem gewöhnlichen Weg ab.")
+    return stand
+
+
+def _buendel_urteile(db, eintrag, buendel, staende, messungen):
+    """k3: je aktuellem Kriterium der Einzelstory (Kriterium, Status, Beleg, Wert, eigene Messung). Verweigert, was nicht erfüllt, nicht einzeln beurteilt
+    oder ohne das eigene Ergebnis von T-PO, Architekt oder Gruender ist."""
+    alle = _buendel_nennungen(db, buendel, staende)
+    nennungen = [(z, s) for z, s in alle if eintrag["id"] in s]
+    if not nennungen:
+        raise kern.Verweigert("buendel_nennt_story_nicht", id=eintrag["id"], buendel=buendel["id"],
+                              ersatz="Das Fachreview des Bündels nennt sie in `befunde` als JSON unter enthaltene_stories.")
+    doppelt = [z["id"] for z, s in nennungen if s[eintrag["id"]] is None]
+    if doppelt:
+        raise kern.Verweigert("buendel_nennung_doppelt", id=eintrag["id"], buendel=buendel["id"], fachreviews=doppelt)
+    review, stories = nennungen[-1]
+    fremd = sorted(s for s in _buendel_enthaltene(db, buendel, staende, alle) if review["agent"] in _buendel_mitwirkende(db, s))
+    if fremd or review["agent"] in _buendel_mitwirkende(db, buendel["id"]):
+        raise kern.Verweigert("fachreview_von_autor", fachreview=review["id"], agent=review["agent"], stories=fremd)
+    angaben = stories[eintrag["id"]]
+    # jedes Review zählt, nicht nur das jüngste
+    abgelehnt = {name for _, s in nennungen for name, a in s[eintrag["id"]].items() if a.get("urteil") == "nicht_erfuellt"}
+    bisher = ergebnisse_mit_sperre(db, eintrag["id"])  # wie `abnehmen`: ein nicht abgelöstes nicht_erfuellt sperrt
+    architekt = {k["schluessel"] for k in _architekt_offen(db, eintrag)}
+    messungen = messungen or {}
+    urteile, gemessen, fehlt = [], set(), []
+    for k in _kriterien_aktuell(db, eintrag["id"]):
+        name, muss = k["schluessel"], k["stufe"] not in ("soll", "kann")
+        angabe = angaben.get(name)
+        if angabe is None and muss:
+            raise kern.Verweigert("muss_nicht_beurteilt", id=eintrag["id"], kriterium=name)
+        if angabe is not None:
+            if angabe.get("version") != k["version"]:
+                raise kern.Verweigert("kriterium_fassung_geaendert", id=eintrag["id"], kriterien=[name])
+            if angabe.get("urteil") not in BUENDEL_URTEILE or not str(angabe.get("fundstelle") or "").strip():
+                raise kern.Verweigert("urteil_unvollstaendig", id=eintrag["id"], kriterium=name)
+        urteil = angabe["urteil"] if angabe else bisher[name]["status"]
+        if name in abgelehnt or "nicht_erfuellt" in (urteil, bisher[name]["status"]) or (muss and urteil != "erfuellt"):
+            raise kern.Verweigert("kriterium_nicht_erfuellt", id=eintrag["id"], kriterium=name)
+        rolle = _buendel_rolle(k)
+        eigen = messungen.get(name) if rolle == "T-PO" else None
+        if eigen is not None:
+            if (not isinstance(eigen, dict) or eigen.get("status") != "erfuellt" or not str(eigen.get("beleg") or "").strip()
+                    or (k["pruefart"] == "zahl" and not str(eigen.get("wert") or "").strip())):
+                raise kern.Verweigert("messung_ungueltig", id=eintrag["id"], kriterium=name)
+            gemessen.add(name)
+            urteile.append((k, "erfuellt", str(eigen["beleg"]), str(eigen.get("wert") or ""), review))
+            continue
+        stelle = angabe["fundstelle"] if angabe else bisher[name]["beleg"]
+        if rolle in BUENDEL_EIGENE_ROLLEN:  # auch bei soll und kann; für Architekt und Gründer zählt nur ihre Messung, wie in `abnahme_lage`
+            if (bisher[name]["status"] != "erfuellt" or name in architekt
+                    or (rolle != "T-PO" and bisher[name]["quelle"] not in ("messung", "aussenschritt"))):
+                fehlt.append((rolle == "T-PO", name, rolle))  # erst alle Kriterien ansehen: ein nicht_erfuellt geht vor
+                continue
+            urteil, stelle = "erfuellt", f"{stelle}; eigenes Ergebnis {bisher[name]['ergebnis']} ({rolle})"  # das eigene Ergebnis bleibt nachvollziehbar
+        urteile.append((k, urteil, str(stelle), bisher[name]["wert"], review))
+    if fehlt:  # Architekt und Gründer vor dem T-PO, der mit dem Aufruf selbst misst
+        _, name, rolle = min(fehlt)
+        raise kern.Verweigert("eigenes_ergebnis_fehlt", id=eintrag["id"], kriterium=name, misst=rolle, alle=[n for _, n, _ in sorted(fehlt)])
+    fremde = sorted(set(messungen) - gemessen)
+    if fremde:
+        raise kern.Verweigert("messung_nicht_offen", kriterien=fremde)
+    return urteile
+
+
+BUENDEL_WARTET = ("claim_lebt", "laeuft", "messlauf_offen", "aussenschritt_offen", "vorgaenger_offen",
+                  "kriterium_antrag_offen", "verwerf_antrag_offen")  # vergeht von selbst oder durch andere
+
+
+def buendel_weg(db, eintrag, baeume, m):
+    """S-1728: Steckt die fertig berichtete Einzelstory schon in einem abgenommenen Bündel, das sie einzeln beurteilt? Dann schließt sie der T-PO mit
+    `buendel_schliessen`; der Takt arbeitet sie nicht ein, gibt sie nicht zurück und misst sie nicht neu, und sie reserviert keinen Hauptzweig. Sonst bekäme
+    ihr Zweig einen neuen Commit und sie wäre nicht mehr zu schließen. Liefert (bündel, "") für den Weckruf des T-PO, (bündel, grund), solange etwas anderes
+    noch wartet, und None für den gewöhnlichen Weg: Schalter aus, kein solches Bündel, Belege fehlen, Stand oder Kriterien geändert, etwas nicht erfüllt, der
+    T-PO ist selbst Autor, oder ein Ergebnis von Architekt oder Gründer fehlt ohne offenen Schritt (den legt erst die Außenprüfung an)."""
+    if not schalter_an(BUENDEL_SCHALTER) or not eintrag["bericht_fertig"] or eintrag["status"] not in BUENDEL_VON:
+        return None
+    pakete = db.execute("SELECT * FROM eintraege e WHERE e.ebene = 'story' AND e.status = 'abgenommen' AND e.id != ? AND EXISTS (SELECT 1 FROM fachreviews f "
+                        "WHERE f.story = e.id AND f.runde = e.runde AND f.ergebnis = 'ok' AND instr(f.befunde, 'enthaltene_stories') AND instr(f.befunde, ?)) "
+                        "ORDER BY e.rowid DESC", (eintrag["id"], json.dumps(eintrag["id"]))).fetchall()
+    po = m["teams"][eintrag["team"]]["po_agent"]
+    for paket in pakete:
+        if po in _autoren(db, eintrag["id"]) | _autoren(db, paket["id"]):
+            continue
+        wartet = ""
+        try:
+            staende = _buendel_belege(db, m, paket)
+            try:
+                _buendel_einzelstory(db, eintrag, {"id": po}, staende, paket["id"], baeume)
+            except kern.Verweigert as fehler:
+                laeuft = fehler.grund == messlauf.RELEASE_PFLICHT and all(o["stand"] == "offen" for o in fehler.daten["offen"])  # S-1741
+                if fehler.grund not in BUENDEL_WARTET and not laeuft:
+                    raise
+                wartet = fehler.grund
+            _buendel_urteile(db, eintrag, paket, staende, None)
+        except kern.Verweigert as fehler:
+            if fehler.grund != "eigenes_ergebnis_fehlt" or (fehler.daten["misst"] != "T-PO" and not wartet):  # der T-PO misst mit dem Aufruf selbst
+                continue
+        return paket["id"], wartet
+    return None
+
+
+@kern.werkzeug("S-1728: eine eigene Einzelstory als erledigt buchen, die nachweislich in einem abgenommenen Bündel steckt. Nur der T-PO der Einzelstory, ohne neuen "
+               "Messlauf. buendel: die Bündel-Story (abgenommen, im Hauptzweig, alle Pflicht-Suiten samt org-linux und org-linux-voll grün ohne Auswahl und "
+               "Übersprung, Team- und Außenprüfung). Ihr Fachreview nennt die enthaltenen Stories in befunde als JSON {enthaltene_stories: [{story, "
+               "kriterien: [{schluessel, version, fundstelle, urteil}]}]}. messungen: für Kriterien, die der T-PO misst, {schlüssel: {status, wert, beleg}}. "
+               "Ausgeschaltet, bis der Gründer buendel_schliessen einschaltet (buendel_schliessen_aus).")
+@detail.ohne_zitat
+def buendel_schliessen(eintrag_id: str, buendel: str, messungen: dict = None):
+    m = kern.modell()
+    wer = kern.ich(m)
+    if not schalter_an(BUENDEL_SCHALTER):
+        raise kern.Verweigert("buendel_schliessen_aus", schluessel=BUENDEL_SCHALTER, ersatz="./firma k9 schalten buendel_schliessen an (nur der Gründer)")
+    kern.pflicht(eintrag_id=eintrag_id, buendel=buendel)
+    baeume = prueflauf.koepfe(eintrag_id)  # Git außerhalb der Transaktion
+    with kern.transaktion() as db:
+        eintrag = _eintrag(db, eintrag_id)
+        if eintrag["ebene"] != "story":
+            raise kern.Verweigert("nur_stories")
+        if not kern.ist_team_po(wer["id"], eintrag["team"], m):
+            raise kern.Verweigert("nur_po_des_teams")
+        if eintrag_id == buendel:
+            raise kern.Verweigert("buendel_ist_die_story", id=eintrag_id)
+        paket = _eintrag(db, buendel)
+        if wer["id"] in _autoren(db, eintrag_id) | _autoren(db, buendel):
+            raise kern.Verweigert("ersteller_nimmt_nicht_ab")
+        staende = _buendel_belege(db, m, paket)
+        _buendel_einzelstory(db, eintrag, wer, staende, buendel, baeume)
+        urteile = _buendel_urteile(db, eintrag, paket, staende, messungen)
+        if messungen and not kern.messwerkzeug_erlaubt("T-PO", "abnehmen"):  # S-445: die Messung des T-PO ist Teil seiner Abnahme
+            raise kern.Verweigert("messwerkzeug_ausserhalb", misst="T-PO", werkzeug="abnehmen")
+        produkt, commit = ",".join(sorted(staende)), ",".join(staende[p] for p in sorted(staende))
+        kennungen = {}
+        for k, status, stelle, wert, review in urteile:
+            beleg = f"Bündel {buendel}, Commit {commit}, Fachreview {review['id']}: {stelle}"[:ergebnisse.TEXT_MAX]
+            kennungen[k["schluessel"]] = ergebnisse.ergebnis_schreiben(db, eintrag_id, k["schluessel"], status, "abnahme", beleg, wer["id"], wert=wert,
+                                                                       bezug=buendel, produkt=produkt, commit_hash=commit, version=k["version"])["id"]
+        vorher = eintrag["status"]
+        db.execute("UPDATE eintraege SET status = 'abgenommen', abgenommen_von = ?, geaendert = ? WHERE id = ?", (wer["id"], kern.jetzt_iso(), eintrag_id))
+        spur.uebergang(db, eintrag_id, vorher, "abgenommen", BUENDEL_EREIGNIS)
+        for tabelle in ("merge_warteschlange", "merge_reservierungen", "merge_kurz", "merge_release", "bericht_vormerkungen"):  # der Platz in der Warteschlange endet
+            db.execute(f"DELETE FROM {tabelle} WHERE story = ?", (eintrag_id,))
+        planung.nach_abnahme(db, eintrag_id)
+        kern.nachweis("backlog.buendel_schliessen", {"id": eintrag_id, "buendel": buendel, "commits": staende, "vorher": vorher, "ergebnisse": kennungen}, db=db)
+    geraeumt = werkstatt.raeumen([eintrag_id])
+    return {"id": eintrag_id, "status": "abgenommen", "buendel": buendel, "ergebnisse": kennungen, **({"arbeitsbaeume": geraeumt} if geraeumt else {})}
+
+
+WERKZEUGE = [*WERKZEUGE, buendel_schliessen]  # S-1728: nur der T-PO der Einzelstory, ausgeschaltet bis zum Schalter des Gründers
+
+
 # --- Eintrag 048: verwerfen, nur ein Mensch -------------------------------
 
 MARKEN_DES_TAKTS = ("budget:", "zielbudget:")  # hängen an Einheit und Ziel, nicht an einem Eintrag; der Takt räumt sie selbst
@@ -5413,7 +5885,8 @@ def _verwerfen(db, akteur, mensch, eintrag_id, grund, m, trotz_fortsetzung=False
     """Wirkung des Verwerfens in der offenen Transaktion, für drei Wege: `verwerfen_mensch`, die Ausführung einer Vormerkung im Takt (Block 8, dann mit
     `claim_frei`, `fortsetzungen_seit` und `vormerkung`; Akteur bleibt der Mensch der Vormerkung) und `verwerfen_bestaetigen` (S-510). Erst alle Prüfungen (`_verwerfen_pruefen`, ohne zu schreiben),
     dann die Wirkung, der Nachweis zuletzt; danach nur noch das Ende des Zielvorgangs mit eigenem Nachweis (`zielphase.nach_ende`, S-554). S-510: Mit `bestaetigung` ({antrag, ersatz, beantragt_von}) hat der E-PO den Antrag eines T-PO bestätigt; die Kette
-    trägt dann `backlog.verwerfen_bestaetigen` unter dem E-PO, nie die Art des Menschen. Offene Vormerkungen an jetzt verworfenen Einträgen sind überholt (`abgebrochen`, `bereits_verworfen`)."""
+    trägt dann `backlog.verwerfen_bestaetigen` unter dem E-PO, nie die Art des Menschen. S-1670: Beim Neuschnitt ruft `planung` mit `bestaetigung` und dazu
+    `zugestimmt_von` auf; `antrag` ist dann die Kennung D-n der Entscheidung des E-PO, die Kette steht unter dem T-PO und nennt den E-PO in `zugestimmt_von`. Offene Vormerkungen an jetzt verworfenen Einträgen sind überholt (`abgebrochen`, `bereits_verworfen`)."""
     p = pruefung or _verwerfen_pruefen(db, mensch, eintrag_id, trotz_fortsetzung=trotz_fortsetzung, fortsetzungen_seit=fortsetzungen_seit, claim_frei=claim_frei)
     eintrag, betroffen, bleiben, kennungen = p["eintrag"], p["betroffen"], p["bleiben"], p["kennungen"]
     platz = ",".join("?" * len(kennungen))

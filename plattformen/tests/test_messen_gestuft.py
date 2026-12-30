@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 from hilfe import PLATTFORMEN_ORDNER, schreibe_json
+from test_kernbudget import alle_plaetze, fehlen_plaetze
 from test_messlauf import MessTest, echte_daten, echte_organisation, modell_mit_messen
 
 import backlog
@@ -114,7 +115,8 @@ class GestuftTest(MessTest):
         def parallel(eintrag, *rest, **benannt):
             if benannt.get("auch_eine") and eintrag.get("prozesse", 1) <= 1:  # S-849 (BF-444): ein Prozess fällt auf den seriellen Lauf zurück, wie bisher
                 return None
-            return self.starts.start(threading.current_thread().name, eintrag["prozesse"], ["parallel", eintrag["id"]])
+            with alle_plaetze(eintrag["prozesse"]):  # S-1718
+                return self.starts.start(threading.current_thread().name, eintrag["prozesse"], ["parallel", eintrag["id"]])
 
         def yaml_lesen(texte):
             try:
@@ -151,9 +153,7 @@ class GestuftTest(MessTest):
             time.sleep(0.005)
 
     def wartende(self):
-        ordner = self.home / "laufzeit" / "kernbudget"
-        with kernbudget._gesperrt(ordner) as db:
-            return sum(not laeuft for _, _, laeuft in kernbudget._staende(ordner, db))
+        return fehlen_plaetze(self.home / "laufzeit" / "kernbudget")
 
     def starten(self, kennung):
         """Führt einen angeforderten Lauf aus wie der Takt: ML-n über `messlauf.ausfuehren`, ZL-n über `zustimmung.testlauf`."""

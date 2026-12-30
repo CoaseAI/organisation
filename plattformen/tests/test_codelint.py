@@ -36,6 +36,7 @@ FESTE_LISTE = {
     ("plattformen/bus.py", "erledigen", "abschluss", "sql"),
     ("plattformen/bus.py", "erledigen_mensch", "abschluss", "sql"),
     ("plattformen/bus.py", "mitteilung", "abschluss", "sql"),
+    ("plattformen/bus.py", "erledigte_meldungen_schliessen", "abschluss", "sql"),  # S-1742: Meldungen an den Gründer zu beendeten Vorgängen, mit MITWISSEN
     ("plattformen/sitzung.py", "_beitrag_buchen", "abschluss", "sql"),
     ("plattformen/nachweis.py", "entscheidung_pruefen", "abschluss", "sql"),
     ("plattformen/retro_kaskade.py", "lehre_entschieden", "abschluss", "sql"),  # S-1353: Entscheiden schließt die Erinnerung mit MITWISSEN
@@ -43,6 +44,7 @@ FESTE_LISTE = {
     ("plattformen/zielphase.py", "_auftrag_schliessen", "abschluss", "sql"),
     ("plattformen/eskalation.py", "abschliessen", "abschluss", "sql"),
     ("plattformen/eskalation.py", "gegenstand_beendet", "abschluss", "sql"),  # S-822
+    ("plattformen/takt.py", "_mahnungen_erledigen", "abschluss", "sql"),  # S-1666: nur eigene Mahnungen des Takts zum Gegenstand, mit MITWISSEN
     ("plattformen/stab_verben.py", "_auge_code", "abschluss", "sql"),  # S-725 Nachbesserung (Befund 1): der Stab schließt als zweites Auge mit MITWISSEN
     ("plattformen/ergebnisse.py", "rueckgabe_schreiben", "rueckgabe", "sql"),
     ("plattformen/backlog.py", "rueckgabe_buchen", "rueckgabe", "ergebnisse.rueckgabe_schreiben"),

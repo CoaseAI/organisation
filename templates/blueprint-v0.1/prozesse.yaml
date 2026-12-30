@@ -1,28 +1,28 @@
 # Blueprint v0.1, Register Prozesse (S-74, S-114). Quelle: playbooks/*.md (ohne README). zweck = Überschrift (erste Zeile ohne "# ") wörtlich; version = Modellversion des Abgleichs.
 art: prozesse
 playbooks:
-  - {id: anforderungen-und-abnahme, quelle: playbooks/anforderungen-und-abnahme.md, version: "0.19.32", zweck: "Anforderungen: Struktur, Güte, Abnahme"}
-  - {id: anfragekanaele-einrichten, quelle: playbooks/anfragekanaele-einrichten.md, version: "0.19.32", zweck: "Anfragekanäle einrichten (S-1497, S-1554)"}
-  - {id: architekt, quelle: playbooks/architekt.md, version: "0.19.32", zweck: "Playbook des Architekten"}
-  - {id: controlling-und-aufwand, quelle: playbooks/controlling-und-aufwand.md, version: "0.19.32", zweck: "Controlling und Aufwandsbuchung (P1, P12)"}
-  - {id: dashboards, quelle: playbooks/dashboards.md, version: "0.19.32", zweck: "Dashboards: was Menschen und führende Agenten sehen"}
-  - {id: einheit-planung, quelle: playbooks/einheit-planung.md, version: "0.19.32", zweck: "Einheit: Umsetzungsteam und Planung"}
-  - {id: eskalation-und-intervention, quelle: playbooks/eskalation-und-intervention.md, version: "0.19.32", zweck: "Eskalation und Intervention"}
-  - {id: freigabeprozess, quelle: playbooks/freigabeprozess.md, version: "0.19.32", zweck: "Freigabeprozess (L2)"}
-  - {id: governance-und-vorgaben, quelle: playbooks/governance-und-vorgaben.md, version: "0.19.32", zweck: "Governance, Vorgaben und Normen (P4, Fachgebiet qualitaet-iso)"}
-  - {id: identitaet-nachweis-launcher, quelle: playbooks/identitaet-nachweis-launcher.md, version: "0.19.32", zweck: "Identität, Nachweis und Launcher (P5, P6, P10)"}
-  - {id: konsequenzen, quelle: playbooks/konsequenzen.md, version: "0.19.32", zweck: "Erwartung, Stichtag und Konsequenzen"}
-  - {id: leitplanken-und-unternehmenstakt, quelle: playbooks/leitplanken-und-unternehmenstakt.md, version: "0.19.32", zweck: "Leitplanken und Unternehmenstakt"}
-  - {id: modell-evaluation, quelle: playbooks/modell-evaluation.md, version: "0.19.32", zweck: "Modell-Evaluation: wenn neue Modelle ins System kommen"}
-  - {id: plattformen-bilden, quelle: playbooks/plattformen-bilden.md, version: "0.19.32", zweck: "Plattformen bilden: wann, wie, wann nicht"}
-  - {id: pruefung-und-wissen, quelle: playbooks/pruefung-und-wissen.md, version: "0.19.32", zweck: "Prüfung außerhalb der Linien und Wissen (P7, P3)"}
-  - {id: regeln-hinterfragen, quelle: playbooks/regeln-hinterfragen.md, version: "0.19.32", zweck: "Regeln hinterfragen: Regelbrecher und unsinnige Regeln"}
-  - {id: reifegates-dos-dor-dod, quelle: playbooks/reifegates-dos-dor-dod.md, version: "0.19.32", zweck: "Reifeprüfungen: Gründung, Arbeitsbereitschaft, Abschluss"}
-  - {id: story-bearbeitung, quelle: playbooks/story-bearbeitung.md, version: "0.19.32", zweck: "Story bearbeiten und abnehmen (echter Ablauf der Firma)"}
-  - {id: strukturen-bauen-und-aufloesen, quelle: playbooks/strukturen-bauen-und-aufloesen.md, version: "0.19.32", zweck: "Strukturen selbst bauen und wieder auflösen"}
-  - {id: team-setup, quelle: playbooks/team-setup.md, version: "0.19.32", zweck: "Teamsetup: Trennung im Team, nicht zwischen Teams"}
-  - {id: team-takt-und-retro, quelle: playbooks/team-takt-und-retro.md, version: "0.19.32", zweck: "Teamtakt und Retrospektive"}
-  - {id: webauftritt, quelle: playbooks/webauftritt.md, version: "0.19.32", zweck: "Webauftritt: Grundlagen für jede Firma aus dieser Grundstruktur"}
-  - {id: wertschoepfungsketten, quelle: playbooks/wertschoepfungsketten.md, version: "0.19.32", zweck: "Wertschöpfungsketten: organisatorischer Rahmen über Einheiten hinweg"}
-  - {id: wochentakt, quelle: playbooks/wochentakt.md, version: "0.19.32", zweck: "Wochentakt"}
-  - {id: zusammenarbeit-agenten, quelle: playbooks/zusammenarbeit-agenten.md, version: "0.19.32", zweck: "Zusammenarbeit der Agenten über die A2A-Extension"}
+  - {id: anforderungen-und-abnahme, quelle: playbooks/anforderungen-und-abnahme.md, version: "0.19.36", zweck: "Anforderungen: Struktur, Güte, Abnahme"}
+  - {id: anfragekanaele-einrichten, quelle: playbooks/anfragekanaele-einrichten.md, version: "0.19.36", zweck: "Anfragekanäle einrichten (S-1497, S-1554)"}
+  - {id: architekt, quelle: playbooks/architekt.md, version: "0.19.36", zweck: "Playbook des Architekten"}
+  - {id: controlling-und-aufwand, quelle: playbooks/controlling-und-aufwand.md, version: "0.19.36", zweck: "Controlling und Aufwandsbuchung (P1, P12)"}
+  - {id: dashboards, quelle: playbooks/dashboards.md, version: "0.19.36", zweck: "Dashboards: was Menschen und führende Agenten sehen"}
+  - {id: einheit-planung, quelle: playbooks/einheit-planung.md, version: "0.19.36", zweck: "Einheit: Umsetzungsteam und Planung"}
+  - {id: eskalation-und-intervention, quelle: playbooks/eskalation-und-intervention.md, version: "0.19.36", zweck: "Eskalation und Intervention"}
+  - {id: freigabeprozess, quelle: playbooks/freigabeprozess.md, version: "0.19.36", zweck: "Freigabeprozess (L2)"}
+  - {id: governance-und-vorgaben, quelle: playbooks/governance-und-vorgaben.md, version: "0.19.36", zweck: "Governance, Vorgaben und Normen (P4, Fachgebiet qualitaet-iso)"}
+  - {id: identitaet-nachweis-launcher, quelle: playbooks/identitaet-nachweis-launcher.md, version: "0.19.36", zweck: "Identität, Nachweis und Launcher (P5, P6, P10)"}
+  - {id: konsequenzen, quelle: playbooks/konsequenzen.md, version: "0.19.36", zweck: "Erwartung, Stichtag und Konsequenzen"}
+  - {id: leitplanken-und-unternehmenstakt, quelle: playbooks/leitplanken-und-unternehmenstakt.md, version: "0.19.36", zweck: "Leitplanken und Unternehmenstakt"}
+  - {id: modell-evaluation, quelle: playbooks/modell-evaluation.md, version: "0.19.36", zweck: "Modell-Evaluation: wenn neue Modelle ins System kommen"}
+  - {id: plattformen-bilden, quelle: playbooks/plattformen-bilden.md, version: "0.19.36", zweck: "Plattformen bilden: wann, wie, wann nicht"}
+  - {id: pruefung-und-wissen, quelle: playbooks/pruefung-und-wissen.md, version: "0.19.36", zweck: "Prüfung außerhalb der Linien und Wissen (P7, P3)"}
+  - {id: regeln-hinterfragen, quelle: playbooks/regeln-hinterfragen.md, version: "0.19.36", zweck: "Regeln hinterfragen: Regelbrecher und unsinnige Regeln"}
+  - {id: reifegates-dos-dor-dod, quelle: playbooks/reifegates-dos-dor-dod.md, version: "0.19.36", zweck: "Reifeprüfungen: Gründung, Arbeitsbereitschaft, Abschluss"}
+  - {id: story-bearbeitung, quelle: playbooks/story-bearbeitung.md, version: "0.19.36", zweck: "Story bearbeiten und abnehmen (echter Ablauf der Firma)"}
+  - {id: strukturen-bauen-und-aufloesen, quelle: playbooks/strukturen-bauen-und-aufloesen.md, version: "0.19.36", zweck: "Strukturen selbst bauen und wieder auflösen"}
+  - {id: team-setup, quelle: playbooks/team-setup.md, version: "0.19.36", zweck: "Teamsetup: Trennung im Team, nicht zwischen Teams"}
+  - {id: team-takt-und-retro, quelle: playbooks/team-takt-und-retro.md, version: "0.19.36", zweck: "Teamtakt und Retrospektive"}
+  - {id: webauftritt, quelle: playbooks/webauftritt.md, version: "0.19.36", zweck: "Webauftritt: Grundlagen für jede Firma aus dieser Grundstruktur"}
+  - {id: wertschoepfungsketten, quelle: playbooks/wertschoepfungsketten.md, version: "0.19.36", zweck: "Wertschöpfungsketten: organisatorischer Rahmen über Einheiten hinweg"}
+  - {id: wochentakt, quelle: playbooks/wochentakt.md, version: "0.19.36", zweck: "Wochentakt"}
+  - {id: zusammenarbeit-agenten, quelle: playbooks/zusammenarbeit-agenten.md, version: "0.19.36", zweck: "Zusammenarbeit der Agenten über die A2A-Extension"}

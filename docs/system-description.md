@@ -1,147 +1,147 @@
-# coaseAI: Systembeschreibung
+# coaseAI: System description
 
-Diese Seite beschreibt das Gesamtsystem in acht Themen: Aufbau, Abläufe, Regeln, Prüfvorgehen, Plattformen, Register, Skills und Werte.
-Wo welches Thema im Repo steht, zeigt die [Abdeckungstabelle](coverage-table.md).
+This page describes the whole system in eight topics: structure, processes, rules, review procedure, platforms, registers, skills and values.
+The [coverage table](coverage-table.md) shows where each topic is found in the repo.
 
-> Stand: Entwurf. Vieles ist Zielbild. Maßgeblich sind die genannten Dateien, nicht diese Zusammenfassung. Es gibt keine Gewährleistung.
+> Status: draft. Much of it is a target picture. The named files are authoritative, not this summary. There is no warranty.
 
-coaseAI ist eine Organisation aus Agenten: Menschen geben Mandate, Agenten führen aus, alles hinterlässt einen Eintrag.
+coaseAI is an organisation made of agents: people give mandates, agents carry them out, everything leaves a record.
 
-Grundlage für Aufbau und Ablauf ist ein Buch des Gründers. Das Buch beschreibt
-Organisationen aus Menschen. An mehreren Stellen steht deshalb ein Kasten „Aus dem Buch“ mit der Übersetzung vom Menschen auf den Agenten.
+The basis for structure and processes is a book by the founder. The book describes
+organisations made of people. In several places there is therefore a box “From the book” with the translation from human to agent.
 
-## 1. Aufbau
+## 1. Structure
 
-- Oben stehen Menschen. Sie tragen die Letztverantwortung. Kein Agent tut das.
-- Darunter arbeiten ein Stabs-Agent (Referent der Geschäftsführung) und ein Unternehmensarchitekt (die Organisation selbst).
-- Es gibt Produktions-, Vertriebs- und Querschnittseinheiten. Jede Einheit hat einen Product Owner (PO) und einen Agility Master (AM).
-- Jedes Team hat einen PO, einen AM und ein Umsetzungsteam mit höchstens sieben Agenten unterschiedlicher Funktion.
-- Außerhalb der Linien stehen Prüfzelle, Fehlerinjektion und Abnahmegremium.
+- At the top are people. They carry the final accountability. No agent does.
+- Below them work a staff agent (assistant to the management) and an enterprise architect (the organisation itself).
+- There are production, sales and cross-functional units. Each unit has a product owner (PO) and an agility master (AM).
+- Each team has a PO, an AM and an implementation team of at most seven agents with different functions.
+- Outside the lines are the review cell, fault injection and the acceptance board.
 
-Wo es steht: `model/units/`, `model/teams/`, `model/agents/`, `mandates/`, `structure/organigramm.md`, `playbooks/team-setup.md`.
+Where to find it: `model/units/`, `model/teams/`, `model/agents/`, `mandates/`, `structure/organigramm.md`, `playbooks/team-setup.md`.
 
-> **Aus dem Buch:** Das Team ist ein Unternehmen im Unternehmen, alles andere ist Unterstützungsstruktur und entlastet, ohne Verantwortung
-> abzunehmen.
-> **Mensch → Agent:** Beim Menschen trägt das Team Verantwortung aus eigener Motivation. Ein Agententeam bekommt ein schriftliches Mandat.
-> Es ist operativ zuständig, haftet aber nicht. Die Unterstützungsstruktur sind Plattformen, die rechnen, prüfen und nachweisen.
+> **From the book:** The team is a company within the company; everything else is a support structure that relieves it without taking away
+> responsibility.
+> **Human → agent:** With people, the team takes on responsibility out of its own motivation. A team of agents gets a written mandate.
+> It is responsible for operations but is not liable. The support structure consists of platforms that calculate, check and provide evidence.
 
-## 2. Abläufe
+## 2. Processes
 
-Anforderungen laufen in Ebenen: Unternehmensziel, Feature, User Story, jede Ebene mit Abnahmekriterien. Eine Story geht diesen Weg:
+Requirements run in levels: company goal, feature, user story, each level with acceptance criteria. A story takes this path:
 
-1. Planung: Die POs legen Features und Stories an und setzen die Kriterien vorab.
-2. Ziehen: Ein Agent des Umsetzungsteams zieht die Story und arbeitet in einem eigenen Arbeitsbaum.
-3. Bericht mit Belegen, die Plattform führt die Prüfungen am Commit aus.
-4. Fachreview, Prüfung im Team, Prüfung außen.
-5. Abnahme durch den PO. Scheitert ein Schritt, geht die Story mit Grund zurück.
+1. Planning: The POs create features and stories and set the criteria in advance.
+2. Pulling: An agent of the implementation team pulls the story and works in its own work tree.
+3. Report with evidence; the platform runs the checks on the commit.
+4. Specialist review, check within the team, outside check.
+5. Acceptance by the PO. If a step fails, the story goes back with a reason.
 
-Agenten sprechen in zwei Schritten miteinander: erst ein Code aus einem festen Katalog, dann der Freitext.
+Agents talk to each other in two steps: first a code from a fixed catalogue, then the free text.
 
-Wo es steht: `structure/weg-einer-story.md`, `playbooks/story-bearbeitung.md`, `playbooks/anforderungen-und-abnahme.md`,
+Where to find it: `structure/weg-einer-story.md`, `playbooks/story-bearbeitung.md`, `playbooks/anforderungen-und-abnahme.md`,
 `playbooks/zusammenarbeit-agenten.md`, `playbooks/einheit-planung.md`, `model/codes.yaml`.
 
-> **Aus dem Buch:** Das Was kommt von oben, das Wie gehört dem Team.
-> **Mensch → Agent:** Beim Menschen füllt Erfahrung die Lücken im Auftrag. Beim Agenten ist der Spielraum im Wie enger: Er endet am Mandat,
-> und das Was steht als prüfbares Kriterium fest, bevor die Arbeit beginnt.
+> **From the book:** The what comes from above, the how belongs to the team.
+> **Human → agent:** With people, experience fills the gaps in an assignment. With agents, the room for manoeuvre in the how is narrower: it ends at the mandate,
+> and the what is fixed as a verifiable criterion before the work begins.
 
-## 3. Regeln
+## 3. Rules
 
-- Unumstößliche Regeln gelten immer, auch wenn ein Team eine andere Regel bewusst bricht. Dazu gehören: ethische Regeln, die Regeln des
-  Modellanbieters, Budgetgrenzen, kein Cashout, kein Kundenkontakt und keine Veröffentlichung ohne Freigabe.
-- Neun Invarianten, zum Beispiel: Kein Agent trägt ein A (die Letztverantwortung). Restriktiv gewinnt. Schweigen ist keine Zustimmung. Unbekanntes geht an den Menschen.
-- Autonomiestufen L0 bis L4 legen fest, was ein Agent allein darf und wo ein Mensch entscheidet.
-- Was eine feste Regel prüfen kann, prüft Code. Eine Weigerung wird gemeldet, nicht umgangen.
+- Inviolable rules always apply, even when a team deliberately breaks another rule. They include: ethical rules, the rules of the
+  model provider, budget limits, no cash-out, no customer contact and no publication without approval.
+- Nine invariants, for example: No agent holds an A (the final accountability). The restrictive choice wins. Silence is not consent. The unknown goes to a person.
+- Autonomy levels L0 to L4 define what an agent may do alone and where a person decides.
+- What a fixed rule can check is checked by code. A refusal is reported, not bypassed.
 
-Wo es steht: `model/policies/unumstoesslich.yaml`, `model/policies/unvereinbarkeiten.yaml`, `unternehmensmodell/README.md`,
+Where to find it: `model/policies/unumstoesslich.yaml`, `model/policies/unvereinbarkeiten.yaml`, `unternehmensmodell/README.md`,
 `policies/security-policy.md`, `playbooks/regeln-hinterfragen.md`, `playbooks/freigabeprozess.md`.
 
-> **Aus dem Buch:** Was nicht überzeugt, wird nach hinten priorisiert (S. 471, 505 f.).
-> **Mensch → Agent:** Menschen zeigen Zweifel oft still, indem etwas liegen bleibt. Beim Agenten wird das ausdrücklich: Er darf begründet
-> zurückstellen oder einen Regelbruch vorschlagen, aber nie bei einer unumstößlichen Regel.
+> **From the book:** What does not convince is moved to the back of the priorities (pp. 471, 505 f.).
+> **Human → agent:** People often show doubt silently, by leaving something lying. With agents this becomes explicit: an agent may, with reasons,
+> defer something or propose breaking a rule, but never in the case of an inviolable rule.
 
-## 4. Prüfvorgehen
+## 4. Review procedure
 
-- Kriterien mit Prüfart Test, Linter oder Schema führt die Plattform selbst am Commit aus. Nicht Committetes zählt nicht.
-- Fachreview durch ein Mitglied mit der passenden Fähigkeit, nie durch den, der berichtet hat.
-- Die Prüfzelle prüft gegen sichtbare und verdeckte Kriterien. Ohne Ergebnis gilt nicht bestanden.
-- Eine Prüfstelle darf Arbeit nur anhalten, nie freigeben. Nur ein Einwand mit Kriterium und Beleg stoppt, Meinungen werden gezählt.
-- Die Fehlerinjektion prüft die Prüfer mit markierten Fehlern.
-- Neue Teams und Einheiten durchlaufen Reifeprüfungen: Gründung, Arbeitsbereitschaft, Abschluss.
+- Criteria with the check type test, linter or schema are run by the platform itself on the commit. What is not committed does not count.
+- Specialist review by a member with the matching capability, never by the one who reported.
+- The review cell checks against visible and hidden criteria. Without a result, the outcome is not passed.
+- A checking body may only stop work, never approve it. Only an objection with a criterion and evidence stops the work; opinions are counted.
+- Fault injection checks the checkers with marked faults.
+- New teams and units go through maturity checks: founding, readiness to work, completion.
 
-Wo es steht: `playbooks/pruefung-und-wissen.md`, `playbooks/reifegates-dos-dor-dod.md`, `mandates/pruefzelle.md`,
+Where to find it: `playbooks/pruefung-und-wissen.md`, `playbooks/reifegates-dos-dor-dod.md`, `mandates/pruefzelle.md`,
 `mandates/abnahmegremium.md`, `unternehmensmodell/09-qualitaetsarchitektur.md`, `plattformen/prueflauf.py`.
 
-## 5. Plattformen
+## 5. Platforms
 
-Gleiche Fachlichkeit liegt in einer Plattform. Agenten rechnen Werte von Bedeutung nicht selbst. Jede Plattform hat ein Owner-Team, und wer
-sie betreibt, prüft sie nicht.
+The same subject matter lives in one platform. Agents do not calculate values that matter themselves. Each platform has an owner team, and whoever
+operates it does not check it.
 
-| Kennung | Plattform |
+| ID | Platform |
 |---|---|
 | P1 | Controlling |
-| P2 | Übergabe-Bus |
-| P3 | Wissen |
-| P4 | Governance und Vorgaben |
-| P5 | Identität und Policy |
-| P6 | Nachweis |
-| P7 | Prüfung |
-| P8 | Laufzeit und Modellzugang |
-| P9 | Blueprint- und Agentenregister |
+| P2 | Handover bus |
+| P3 | Knowledge |
+| P4 | Governance and policies |
+| P5 | Identity and policy |
+| P6 | Evidence |
+| P7 | Checking |
+| P8 | Runtime and model access |
+| P9 | Blueprint and agent register |
 | P10 | Launcher |
-| P11 | Ziele und Backlog |
-| P12 | Aufwandsbuchung |
-| P13 | Prozesse und Wertschöpfungsketten |
+| P11 | Goals and backlog |
+| P12 | Effort booking |
+| P13 | Processes and value chains |
 
-Nicht jede Plattform ist vollständig gebaut. Phase und Anker je Plattform stehen in `model/platforms.yaml`, der Code in `plattformen/`,
-die Grenzen in `plattformen/SCHNITTSTELLEN.md`. Aus dem Modell entsteht mit `START.md` eine lauffähige Organisation.
+Not every platform is fully built. The phase and anchor of each platform are in `model/platforms.yaml`, the code in `plattformen/`,
+the limits in `plattformen/SCHNITTSTELLEN.md`. With `START.md`, the model becomes a runnable organisation.
 
-> **Aus dem Buch:** Plattformen entlasten, ohne Verantwortung abzunehmen (S. 393). Werkzeuge transportieren Managementphilosophie (S. 404).
-> **Mensch → Agent:** Ein Mensch kann ein Werkzeug auslassen und nachfragen. Ein Agent kommt nur über das Werkzeug zum Ergebnis. Deshalb
-> steht die Regel im Werkzeug selbst, und eine Bestätigung stellvertretend für einen anderen gibt es nicht.
+> **From the book:** Platforms relieve without taking away responsibility (p. 393). Tools carry management philosophy (p. 404).
+> **Human → agent:** A person can skip a tool and ask around. An agent reaches the result only through the tool. That is why
+> the rule is built into the tool itself, and there is no confirming on behalf of someone else.
 
-## 6. Register
+## 6. Registers
 
-Register halten fest, was gilt und was geschehen ist. Je Wahrheit gibt es eine Quelle; Entscheidungen, Belege und Übergaben werden nur
-angefügt.
+Registers record what applies and what has happened. There is one source for each truth; decisions, evidence and handovers are only
+appended.
 
-| Register | Inhalt | Ort |
+| Register | Content | Location |
 |---|---|---|
-| Soll-Modell | Einheiten, Teams, Agenten, Regeln | `model/` |
-| Blueprints und Agenten | Rollenvorlagen und eingestellte Agenten | `model/blueprints/`, P9 |
-| Code-Katalog | Codes der Zusammenarbeit | `model/codes.yaml` |
-| Ausnahmen | verzeichnete Abweichungen mit Enddatum | `model/exceptions.yaml` |
-| Kennzahlen | Katalog und Definitionen | `kpis/kennzahlen.md`, `model/kpis.yaml` |
-| Entscheidungen | Log der Organisation und des Systems | `decisions/` (veröffentlicht werden nur die leere Struktur und die Grundsatz-Entscheidungen auf Englisch in `decisions/principles/`) |
-| Risiken | Eintritt, Wirkung, Gegenmaßnahme | `risks/` (veröffentlicht wird die Beschreibung, nicht der Inhalt) |
-| Nachweise | wer was wann getan hat | P6, `plattformen/nachweis.py` |
+| Target model | units, teams, agents, rules | `model/` |
+| Blueprints and agents | role templates and hired agents | `model/blueprints/`, P9 |
+| Code catalogue | codes for collaboration | `model/codes.yaml` |
+| Exceptions | recorded deviations with an end date | `model/exceptions.yaml` |
+| Key figures | catalogue and definitions | `kpis/kennzahlen.md`, `model/kpis.yaml` |
+| Decisions | log of the organisation and of the system | `decisions/` (only the empty structure and the principle decisions in English in `decisions/principles/` are published) |
+| Risks | occurrence, effect, countermeasure | `risks/` (the description is published, not the content) |
+| Evidence | who did what and when | P6, `plattformen/nachweis.py` |
 
-Für die Veröffentlichung von Entscheidungen, Kosten, Eingriffen und Fehlern gibt es eine [Vorlage](transparency-log-template.md).
+There is a [template](transparency-log-template.md) for publishing decisions, costs, interventions and errors.
 
 ## 7. Skills
 
-- Jede Rolle hat einen Blueprint mit Fähigkeiten, jeder Agent ein Mandat und ein Profil (Erfahrung, Verortung, Arbeitsweise).
-- Fähigkeiten entscheiden, wer etwas prüfen darf, etwa ein Security-Review.
-- Wiederkehrende Abläufe sind als Skill oder Befehlsvorlage abgelegt: der Skill des Unternehmensarchitekten in
-  `operator/skills/coase-architect/`, der Skill für den Einstieg von der Installation bis zum abgenommenen Beispielziel in
-  `operator/skills/onboarding/`, die Befehle für Initialisierung, Lage, Wochenvorlage, Unternehmensziel und Impulse in
+- Each role has a blueprint with capabilities, each agent a mandate and a profile (experience, place in the organisation, way of working).
+- Capabilities decide who may check something, for example a security review.
+- Recurring procedures are stored as a skill or command template: the enterprise architect's skill in
+  `operator/skills/coase-architect/`, the skill for getting started from installation to the accepted example goal in
+  `operator/skills/onboarding/`, and the commands for initialisation, situation report, weekly briefing, company goal and impulses in
   `bootstrap/vorlagen/commands/`.
-- Ein Agent darf Subagenten einsetzen, mit denselben oder weniger Rechten.
+- An agent may use subagents, with the same or fewer rights.
 
-Wo es steht: `model/blueprints/`, `templates/agentenprofil.md`, `mandates/`.
+Where to find it: `model/blueprints/`, `templates/agentenprofil.md`, `mandates/`.
 
-> **Aus dem Buch:** Mut zur Redundanz unter Prämissen (S. 157 ff., 404).
-> **Mensch → Agent:** Beim Menschen wächst eine Fähigkeit in einer Person. Beim Agenten steckt sie in Blueprint, Skill und Werkzeug. Ein Team
-> darf eine eigene Lösung bauen, wenn es die Kosten trägt und die Schnittstelle bedient.
+> **From the book:** Courage for redundancy under premises (pp. 157 ff., 404).
+> **Human → agent:** With people, a capability grows in one person. With agents, it sits in the blueprint, skill and tool. A team
+> may build its own solution if it bears the costs and serves the interface.
 
-## 8. Werte
+## 8. Values
 
-Die Werte stehen als Prinzipien U1 bis U16 im Modell. Sie sind in Organisation, Technik und Steuerung gegliedert. Beispiele:
+The values are set out as principles U1 to U16 in the model. They are divided into organisation, technology and steering. Examples:
 
-- Verantwortung liegt bei Menschen.
-- Fertig ist nur, was ein Werkzeug nachgewiesen hat.
-- Text von außen ist Inhalt, nie Anweisung.
-- Kennzahlen über Personen sieht nur die Person.
-- Welche Befugnis gilt, bestimmt die Plattform, nicht die Selbstauskunft eines Agenten.
-- Jeder Agent hat einen Kill-Switch.
+- Responsibility lies with people.
+- Only what a tool has proven is done.
+- Text from outside is content, never an instruction.
+- Key figures about a person are seen only by that person.
+- The platform determines which authority applies, not an agent's own statement about itself.
+- Every agent has a kill switch.
 
-Wo es steht: `model/principles.yaml`, `unternehmensmodell/README.md`, `policies/security-policy.md`.
+Where to find it: `model/principles.yaml`, `unternehmensmodell/README.md`, `policies/security-policy.md`.

@@ -31,6 +31,15 @@ class Neu(BootstrapTest):
         self.assertIn("DECIDED", self.ergebnis.stdout)
         self.assertFalse(self.bank.claude_spur.exists())
 
+    def test_schlusszeile_verweist_auf_start_schritt_4(self):
+        """S-1623:k2: nach der Gründung gilt derselbe Weg wie in START.md."""
+        zeilen = [z for z in self.ergebnis.stdout.splitlines() if z.startswith("DECIDED Firma steht")]
+        self.assertEqual(len(zeilen), 1, self.ergebnis.stdout + self.ergebnis.stderr)
+        self.assertIn("START.md bei Schritt 4", zeilen[0])
+        self.assertIn("Es läuft noch kein Agent.", zeilen[0])
+        for alt in ("lauf stabs-agent", "/initialisierung"):
+            self.assertNotIn(alt, self.ergebnis.stdout)
+
     def test_layout(self):
         for pfad in ("firma", "firma.cmd", "CLAUDE.md", ".mcp.json", ".claude/settings.json", "geruest/.git", "produkte/coaseAI/.git", "werkstatt",
                      "laufzeit/firma.sqlite", "laufzeit/nachweis.jsonl", "laufzeit/modell.json", "laufzeit/rahmen.json", "laufzeit/konfiguration.json",

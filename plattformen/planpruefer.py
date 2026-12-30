@@ -29,6 +29,9 @@ PFLICHTFELDER = {"eingabe": {"planung": "text", "plan_hash": "sha256", "planinha
                  "befund": {"regel": "text", "kennung": "text", "text": "text", "zitat": "zitat"}}
 TYPEN = ("text", "sha256", "objekt", "liste", "urteil", "zitat")
 BINDUNG = ("planung", "plan_hash")
+# S-1677: die Beilage aus Modell und Datenbank neben dem Planinhalt. Ein Feld des Pakets, das es geben darf, nicht muss: `planung.eingabepaket` legt sie immer
+# bei; ein Paket ohne sie (Kalibrierung mit Stub-Prüfer) bleibt gültig. Sie geht über das Paket in `eingabe_sha256` ein.
+BEILAGE = "beilage"
 PRUEFER = "stub"  # H-11 Teil: Kalibriert wird nur mit Stub-Prüfer.
 LAEUFE_MIN = 2
 ZAEHLFELD = {"liste": "befunde", "feld": "kennung"}  # M-13: gezählt wird am Ergebnisfeld, nie am Freitext.
@@ -133,9 +136,13 @@ def _feldfehler(wert, felder, urteile=()):
 
 
 def eingabe_pruefen(paket, daten=None):
-    """Das Eingabepaket (SV-12), wenn es genau die Felder der Struktur trägt; sonst verweigert mit `planpruefer_eingabe_ungueltig`."""
+    """Das Eingabepaket (SV-12), wenn es genau die Felder der Struktur trägt, dazu höchstens die `BEILAGE` (S-1677) als nicht leeres Objekt; sonst verweigert
+    mit `planpruefer_eingabe_ungueltig`."""
     daten = pruefen(daten)
-    fehler = _feldfehler(paket, daten["eingabe"]["felder"])
+    felder = daten["eingabe"]["felder"]
+    if isinstance(paket, dict) and BEILAGE in paket:
+        felder = {**felder, BEILAGE: "objekt"}
+    fehler = _feldfehler(paket, felder)
     if fehler:
         raise kern.Verweigert("planpruefer_eingabe_ungueltig", fehler=fehler)
     return paket
@@ -193,7 +200,9 @@ def kalibrieren(pruefer, art, paket, mangel, daten=None, *, h5):
 # --- Checkliste und Eingabepaket-Hash (S-483; Z-38 A-k7, G-16, Z36-k7) ------
 
 CHECKLISTE_DATEI = Path(__file__).resolve().parent / "planpruefer_checkliste.json"
-CHECKLISTE_IDS = (*(f"R-{n}" for n in range(1, 39)), *(f"RN-{n}" for n in range(1, 13)))
+CHECKLISTE_IDS = tuple(f"PF-{n}" for n in range(1, 17))  # S-1675: die 16 Fragen an einen Plan; frühere Regel-IDs stehen nur noch in alten Berichten
+BUENDELFRAGE = "PF-16"  # S-1675: ein Befund dazu ist ein Bündelvorschlag (`planpruefung._buendel_hinweis`)
+NICHT_PRUEFBAR = "nicht_pruefbar"  # S-1675 (Z3): wahlfreies Feld eines Befunds im Bericht; true zählt nie als bestanden
 URTEIL_OHNE_REGEL = "urteil"  # G-16: Einwand ohne Regel-ID; er sperrt nicht
 SCHWEREN = ("hoch", "mittel")  # belegt ist nur hoch; mittel ist Annahme für „sperrt nicht“ (Festlegung 6)
 
@@ -205,7 +214,8 @@ def checkliste(daten=None):
         daten = json.loads(CHECKLISTE_DATEI.read_text(encoding="utf-8")) if daten is None else daten
         regeln = daten["regeln"]
         gueltig = (type(daten["version"]) is int and daten["version"] == VERSION and _text(daten["auftrag"]) and tuple(r["id"] for r in regeln) == CHECKLISTE_IDS
-                   and all(set(r) == {"id", "text", "schwere"} and _text(r["text"]) and r["schwere"] in ("", *SCHWEREN) for r in regeln))
+                   and all({"id", "text", "schwere"} <= set(r) <= {"id", "text", "schwere", "vorschlag"} and r.get("vorschlag", True) is True
+                           and _text(r["text"]) and r["schwere"] in ("", *SCHWEREN) for r in regeln))
     except (OSError, ValueError, KeyError, TypeError):
         gueltig = False
     if not gueltig:
@@ -221,17 +231,67 @@ def eingabe_sha256(paket, daten=None):
     return hashlib.sha256(roh.encode("utf-8")).hexdigest()
 
 
+# --- Probelauf (S-1676, V1): Ergebnis und Fingerabdruck, ohne Datenbank -----
+
+PROBE_FEHLER = 5         # eingebaute Fehler im Fehlerplan
+PROBE_LAEUFE_FEHLER = 2  # Läufe auf dem Fehlerplan; der saubere Plan hat einen
+PROBE_GEFUNDEN_MIN = 4   # je Lauf
+PROBE_FALSCHE_MAX = 1    # falsche Sperren am sauberen Plan
+
+
+def probe_auswerten(fehler, berichte_fehler, bericht_sauber):
+    """Die Plattform rechnet aus den drei Rohberichten und der Liste der Fehler. Gefunden: ein Befund trägt die Kennung im Feld `kennung`. Falsche Sperre:
+    ein Befund am sauberen Plan mit Schwere hoch und Regel-ID."""
+    gefunden = [len(set(fehler) & {b["kennung"] for b in bericht["befunde"]}) for bericht in berichte_fehler]
+    falsche = sum(b["schwere"] == "hoch" and b["regel"] != URTEIL_OHNE_REGEL for b in bericht_sauber["befunde"])
+    bestanden = len(gefunden) == PROBE_LAEUFE_FEHLER and min(gefunden) >= PROBE_GEFUNDEN_MIN and falsche <= PROBE_FALSCHE_MAX
+    return {"gefunden": gefunden, "falsche_sperren": falsche, "bestanden": bestanden}
+
+
+def _sha(wert):
+    return hashlib.sha256(json.dumps(wert, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def fingerabdruck(vorlage, modell):
+    """Checkliste, Prüfauftrag (Auftragstext der Checkliste und `vorlage` des Weckauftrags) und Modell, je für sich, damit eine Weigerung nennen kann, was sich
+    geändert hat."""
+    liste = checkliste()
+    return {"checkliste": _sha([liste["version"], liste["regeln"]]), "pruefauftrag": _sha([liste["auftrag"], vorlage]), "modell": modell}
+
+
 # --- Schwere und Bestanden-Regel (S-484; G-23) ------------------------------
+
+def _im_paket(zitat, paket):
+    """S-1739 (c): Steht das Zitat an einer Stelle zusammenhängend im Paket, an Wortgrenzen und mit Zwischenraum jeder Länge? Eine Stelle ist ein einzelner Text
+    oder ein Ausschnitt des Pakets, wie `planpruefung_lesen` es als JSON zeigt; zwei Felder trennt dort immer ihre Schreibweise."""
+    gesucht = " ".join(zitat.split())
+    if not gesucht:
+        return True
+    texte, offen = [json.dumps(paket, ensure_ascii=False)], [paket]
+    while offen:
+        wert = offen.pop()
+        if isinstance(wert, str):
+            texte.append(wert)
+        elif isinstance(wert, (dict, list, tuple)):
+            offen.extend(wert.values() if isinstance(wert, dict) else wert)
+    muster = re.compile(rf"(?<!\w){re.escape(gesucht)}(?!\w)")
+    return any(muster.search(" ".join(text.split())) for text in texte)
+
 
 def bericht_pruefen(ergebnis, paket, *, h5):
     """Der Bericht des Planprüfers zu diesem Paket: ein Ergebnis wie in `ergebnis_pruefen`, dazu je Befund das Pflichtfeld `schwere`. Fehlt sie, wird verweigert
     (`schwere_fehlt`), ebenso eine unbekannte Schwere oder Regel-ID und eine andere Schwere als die der Checkliste. Liefert das Urteil, das die Plattform rechnet;
     nennt der Bericht ein anderes, wird er verweigert (`urteil_abweichend`).
-    S-522: Der einzige Weg des Prüfberichts. `h5` wie in `ergebnis_pruefen`; mit `h5` gelten H-5 samt Zitat und diese Prüfung zusammen."""
+    S-522: Der einzige Weg des Prüfberichts. `h5` wie in `ergebnis_pruefen`; mit `h5` gelten H-5 samt Zitat und diese Prüfung zusammen.
+    S-1739 (c): Auch ohne H-5, also bei ausgeschaltetem Tor, steht ein genanntes Zitat zusammenhängend im Paket (`_im_paket`); leer darf es dort bleiben."""
     festgelegt = {r["id"]: r["schwere"] for r in checkliste()["regeln"]}
     befunde = ergebnis.get("befunde") if isinstance(ergebnis, dict) else None
     if isinstance(befunde, list) and all(isinstance(b, dict) for b in befunde):
-        ergebnis_pruefen({**ergebnis, "befunde": [b if h5 else {k: w for k, w in b.items() if k != "schwere"} for b in befunde]}, paket, h5=h5)
+        falsch = [f"befund {n}: typ:{NICHT_PRUEFBAR}" for n, b in enumerate(befunde) if type(b.get(NICHT_PRUEFBAR, False)) is not bool]
+        if falsch:
+            raise kern.Verweigert("planpruefer_ergebnis_ungueltig", fehler=falsch)
+        ohne = {NICHT_PRUEFBAR} if h5 else {NICHT_PRUEFBAR, "schwere"}  # beide prüft diese Funktion selbst
+        ergebnis_pruefen({**ergebnis, "befunde": [{k: w for k, w in b.items() if k not in ohne} for b in befunde]}, paket, h5=h5)
     else:
         ergebnis_pruefen(ergebnis, paket, h5=h5)
     if h5 and planlinter.schalter() == "an":
@@ -246,6 +306,10 @@ def bericht_pruefen(ergebnis, paket, *, h5):
             raise kern.Verweigert("regel_id_unbekannt", befund=nummer, regel=regel)
         if festgelegt.get(regel) not in (None, "", schwere):
             raise kern.Verweigert("schwere_abweichend", befund=nummer, regel=regel, schwere=festgelegt[regel])
+        if befund.get(NICHT_PRUEFBAR) and regel == URTEIL_OHNE_REGEL:
+            raise kern.Verweigert("nicht_pruefbar_ohne_frage", befund=nummer)
+        if not _im_paket(befund.get("zitat", ""), paket):
+            raise kern.Verweigert("planpruefer_ergebnis_ungueltig", fehler=[f"befund {nummer}: zitat_nicht_im_paket"])
     urteil = urteil_rechnen(befunde)
     if ergebnis["urteil"] != urteil:
         raise kern.Verweigert("urteil_abweichend", gerechnet=urteil)
@@ -267,5 +331,7 @@ def checkliste_abgleichen(daten=None, liste=None):
 
 
 def urteil_rechnen(befunde):
-    """G-23: bestanden genau dann, wenn kein Befund Schwere hoch und eine Regel-ID hat. Ein Einwand ohne Regel-ID (`urteil`) sperrt nicht."""
-    return "nicht_bestanden" if any(b["schwere"] == "hoch" and b["regel"] != URTEIL_OHNE_REGEL for b in befunde) else "bestanden"
+    """G-23: bestanden genau dann, wenn kein Befund Schwere hoch und eine Regel-ID hat. Ein Einwand ohne Regel-ID (`urteil`) sperrt nicht.
+    S-1675 (Z3): Ein Befund „nicht prüfbar“ zählt nie als bestanden, gleich welche Schwere die Frage hat."""
+    sperrt = any(b.get(NICHT_PRUEFBAR) or b["schwere"] == "hoch" and b["regel"] != URTEIL_OHNE_REGEL for b in befunde)
+    return "nicht_bestanden" if sperrt else "bestanden"

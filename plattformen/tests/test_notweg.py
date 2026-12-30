@@ -25,7 +25,7 @@ class JedeHandlungNurTerminal(EinspielenTest):
     def test_architektenweg_verweigert_terminal_gelingt_mit_weg_terminal(self):
         """Je Zeile „nur Terminal“ und je Handlung: Chat und Dauerauftrag REFUSED `nur_gruender_terminal`; am Terminal geht sie durch und die Kette trägt `weg = terminal`."""
         zeilen = _nur_terminal()
-        self.assertEqual(len(zeilen), 14)  # S-641: E16-14 ist nicht mehr „nur Terminal“; S-696: dazu E16-15a und E16-15b
+        self.assertEqual(len(zeilen), 15)  # S-641: E16-14 ist nicht mehr „nur Terminal“; S-696: dazu E16-15a und E16-15b; S-1745: E16-21
         for z in zeilen:
             for handlung, art in handlungen(z):
                 with self.subTest(zeile=z["id"], handlung=handlung, art=art):

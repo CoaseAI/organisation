@@ -7,6 +7,7 @@ Die Commits (Story-Kopf, Hauptzweig), aus denen die Art abgelesen ist, stehen je
 Der Dateiname liegt in test_[k-z]*.py, die Klassen aus `test_einarbeiten_zurueck` werden nur als Modul angesprochen, damit sie hier nicht noch einmal laufen.
 """
 import json
+from pathlib import Path
 from unittest import mock
 
 from hilfe import FirmaTest, schreibe_json
@@ -211,6 +212,68 @@ class Grenzen(SammeldateienTakt):
         with kern.lesen() as db:
             laeufe = [tuple(z) for z in db.execute("SELECT pruefung, commit_hash, zustand FROM messlaeufe WHERE story = ?", (story,))]
         self.assertEqual(laeufe, [("unittest", self.kopf(ordner), "angefordert")])
+
+
+SR = "oeffentlich/ersatz/docs/switches-and-rights.md"
+SR_BASIS = ("# S\n\n<!-- switches: k9 -->\n| Switch | Shipped |\n|---|---|\n| `a` | off |\n| `b` | off |\n| `c` | off |\n\n"
+            "Text.\n\n<!-- switches: k6 -->\n| Switch | Shipped |\n|---|---|\n| `x` | off |\n")
+
+
+class Schalterdoku(SammeldateienTakt):
+    """S-1672: Die Schalter- und Rechte-Doku rechnet der Takt nur als Dreiwegemerge ohne Konflikt und mit eindeutigen Tabellenzeilen."""
+
+    def fall(self, story, main, nachweis=True):
+        return self.lauf({SR: story}, {SR: main}, nachweis=nachweis, basis={**BASIS, SR: SR_BASIS})
+
+    def bleibt_beim_t_ut(self, story, main, nachweis=True):
+        nummer, ordner, alt, _, patch = self.fall(story, main, nachweis=nachweis)
+        with patch:
+            self.assertEqual(self.ok(self.schritt(nummer))["grund"], "dateien_ueberlappen")
+        self.assertEqual((self.kopf(ordner), self.git(ordner, "status", "--porcelain"), self.zeilen(nummer)), (alt, "", []))
+
+    def gerechnet(self, story, main, soll):
+        nummer, ordner, alt, haupt, patch = self.fall(story, main)
+        with patch:
+            self.assertEqual(self.ok(self.schritt(nummer))["status"], "eingearbeitet")
+        self.assertEqual((self.git(ordner, "log", "-1", "--format=%P"), self.git(ordner, "status", "--porcelain")), (f"{alt} {haupt}", ""))
+        self.assertEqual((ordner / SR).read_bytes(), soll.encode())
+
+    def test_zeilen_in_verschiedenen_tabellen(self):
+        story, main = unter(SR_BASIS, "| `a` | off |", "| `s` | off |"), SR_BASIS + "| `m` | off |\n"
+        self.gerechnet(story, main, story + "| `m` | off |\n")
+
+    def test_geaenderte_zeile_gegen_neue_zeile_an_anderer_stelle(self):
+        story = SR_BASIS.replace("| `a` | off |", "| `a` | on |")
+        self.gerechnet(story, SR_BASIS + "| `m` | off |\n", story + "| `m` | off |\n")
+
+    def test_dieselbe_zeile_geaendert_geht_zurueck(self):
+        self.bleibt_beim_t_ut(SR_BASIS.replace("| `a` | off |", "| `a` | on |"), SR_BASIS.replace("| `a` | off |", "| `a` | maybe |"))
+
+    def test_zwei_neue_zeilen_an_derselben_stelle_gehen_zurueck(self):
+        """Die Einfüge-Regel der anderen Sammeldateien gilt hier nicht: Die Reihenfolge wäre offen."""
+        self.bleibt_beim_t_ut(unter(SR_BASIS, "| `a` | off |", "| `s` | off |"), unter(SR_BASIS, "| `a` | off |", "| `m` | off |"))
+
+    def test_derselbe_schalter_an_zwei_stellen_geht_zurueck(self):
+        self.bleibt_beim_t_ut(unter(SR_BASIS, "| `a` | off |", "| `neu` | off |"), unter(SR_BASIS, "| `c` | off |", "| `neu` | on |"))
+
+    def test_ohne_nachweis_geht_zurueck(self):
+        self.bleibt_beim_t_ut(unter(SR_BASIS, "| `a` | off |", "| `s` | off |"), SR_BASIS + "| `m` | off |\n", nachweis=False)
+
+
+class TabellenOhneGit(FirmaTest):
+    def test_rechtetabelle_darf_kennungen_wiederholen_aber_keine_zeile(self):
+        kopf = "<!-- rights -->\n| Row | Binding |\n|---|---|\n| `E16-07` | terminal |\n"
+        self.assertTrue(integration._eindeutig(SR, (kopf + "| `E16-07` | architect |\n").encode()))
+        self.assertFalse(integration._eindeutig(SR, (kopf + "| `E16-07` | terminal |\n").encode()))
+
+    def test_doppelte_marke(self):
+        self.assertFalse(integration._eindeutig(SR, b"<!-- limits -->\n| a |\n\n<!-- limits -->\n| b |\n"))
+
+    def test_die_echte_doku_ist_eindeutig(self):
+        """Sonst rechnete der Takt sie nie. Im Paket liegt sie unter docs/."""
+        wurzel = Path(__file__).resolve().parents[2]
+        doku = wurzel / SR if (wurzel / SR).is_file() else wurzel / "docs" / "switches-and-rights.md"
+        self.assertTrue(integration._eindeutig(SR, doku.read_bytes()))
 
 
 class ManifestOhneGit(FirmaTest):

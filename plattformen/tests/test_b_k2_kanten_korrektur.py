@@ -199,8 +199,11 @@ class AuftragNenntNurAngebotenes(FirmaTest):
         self.assertIn("`eingang`", auftrag)
 
     def test_angeboten_nennt_es(self):
+        """S-1670: angeboten heißt Liste und Schalter; mit der Liste allein nennt der Auftrag es nicht."""
         with mock.patch.object(profile, "werkzeug_positivliste", return_value={"backlog": ["story_schneiden"]}):
-            self.assertIn("`story_schneiden`", self.auftrag())
+            self.assertNotIn("`story_schneiden`", self.auftrag())
+            with mock.patch.object(planung, "neuschnitt_an", return_value=True):
+                self.assertIn("`story_schneiden`", self.auftrag())
 
 
 # --- S-504: story_schneiden ---------------------------------------------------------------

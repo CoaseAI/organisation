@@ -176,14 +176,14 @@ def faellige_tage(db):
 
 
 def _abnahmen_je_tag(tage):
-    """{Tag: abgenommene Stories} aus der Kette (backlog.abnehmen, DECIDED, Ebene story). Ein schneller Vorfilter je Zeile wie `takt._aussen_protokoll`."""
+    """{Tag: abgenommene Stories} aus der Kette (backlog.abnehmen der Ebene story und backlog.buendel_schliessen, DECIDED). Ein schneller Vorfilter je Zeile wie `takt._aussen_protokoll`."""
     zahlen = dict.fromkeys(tage, 0)
     pfad = kern.nachweis_pfad()
     if not pfad.exists():
         return zahlen
     with open(pfad, encoding="utf-8") as datei:
         for zeile in datei:
-            if '"backlog.abnehmen"' not in zeile:
+            if '"backlog.abnehmen"' not in zeile and '"backlog.buendel_schliessen"' not in zeile:
                 continue
             try:
                 eintrag = json.loads(zeile)
@@ -191,7 +191,8 @@ def _abnahmen_je_tag(tage):
                 continue
             tag = str(eintrag.get("ts", ""))[:10]
             daten = eintrag.get("daten") if isinstance(eintrag.get("daten"), dict) else {}
-            if tag in zahlen and eintrag.get("art") == "backlog.abnehmen" and eintrag.get("ergebnis") == "DECIDED" and daten.get("ebene") == "story":
+            story = eintrag.get("art") == "backlog.buendel_schliessen" or (eintrag.get("art") == "backlog.abnehmen" and daten.get("ebene") == "story")
+            if tag in zahlen and story and eintrag.get("ergebnis") == "DECIDED":
                 zahlen[tag] += 1
     return zahlen
 

@@ -58,19 +58,25 @@ bereiche:
       - plattformen/tests/test_f229_nachrichten_ende.py
       - plattformen/tests/test_f256_q1_kette.py
       - plattformen/tests/test_e2b_extern_abnehmen.py
+      - plattformen/tests/test_buendel_schliessen.py
       - plattformen/tests/test_rs13_spur_rueckgabe_abnahme.py
       - plattformen/tests/test_u17h_stab_schalter.py
       - plattformen/tests/test_z44_eingriff_sperre.py
+      - plattformen/tests/test_fortsetzen_eingriff.py
+      - plattformen/tests/test_fortsetzen_zurueckstellung.py
   - id: werkstatt
-    module: [plattformen/werkstatt.py, plattformen/integration.py, plattformen/festpruefung.py, plattformen/mergequeue.py, plattformen/etappenlauf.py, plattformen/werkzeugschritt.py]
+    module: [plattformen/werkstatt.py, plattformen/integration.py, plattformen/festpruefung.py, plattformen/mergequeue.py, plattformen/etappenlauf.py, plattformen/werkzeugschritt.py, plattformen/buendelvorschlag.py]
     tests:
       - plattformen/tests/test_s723_werkzeugschritte.py
+      - plattformen/tests/test_buendelvorschlag.py
+      - plattformen/tests/test_messlauf_rot_ohne_sperre.py
       - plattformen/tests/test_werkzeugschritt_s724.py
       - plattformen/tests/test_kette_felder.py
       - plattformen/tests/test_merge_queue.py
       - plattformen/tests/test_merge_queue_release.py
       - plattformen/tests/test_q7_q8.py
       - plattformen/tests/test_merge_queue_menschwarten.py
+      - plattformen/tests/test_merge_queue_umlauf.py
       - plattformen/tests/test_festpruefung.py
       - plattformen/tests/test_einarbeiten.py
       - plattformen/tests/test_einarbeiten_zurueck.py
@@ -115,6 +121,7 @@ bereiche:
       - plattformen/tests/test_befund_schliessen_sicherheit.py
       - plattformen/tests/test_fern_lauf_abweisung.py
       - plattformen/tests/test_fernmessung_nie_faelschlich_gruen.py
+      - plattformen/tests/test_junit_abbruch.py
       - plattformen/tests/test_u13bc_gegenmessung.py
       - plattformen/tests/test_wunschlaeufe.py
       - plattformen/tests/test_messpacht.py
@@ -137,6 +144,7 @@ bereiche:
       - plattformen/tests/test_s826_pytest_auswahl.py
       - plattformen/tests/test_rs14_beispielprodukt.py
       - plattformen/tests/test_kernbudget.py
+      - plattformen/tests/test_kern_vorrang.py
       - plattformen/tests/test_messen_gestuft.py
       - plattformen/tests/test_parallel_suite.py
       - plattformen/tests/test_parallel_isolation.py
@@ -148,6 +156,7 @@ bereiche:
       - plattformen/tests/test_messlauf_anfordern.py
       - plattformen/tests/test_messlauf_neue_faelle.py
       - plattformen/tests/test_messlauf_takt.py
+      - plattformen/tests/test_messlauf_rot_ohne_sperre.py
       - plattformen/tests/test_rs03_verwerfen_bricht_messlauf.py
       - plattformen/tests/test_rs03n_abbruch_parallel.py
       - plattformen/tests/test_rs03n2_naht_nach_lauf.py
@@ -211,7 +220,11 @@ bereiche:
       - plattformen/tests/test_s692_zwischenfreigabe.py
       - plattformen/tests/test_s726_k6_epic_zwischen.py
       - plattformen/tests/test_planpruefung_bericht.py
+      - plattformen/tests/test_planpruefer_probelauf.py
       - plattformen/tests/test_planpruefung_schalter.py
+      - plattformen/tests/test_planpruefung_seiten.py
+      - plattformen/tests/test_planpruefung_kriterium_seiten.py
+      - plattformen/tests/test_planpruefung_beilage.py
       - plattformen/tests/test_z44_planpruefer_wecken.py
       - plattformen/tests/test_s483_befund_b_schreibweg.py
       - plattformen/tests/test_b_k4_planlinter.py
@@ -237,8 +250,9 @@ bereiche:
       - plattformen/tests/test_kern_identitaet.py
       - plattformen/tests/test_c_k21_wartet_mensch.py
       - plattformen/tests/test_rs19b_rueckfrage_planung.py
+      - plattformen/tests/test_zielbindung.py
   - id: takt
-    module: [plattformen/takt.py, plattformen/sitzung.py, plattformen/uebergaenge.py, plattformen/uebergaenge_warten.py, plattformen/praedikate.py, plattformen/konsequenzen.py, plattformen/h9_praedikate.py, plattformen/zaehler.py, plattformen/subagent_start.py, plattformen/is_alive.py, plattformen/is_alive_wecken.py, plattformen/is_alive_waechter.py, plattformen/weckregeln.py, plattformen/statuslint.py, plattformen/retro.py, plattformen/abschlusscode.py, plattformen/belege.py, plattformen/retro_kaskade.py, plattformen/plattformschalter.py, plattformen/ziel_ausgang.py, plattformen/verblint.py, plattformen/eskalation.py, plattformen/vergabe.py, plattformen/menschwarten.py, plattformen/konsequenzautomat.py, plattformen/adhoc.py, plattformen/laufzeit_werkzeug.py, plattformen/diagnosepaket.py]
+    module: [plattformen/takt.py, plattformen/sitzung.py, plattformen/uebergaenge.py, plattformen/uebergaenge_warten.py, plattformen/praedikate.py, plattformen/konsequenzen.py, plattformen/h9_praedikate.py, plattformen/zaehler.py, plattformen/subagent_start.py, plattformen/is_alive.py, plattformen/is_alive_wecken.py, plattformen/is_alive_waechter.py, plattformen/weckregeln.py, plattformen/statuslint.py, plattformen/retro.py, plattformen/abschlusscode.py, plattformen/belege.py, plattformen/retro_kaskade.py, plattformen/plattformschalter.py, plattformen/ziel_ausgang.py, plattformen/verblint.py, plattformen/eskalation.py, plattformen/vergabe.py, plattformen/menschwarten.py, plattformen/konsequenzautomat.py, plattformen/konsequenz_auswertung.py, plattformen/adhoc.py, plattformen/laufzeit_werkzeug.py, plattformen/diagnosepaket.py]
     tests:
       - plattformen/tests/test_entscheidungspflicht.py
       - plattformen/tests/test_durchfluss.py
@@ -252,12 +266,14 @@ bereiche:
       - plattformen/tests/test_takt_wecken.py
       - plattformen/tests/test_takt_runden.py
       - plattformen/tests/test_takt_sperre.py
+      - plattformen/tests/test_takt_einarbeiten_sperre.py
       - plattformen/tests/test_t55_faellige_arbeit.py
       - plattformen/tests/test_plist_vorlage.py
       - plattformen/tests/test_is_alive.py
       - plattformen/tests/test_is_alive_eskalation.py
       - plattformen/tests/test_merge_queue_menschwarten.py
       - plattformen/tests/test_is_alive_wecken.py
+      - plattformen/tests/test_warten_wecken_probefirma.py
       - plattformen/tests/test_rs17_takt_marke.py
       - plattformen/tests/test_rs19b_rueckfrage_planung.py
       - plattformen/tests/test_uebergaenge.py
@@ -269,8 +285,10 @@ bereiche:
       - plattformen/tests/test_retro_stichtag.py
       - plattformen/tests/test_retro_lehre.py
       - plattformen/tests/test_retro_lehre_takt.py
+      - plattformen/tests/test_lehren_sperre.py
       - plattformen/tests/test_retro_vorlage.py
       - plattformen/tests/test_c_k9_retro.py
+      - plattformen/tests/test_retro_je_ziel.py
       - plattformen/tests/test_retro_paket_runden.py
       - plattformen/tests/test_rs14_beispielprodukt.py
       - plattformen/tests/test_subagent_start.py
@@ -278,6 +296,7 @@ bereiche:
       - plattformen/tests/test_staffel.py
       - plattformen/tests/test_menschwarten.py
       - plattformen/tests/test_menschwarten_takt.py
+      - plattformen/tests/test_mahnungen.py
       - plattformen/tests/test_wartefrist.py
       - plattformen/tests/test_rs10_empfaenger_daten.py
       - plattformen/tests/test_s762_blockiert_eskaliert.py
@@ -285,7 +304,12 @@ bereiche:
       - plattformen/tests/test_s765_wartefrist_empfaenger.py
       - plattformen/tests/test_s692_zwischenfreigabe.py
       - plattformen/tests/test_c_k3_automat.py
+      - plattformen/tests/test_konsequenz_impuls_ausgang.py
+      - plattformen/tests/test_konsequenz_zaehlung.py
+      - plattformen/tests/test_konsequenz_auswertung.py
+      - plattformen/tests/test_story_schneiden_zustimmung.py
       - plattformen/tests/test_c_k4_adhoc.py
+      - plattformen/tests/test_adhoc_ersetzen.py
       - plattformen/tests/test_b_k2_kanten_korrektur.py
       - plattformen/tests/test_b_k2_status_bereit.py
       - plattformen/tests/test_zielauswertung.py
@@ -306,12 +330,18 @@ bereiche:
       - plattformen/tests/test_launcher_sitzung.py
       - plattformen/tests/test_infra_rueckgabe.py
       - plattformen/tests/test_kennzahl_k.py
+      - plattformen/tests/test_gesperrt_frist.py
+      - plattformen/tests/test_takt_datenbank_gesperrt.py
   - id: sicherheit
-    module: [plattformen/guard.py, plattformen/profile.py, plattformen/hook_ereignis.py, plattformen/handlung_weg.py, plattformen/freigabe_wege.py, plattformen/vollmacht.py, plattformen/stab_verben.py, plattformen/mandatsblock.py, plattformen/gruenderbeleg.py, plattformen/anfrage_schalter.py, plattformen/antwort_tor.py, plattformen/anfrage_eingang.py, plattformen/anfrage_weiterleitung.py]
+    module: [plattformen/guard.py, plattformen/profile.py, plattformen/hook_ereignis.py, plattformen/handlung_weg.py, plattformen/freigabe_wege.py, plattformen/vollmacht.py, plattformen/stab_verben.py, plattformen/mandatsblock.py, plattformen/gruenderbeleg.py, plattformen/anfrage_schalter.py, plattformen/antwort_tor.py, plattformen/anfrage_eingang.py, plattformen/anfrage_weiterleitung.py, plattformen/anfrage_vertraulich.py, plattformen/partner_schalter.py, plattformen/partner_nachweis.py]
     tests:
+      - plattformen/tests/test_partner_schalter.py
       - plattformen/tests/test_anfrage_eingang.py
       - plattformen/tests/test_anfrage_weiterleitung.py
+      - plattformen/tests/test_anfrage_vertraulich.py
+      - plattformen/tests/test_anfrage_produkt.py
       - plattformen/tests/test_anfrage_schalter.py
+      - plattformen/tests/test_antwort_tor.py
       - plattformen/tests/test_kanal_sperre.py
       - plattformen/tests/test_anfrage_sperre.py
       - plattformen/tests/test_mandat_abgleich.py
@@ -331,6 +361,8 @@ bereiche:
       - plattformen/tests/test_firma_pfad.py
       - plattformen/tests/test_umgehung.py
       - plattformen/tests/test_profile.py
+      - plattformen/tests/test_pruefzelle_fundstelle.py
+      - plattformen/tests/test_vermeiden_rueckspiegeln.py
       - plattformen/tests/test_rs61b_stab_briefing.py
       - plattformen/tests/test_u17f_stab_sitzung.py
       - plattformen/tests/test_u17h_stab_schalter.py
@@ -343,6 +375,7 @@ bereiche:
       - plattformen/tests/test_stab_sitzung.py
       - plattformen/tests/test_rechtepunkt_a.py
       - plattformen/tests/test_rechtepunkte_4_6.py
+      - plattformen/tests/test_vz7_fortsetzen.py
       - plattformen/tests/test_loeschrechte_richtlinie.py
       - plattformen/tests/test_rechtepunkt_c.py
       - plattformen/tests/test_rechtepunkt_b.py
@@ -386,9 +419,11 @@ bereiche:
       - plattformen/tests/test_go_namensgrenze.py
       - plattformen/tests/test_go_ki_kennzeichnung.py
       - plattformen/tests/test_rahmen.py
+      - plattformen/tests/test_vermeiden_rueckspiegeln.py
       - plattformen/tests/test_zustimmung.py
       - plattformen/tests/test_zustimmung_weigerungen.py
       - plattformen/tests/test_zustimmung_ausserhalb.py
+      - plattformen/tests/test_zustimmung_neu.py
       - plattformen/tests/test_testkarte.py
       - plattformen/tests/test_einspielen.py
       - plattformen/tests/test_rs04_sicherung_wiederherstellen.py
@@ -419,6 +454,7 @@ bereiche:
       - plattformen/tests/test_sicherung_junit_pfad.py
       - plattformen/tests/test_sicherung_messlauf_ausgabe.py
       - plattformen/tests/test_sicherung_startpause.py
+      - plattformen/tests/test_sicherung_abbruch.py
   - id: nachrichten
     module: [plattformen/bus.py, plattformen/nachweis.py, plattformen/entscheidungspflicht.py, plattformen/austausch.py, plattformen/buchung.py, plattformen/controlling.py, plattformen/codelint.py]
     tests:
@@ -469,8 +505,10 @@ bereiche:
       - plattformen/tests/test_c_s788_container.py
       - plattformen/tests/test_u1a_betriebsumgebung.py
   - id: betrieb
-    module: [plattformen/launcher.py, plattformen/cli.py, plattformen/dashboard.py, plattformen/detail.py, plattformen/tagesblatt.py, plattformen/tagesprotokoll.py, plattformen/tokenbericht.py, plattformen/systemblick.py, plattformen/architekt_lage.py, plattformen/ergebnisse.py, plattformen/mcp_stdio.py, plattformen/server.py, plattformen/k2.py, plattformen/kette.py, plattformen/pruefermodus.py, plattformen/statuszeile.py, plattformen/lagestand.py, plattformen/lastregel.py, plattformen/dauerbetrieb.py, plattformen/sandboxnachweis.py]
+    module: [plattformen/launcher.py, plattformen/cli.py, plattformen/dashboard.py, plattformen/detail.py, plattformen/tagesblatt.py, plattformen/tagesprotokoll.py, plattformen/tokenbericht.py, plattformen/systemblick.py, plattformen/architekt_lage.py, plattformen/ergebnisse.py, plattformen/mcp_stdio.py, plattformen/server.py, plattformen/k2.py, plattformen/kette.py, plattformen/pruefermodus.py, plattformen/statuszeile.py, plattformen/lagestand.py, plattformen/lastregel.py, plattformen/dauerbetrieb.py, plattformen/sandboxnachweis.py, plattformen/dienstleister.py]
     tests:
+      - plattformen/tests/test_dienstleister_register.py
+      - plattformen/tests/test_dienstleister_teilauftrag.py
       - plattformen/tests/test_sandbox_nachweis.py
       - plattformen/tests/test_tagesprotokoll.py
       - plattformen/tests/test_c_k10_lastregel.py
@@ -483,11 +521,13 @@ bereiche:
       - plattformen/tests/test_rs62_auftrag_nur_pfad.py
       - plattformen/tests/test_s725_stab_verben.py
       - plattformen/tests/test_dashboard_bei_dir.py
+      - plattformen/tests/test_bei_dir_lage.py
       - plattformen/tests/test_dashboard_export.py
       - plattformen/tests/test_dashboard_wochen.py
       - plattformen/tests/test_rueckgaben_lage.py
       - plattformen/tests/test_beim_architekten.py
       - plattformen/tests/test_detail.py
+      - plattformen/tests/test_detail_zitatsperre.py
       - plattformen/tests/test_einheitenbericht.py
       - plattformen/tests/test_tagesblatt.py
       - plattformen/tests/test_tageszusammenfassung.py
@@ -502,6 +542,7 @@ bereiche:
       - plattformen/tests/test_mcp.py
       - plattformen/tests/test_werkzeuge.py
       - plattformen/tests/test_migration.py
+      - plattformen/tests/test_umstellen_herkunft.py
       - plattformen/tests/test_altbestand_k4.py
       - plattformen/tests/test_k2_klasse_a.py
       - plattformen/tests/test_k2_rollen.py
@@ -536,6 +577,8 @@ bereiche:
       - plattformen/tests/test_z44_mac_rest.py
       - plattformen/tests/test_bp2_s23_doppelverweigerung.py
       - plattformen/tests/test_bp2_s21_buendel.py
+      - plattformen/tests/test_vollmacht_buendel.py
+      - plattformen/tests/test_vollmacht_buendel_bleibt.py
       - plattformen/tests/test_db_vorlage.py
 # Fester Querschnittssatz: läuft zu jeder Story (Linter, Wege-Matrix, statische Tests). Alle drei Schlüssel Pflicht, jedes Muster trifft mindestens eine Datei.
 # S-685: Der frühere vierte Schlüssel für die nach Version benannten Testdateien ist gestrichen. Diese Dateien sind nach Modul

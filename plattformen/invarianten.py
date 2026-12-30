@@ -14,6 +14,7 @@ import fnmatch
 import hashlib
 import json
 
+import detail
 import fachreview
 import integration
 import kern
@@ -153,6 +154,7 @@ def nachweisen(db, story, neu):
     "bekommt sie mit dem fertigen Bericht das Kriterium mit `pruefart` (test, linter, schema, fachreview) und `pruefung`. Muster relativ zum Produkt, `x/` heißt "
     "alles darunter. Ändern, abwählen oder löschen geht nicht."
 )
+@detail.ohne_zitat
 def invariante_setzen(eintrag_id: str, art: str, produkt: str, pfade: list, grund: str, pruefart: str = "", pruefung: str = ""):
     import backlog  # backlog importiert dieses Modul
     m = kern.modell()

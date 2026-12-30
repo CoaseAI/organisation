@@ -68,6 +68,7 @@
       {"art": "takt", "id": "integration.GRUND_UNSICHER", "umgang": "takt: Meldung (_git_konfiguration_melden)", "zaehlt": false, "ab": null},
       {"art": "takt", "id": "kein_hauptzweig", "umgang": "takt: Meldung (_hauptzweig_melden)", "zaehlt": false, "ab": null},
       {"art": "takt", "id": "pflicht_messlauf", "umgang": "takt: wartet auf den Pflicht-Messlauf", "zaehlt": false, "ab": null},
+      {"art": "takt", "id": "buendel_schliessen_wartet", "umgang": "takt: bis Lauf, Messlauf, Aussenschritt, Vorgaenger oder Antrag geklaert ist, dann schliesst der T-PO ueber das Buendel (S-1728)", "zaehlt": false, "ab": null},
       {"art": "takt", "id": "kriterium_antrag_offen", "umgang": "takt: wartet auf die Freigabe des Antrags beim Gruender (S-635)", "zaehlt": false, "ab": null},
       {"art": "pruefung", "id": "rot_max", "umgang": "prueflauf.ROT_MAX: Meldung an T-PO und Stab, mit Automat die Zeile rot_max", "zaehlt": false, "ab": null},
       {"art": "automat", "id": "gesperrt_impuls", "umgang": "Zeile nach_i2", "zaehlt": false, "ab": null},

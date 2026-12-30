@@ -700,7 +700,7 @@ class Detailprotokoll(FirmaTest):
 
     def test_t79_produzent_liest_pruefanker_im_detailprotokoll_nicht(self):
         self.assertIn(ANKER_TEXT, (self.home / self.datei).read_text(encoding="utf-8"), "ohne Sperre stünde der Wortlaut dort")
-        for agent in ("einheit-a-repair", "a1-po", kern.STAB_AGENT, "unternehmensarchitekt", "qs-pruefer-1"):
+        for agent in ("einheit-a-repair", "a1-po", kern.STAB_AGENT, "unternehmensarchitekt", "fehlerinjektion-1"):
             with self.als(agent):
                 for werkzeug, eingabe in self.wege():
                     with self.subTest(agent=agent, werkzeug=werkzeug, eingabe=eingabe):
@@ -738,7 +738,6 @@ class Detailprotokoll(FirmaTest):
         m = kern.modell()
         for kennung, daten in m["agents"].items():  # leere Liste: jeder Agent, also jeder Blueprint
             self.assertFalse(detail.darf_lesen({**daten, "id": kennung}, self.mit([])), kennung)
-            self.assertFalse(detail.darf_lesen({**daten, "id": kennung}, m), kennung)
         erlaubt = self.mit(["qs-pruefer-1"])
         self.assertEqual([k for k, d in m["agents"].items() if detail.darf_lesen({**d, "id": k}, erlaubt)], ["qs-pruefer-1"])
         self.assertFalse(detail.darf_lesen({**m["agents"]["qs-pruefer-1"], "id": "qs-pruefer-1"}, erlaubt, "Explore:s1"), "nie ein Subagent")
@@ -752,6 +751,28 @@ class Detailprotokoll(FirmaTest):
             with self.subTest(liste=liste):
                 self.assertEqual(detail.leserechte(self.mit(liste)), frozenset())
         self.assertEqual(detail.leserechte(None), frozenset())
+
+    def test_s1665_lesen_nur_die_zwei_pruefer_und_nie_ein_subagent(self):
+        pruefer = ["qs-pruefer-1", "qs-pruefer-2"]
+        m = self.mit(pruefer)
+        # das kleine Testmodell führt nur den ersten Prüfer
+        m["agents"]["qs-pruefer-2"] = {**copy.deepcopy(m["agents"]["qs-pruefer-1"]), "id": "qs-pruefer-2"}
+        self.assertEqual(sorted(k for k, d in m["agents"].items() if detail.darf_lesen({**d, "id": k}, m)), pruefer)
+        for kennung, daten in m["agents"].items():
+            self.assertFalse(detail.darf_lesen({**daten, "id": kennung}, m, "Explore:s1"), kennung)
+        with mock.patch.object(guard.kern, "modell", lambda: m):
+            for kennung in sorted(m["agents"]):
+                with self.subTest(agent=kennung), self.als(kennung):
+                    antwort = self.guard("Read", file_path=self.datei)
+                    if kennung in pruefer:
+                        self.assertEqual(antwort, "")
+                    else:
+                        self.assertIn("detail_verdeckt", antwort)
+            for kennung in pruefer:
+                with self.subTest(subagent_von=kennung), self.als(kennung), mock.patch.dict(os.environ, {"COASE_RUN": "L-5"}):
+                    buchung.subagent_beginnen("L-5", f"s-{kennung}", "Explore", kennung, "x")
+                    self.assertIn("detail_verdeckt", self.guard("Read", f"s-{kennung}", file_path=self.datei))
+        self.assertEqual(sorted(e["agent"] for e in self.gelesen()), pruefer, "nur die zwei Prüfer haben gelesen, je mit Nachweis")
 
     def gelesen(self):
         return [e for e in self.kette() if e["art"] == "detail.lesen"]

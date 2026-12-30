@@ -6,6 +6,8 @@ import re
 from datetime import timedelta
 
 import anfrage_weiterleitung
+import antwort_tor
+import detail
 import diagnosepaket
 import eskalation
 import kern
@@ -323,6 +325,45 @@ def mitteilung(db, von, an, code, vorgang, inhalt=None, akteur=None):
 VORGANG_KENNUNG = re.compile(r"[A-Z]{1,3}-[1-9][0-9]{0,8}")
 VORGANG_TABELLEN = {**{p: "eintraege" for p in ("Z", "E", "F", "S", "AH")}, "PL": "planungen", "AS": "aussenschritte", "A": "freigaben", "T": "termine",
                     "N": "nachrichten", "V": "verben", "ML": "messlaeufe", "BF": "befunde"}
+
+
+# S-1742 (OPL-539): Ist der Vorgang am Ende, schließt die Plattform die offene Meldung an den Gründer selbst. Je Tabelle (Spalte des Endzeitpunkts, Endstände).
+# Fail-closed, die Meldung bleibt stehen: Vorgang ohne Kennung, Art ohne Zeile hier (kein lesbarer Endzeitpunkt), unbekannte Kennung, anderer Stand, kein
+# passendes Journal, und eine Meldung, die nicht vor dem Ende entstand (sie spricht über den beendeten Vorgang, auch bei gleicher Sekunde).
+# Die Fristmeldungen des Takts tragen einen eigenen Vorgang (`aussen_frist:<AS-n>`, `wartefrist:<Kennung>:<Zustand>`); ihr Ende ist das der Kennung darin.
+# Das gilt nur für Kenntnis (`info.*`): Eine Eskalation unter so einem Vorgang kann einer anderen Sache gelten (dem Bezug des Schritts), sie bleibt stehen.
+# Ein Verb hat hier keine Zeile: `resolve.evidence` belegt nur einen späteren sauberen Lauf, nicht die Antwort des Gründers. Seine Eskalation bleibt stehen.
+# Checked by: `erledigte_meldungen_schliessen`; tests/test_bei_dir_lage.py.
+VORGANG_ENDE = {"eintraege": ("geaendert", ("abgenommen", "verworfen")), "aussenschritte": ("entschieden", ("abgeschlossen", "abgelehnt")),
+                "freigaben": ("entschieden", ("erteilt", "abgelehnt")), "planungen": ("geaendert", ("abgeschlossen", "verworfen"))}
+VORGANG_FRIST = re.compile(rf"aussen_frist:(AS-[1-9][0-9]{{0,8}})|wartefrist:({VORGANG_KENNUNG.pattern}):[a-z_]+")
+GRUENDER = "gruender"
+
+
+def erledigte_meldungen_schliessen():
+    """Schließt nach der Regel an VORGANG_ENDE, je Meldung mit Nachweis `bus.meldung_geschlossen`. Liefert die Kennungen."""
+    geschlossen = []
+    with kern.transaktion() as db:
+        offen = db.execute("SELECT id, code, vorgang, erstellt FROM nachrichten WHERE an = ? AND status = 'offen' ORDER BY rowid", (GRUENDER,)).fetchall()
+        for n in offen:
+            vorgang = kennung = n["vorgang"] or ""
+            frist = VORGANG_FRIST.fullmatch(vorgang) if nur_kenntnis(n["code"]) else None
+            if frist:
+                kennung = frist[1] or frist[2]
+            tabelle = VORGANG_TABELLEN.get(kennung.split("-", 1)[0]) if VORGANG_KENNUNG.fullmatch(kennung) else None
+            if tabelle not in VORGANG_ENDE:
+                continue
+            spalte, enden = VORGANG_ENDE[tabelle]
+            zeile = db.execute(f"SELECT status, {spalte} AS ende FROM {tabelle} WHERE id = ?", (kennung,)).fetchone()
+            if zeile is None or zeile["status"] not in enden or not zeile["ende"] or not n["erstellt"] < zeile["ende"]:
+                continue
+            if db.execute(f"SELECT 1 FROM nachrichten WHERE id = ? AND {MIT_JOURNAL}", (n["id"],)).fetchone() is None:
+                continue
+            db.execute("UPDATE nachrichten SET status = 'erledigt', erledigt_code = ?, erledigt_ts = ? WHERE id = ?", (MITWISSEN, kern.jetzt_iso(), n["id"]))
+            kern.nachweis("bus.meldung_geschlossen", {"id": n["id"], "an": GRUENDER, "code": n["code"], "vorgang": vorgang, "stand": zeile["status"],
+                                                      "ende": zeile["ende"], "abschluss": MITWISSEN}, akteur="takt", db=db)
+            geschlossen.append(n["id"])
+    return geschlossen
 
 
 # S-590 (T-42): wo eine Kennung ihre Sache nennt. Ohne Zeile oder mit leerem Feld ist sie selbst die Sache.
@@ -901,6 +942,7 @@ def _weckruf_rollentrennung(db, nachricht, an, code):
 
 
 @kern.werkzeug("Schritt 2: Freitext zu einem Code, nur vom Absender, nur einmal. extern=true markiert Text von außen. Die Marke vererbt sich innerhalb des Vorgangs.")
+@detail.ohne_zitat
 def inhalt_senden(nachricht_id: str, freitext: str, extern: bool = False):
     wer = kern.ich()
     kern.pflicht(freitext=freitext)
@@ -1249,6 +1291,7 @@ def erledigen(id: str, code: str):
 
 @kern.werkzeug("Termin anfragen: Teilnehmer (Agenten), Thema, Story optional, Planung optional (Schätzrunde), Rundenlimit, Zeitpunkt optional. "
                "Lädt die Teilnehmer per meeting.schedule.internal ein, ohne sie zu wecken; zum Zeitpunkt führt der Takt die Sitzung durch.")
+@detail.ohne_zitat
 def termin_anfragen(teilnehmer: list, thema: str, story: str = "", runden: int = 6, zeitpunkt: str = "", planung: str = ""):
     m = kern.modell()
     wer = kern.ich(m)
@@ -1359,7 +1402,8 @@ def termin_lesen(termin_id: str):
 WERKZEUGE = [code_senden, inhalt_senden, eingang, erledigen, termin_anfragen, termin_verschieben, termine, termin_lesen,
              *retro.WERKZEUGE,  # 0.16.0, Baustein 3: lehre_buchen, an bus, weil alle Teilnehmer einer Retro bus haben
              *tickets.WERKZEUGE,  # S-569: die Ticketverben, an bus aus demselben Grund; jedes verweigert ticket_recht_aus, bis der Gründer sein Recht einschaltet
-             *anfrage_weiterleitung.WERKZEUGE]  # S-1498: Anfragetickets lesen und klassifizieren; jedes prüft selbst die Teamzugehörigkeit (Q7 oder Q8)
+             *anfrage_weiterleitung.WERKZEUGE,  # S-1498: Anfragetickets lesen und klassifizieren; jedes prüft selbst die Teamzugehörigkeit (Q7 oder Q8)
+             *antwort_tor.WERKZEUGE]  # S-1501, S-1506: vertrauliche Meldungen lesen und Antwortentwürfe anlegen; jedes prüft die Rolle selbst
 
 
 # --- Wege für Menschen (kein MCP) ----------------------------------------

@@ -506,7 +506,7 @@ class S667Schalter(S667Basis):
         with kern.lesen() as db:
             self.assertFalse(vollmacht.beleg_an(db))
         self.assertEqual(vollmacht.WIRKSAM, frozenset(("E16-01", "E16-02", "E16-04", "E16-05", "E16-06", "E16-07", "E16-08", "E16-09", "E16-10", "E16-11",
-                                                       "E16-13")))
+                                                       "E16-13", "E16-21")))  # E16-21: S-1745
 
     def test_s667_aus_bleibt_aus(self):
         """Ausgelieferter Stand: Eine weitreichende Handlung unter Vollmacht geht ohne Beleg durch wie heute. Ein übergebenes `--beleg` wird weder geprüft noch

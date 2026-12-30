@@ -2,6 +2,7 @@
 
 Zahlen in den Grenzen kommen aus dem Text des gültigen Rahmens. So gilt eine Änderung durch Gruender und das Sparring sofort, ohne Code.
 """
+import hashlib
 import json
 import os
 import re
@@ -119,6 +120,39 @@ def _anzahl(db, verb, spalte, wert):
     return db.execute(f"SELECT COUNT(*) FROM verben WHERE verb = ? AND {spalte} = ?", (verb, wert)).fetchone()[0]
 
 
+def _naechste_sache(db, kennung):
+    """S-1697: ein Schritt von einer Kennung zu dem, wovon sie handelt, leer: sie führt nicht weiter. Ein Lauf führt zu seiner Story, ohne Story zu seinem
+    Agenten. Ein Verb führt zu seinem Gegenstand, auch wenn der ein Team oder ein Lauf ist (`bus.gegenstand` legt solche Verben in seinen Topf). Alles übrige wie
+    am Bus (`bus.GEGENSTAND_SQL`)."""
+    lauf = db.execute("SELECT story, agent FROM laeufe WHERE run = ?", (kennung,)).fetchone()
+    if lauf:
+        return lauf["story"] or lauf["agent"]
+    if not bus.VORGANG_KENNUNG.fullmatch(kennung):
+        return ""
+    art = kennung.split("-")[0]
+    sql = bus.GEGENSTAND_SQL.get(art)
+    zeile = db.execute(sql, (kennung,)).fetchone() if sql else None
+    if zeile is None:
+        return ""
+    return (zeile[0] or "").strip() if art == "V" else bus._sache(db, art, zeile)
+
+
+def _kette(db, gegenstand, agent, m):
+    """S-1697 (e046-16): die Story oder der Auftrag hinter einem Gegenstand, abgeleitet aus den Daten, nie aus der Angabe `kette` des Aufrufers. Kennungen werden
+    bis zu ihrer Sache verfolgt (`_naechste_sache`), so zählen Verb, Adhoc, Nachricht und Lauf zu ihrer Story. Ein Backlog-Eintrag steht für sich (nicht sein
+    Feature oder Ziel), ebenso Planung, Einheit, Team und Agent. Alles andere (Freitext, erfundene oder lose Kennung) kann beliebig oft neu benannt werden und
+    zählt je Urheber in einem Topf."""
+    sache, gesehen = (gegenstand or "").strip(), set()
+    while sache not in gesehen:
+        gesehen.add(sache)
+        sache = _naechste_sache(db, sache) or sache
+    if sache in m["units"] or sache in m["teams"] or sache in m["agents"]:
+        return sache
+    if db.execute("SELECT 1 FROM eintraege WHERE id = ? UNION ALL SELECT 1 FROM planungen WHERE id = ?", (sache, sache)).fetchone():
+        return sache
+    return f"{bus.OHNE_SACHE}{agent}"
+
+
 def _sicherheitsbezug(db, gegenstand, sicherheit):
     if sicherheit:
         return True
@@ -192,11 +226,15 @@ def _reprioritize(db, definition, a):
 
 def _defer(db, definition, a):
     """Eintrag 046: Das Warten endet am Fakt. Die Bedingung ist ein Zeitpunkt, eine offene Freigabe (`freigabe:<A-n>`) oder Text, dann nur mit Frist.
-    Die Grenze je Kette kommt vor der Form. Die Obergrenze der Frist steht im Rahmentext; ein reiner Zeitpunkt hat keine."""
+    Die Grenze je Story oder Auftrag (im Rahmentext „Kette“) kommt vor der Form. Die Obergrenze der Frist steht im Rahmentext; ein reiner Zeitpunkt hat keine.
+    S-1697: Gezählt wird jedes frühere defer, dessen Gegenstand zur selben Story oder zum selben Auftrag führt (`_kette`), auch mit freiem Kettennamen. Die Angabe
+    `kette` bleibt Pflicht und wird gespeichert, für die Grenze zählt sie nicht."""
     kern.pflicht(kette=a["kette"], bedingung=a["bedingung"])
     grenze = _hoechstens(definition)
-    if _anzahl(db, "defer", "kette", a["kette"]) >= grenze:
-        raise kern.Verweigert("grenze_defer", hoechstens=grenze)
+    kette = _kette(db, a["gegenstand"], a["wer"], a["m"])
+    frueher = db.execute("SELECT gegenstand, agent FROM verben WHERE verb = 'defer'").fetchall()
+    if sum(_kette(db, z["gegenstand"], z["agent"], a["m"]) == kette for z in frueher) >= grenze:
+        raise kern.Verweigert("grenze_defer", hoechstens=grenze, kette=kette)
     jetzt = kern.jetzt()
     frist = kern.zeit_lesen(a["frist"], "frist_ungueltig") if a["frist"] else None
     if frist is not None and frist <= jetzt:
@@ -334,6 +372,48 @@ def befund_schliessen_mensch(mensch, befund_id, nachweis_lauf, grund):
     return {"id": kennung, "verb": "resolve.evidence", **daten}
 
 
+# S-1734 (D-8222): die Vermeidungsfrage beim Schließen einer escalate.gruender. Zwei Formen, jede mit Herkunft: die Antwort selbst oder der Grund, warum die
+# Eskalation nicht vermeidbar war. Kein Feld des Gründers: Er schließt seine Nachricht über `bus.erledigen_mensch`, das hier nie vorbeikommt.
+VERMEIDUNG_HERKUNFT = ("vom Eskalierenden", "Einschätzung des Abschließenden")
+VERMEIDUNG_ANTWORT = ("frage", "zeitpunkt", "adressat")
+VERMEIDUNG_TEXT_MAX = 500
+VERMEIDUNG_FORM = ("vermeidung = {frage, zeitpunkt, adressat, herkunft} oder {nicht_vermeidbar: Grund, herkunft}; herkunft ist genau „vom Eskalierenden“ oder "
+                   "„Einschätzung des Abschließenden“")
+
+
+def _vermeidung_pruefen(wert):
+    """Die geprüfte Antwort auf die Vermeidungsfrage, sonst `vermeidung_fehlt`, `vermeidung_ungueltig`, `vermeidung_herkunft_ungueltig` oder
+    `text_zu_lang:vermeidung`. Prüft nur die Form, nicht den Inhalt. Checked by: tests/test_vermeiden_rueckspiegeln.py."""
+    if not wert:
+        raise kern.Verweigert("vermeidung_fehlt", ersatz=VERMEIDUNG_FORM)
+    if not isinstance(wert, dict):
+        raise kern.Verweigert("vermeidung_ungueltig", ersatz=VERMEIDUNG_FORM)
+    felder = ("nicht_vermeidbar",) if "nicht_vermeidbar" in wert else VERMEIDUNG_ANTWORT
+    if set(wert) - {*felder, "herkunft"}:
+        raise kern.Verweigert("vermeidung_ungueltig", ersatz=VERMEIDUNG_FORM)
+    geprueft = {}
+    for feld in (*felder, "herkunft"):
+        text = wert.get(feld)
+        if not isinstance(text, str) or not text.strip():
+            raise kern.Verweigert("vermeidung_fehlt", feld=feld, ersatz=VERMEIDUNG_FORM)
+        if len(text.strip()) > VERMEIDUNG_TEXT_MAX:
+            raise kern.Verweigert("text_zu_lang:vermeidung", feld=feld, hoechstens=VERMEIDUNG_TEXT_MAX)
+        geprueft[feld] = text.strip()
+    if geprueft["herkunft"] not in VERMEIDUNG_HERKUNFT:
+        raise kern.Verweigert("vermeidung_herkunft_ungueltig", erlaubt=list(VERMEIDUNG_HERKUNFT))
+    return geprueft
+
+
+def _fuer_kette(daten):
+    """Die Daten eines Verbs für die Nachweiskette. S-1734: Die Kette ist nur anfügbar, der Freitext der Antwort steht darum nur in der Tabelle `verben`,
+    die Kette trägt Art, Herkunft und sha256."""
+    antwort = daten.get("vermeidung")
+    if antwort is None:
+        return daten
+    roh = json.dumps(antwort, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return {**daten, "vermeidung": {"vermeidbar": "nicht_vermeidbar" not in antwort, "herkunft": antwort["herkunft"], "sha256": hashlib.sha256(roh).hexdigest()}}
+
+
 def _resolve_evidence(db, definition, a):
     sicher = db.execute("SELECT id, eintrag, ts, sicherheit, geschlossen FROM befunde WHERE id = ? AND art = 'einwand' AND sicherheit = 1", (a["gegenstand"],)).fetchone()
     if sicher is not None and sicher["geschlossen"]:
@@ -345,7 +425,7 @@ def _resolve_evidence(db, definition, a):
     _nie_sicherheit_nie_l1_l2(db, a)
     kern.pflicht(nachweis_lauf=a["nachweis_lauf"])
     befund = db.execute("SELECT ts, sicherheit, geschlossen FROM befunde WHERE id = ?", (a["gegenstand"],)).fetchone()
-    verb_alt = db.execute("SELECT ts, status FROM verben WHERE id = ?", (a["gegenstand"],)).fetchone()
+    verb_alt = db.execute("SELECT ts, status, verb FROM verben WHERE id = ?", (a["gegenstand"],)).fetchone()
     if befund is None and verb_alt is None:
         raise kern.Verweigert("item_unbekannt")
     if (befund and befund["geschlossen"]) or (verb_alt and verb_alt["status"] != "offen"):
@@ -363,11 +443,14 @@ def _resolve_evidence(db, definition, a):
     item_ts = (befund or verb_alt)["ts"]
     if kern.zeit_lesen(lauf["ende"]) <= kern.zeit_lesen(item_ts):
         raise kern.Verweigert("lauf_nicht_spaeter")
+    antwort = {}
+    if not befund and verb_alt["verb"] == "escalate.gruender":  # S-1734: zuletzt geprüft, vor der einzigen Wirkung
+        antwort = {"vermeidung": _vermeidung_pruefen(a["vermeidung"])}
     if befund:
         db.execute("UPDATE befunde SET geschlossen = ? WHERE id = ?", (a["nachweis_lauf"], a["gegenstand"]))
     else:
         db.execute("UPDATE verben SET status = 'geschlossen' WHERE id = ?", (a["gegenstand"],))
-    return {"nachweis_lauf": a["nachweis_lauf"]}
+    return {"nachweis_lauf": a["nachweis_lauf"], **antwort}
 
 
 def _fix_request(db, definition, a):
@@ -447,11 +530,14 @@ VERBEN = {
     "Verben und Pflichtangaben: retry(kette), reroute(an, ziel_id), reprioritize(richtung vor|hinten, auftragsart sicherheit|fix|normal), "
     "defer(kette, bedingung: Zeitpunkt ISO | freigabe:<A-n> | Text, dann frist Pflicht), "
     "accept.until(tage, stufe, risiko), resolve.evidence(nachweis_lauf, stufe), fix.request(akteur, frist), restrict (gegenstand Team oder Lauf), repair.request(einheit, lauf), "
-    "escalate.gruender, escalate.architect(anlass verb_fehlt|grenze_passt_nicht|geruest), inform."
+    "escalate.gruender, escalate.architect(anlass verb_fehlt|grenze_passt_nicht|geruest), inform. "
+    "S-1734: Schließt resolve.evidence eine escalate.gruender, ist vermeidung Pflicht (Welche Frage, wann und an wen gestellt, hätte sie vermieden?): "
+    "{frage, zeitpunkt, adressat, herkunft} oder {nicht_vermeidbar: Grund, herkunft}; herkunft genau „vom Eskalierenden“ oder „Einschätzung des Abschließenden“. "
+    "Ohne: vermeidung_fehlt."
 )
 def verb(verb: str, gegenstand: str, grund: str, kette: str = "", lauf: str = "", an: str = "", ziel_id: str = "", tage: int = 0, bedingung: str = "",
          akteur: str = "", frist: str = "", richtung: str = "", auftragsart: str = "", sicherheit: bool = False, stufe: str = "", risiko: str = "",
-         anlass: str = "", einheit: str = "", nachweis_lauf: str = ""):
+         anlass: str = "", einheit: str = "", nachweis_lauf: str = "", vermeidung: dict = None):
     m = kern.modell()
     wer = kern.ich(m)
     eigene = None
@@ -474,7 +560,7 @@ def verb(verb: str, gegenstand: str, grund: str, kette: str = "", lauf: str = ""
         m=m, wer=wer["id"], eigene_einheit=eigene, gegenstand=gegenstand, grund=grund, kette=kette, lauf=lauf, an=an, ziel_id=ziel_id, tage=tage,
         bedingung=bedingung, akteur=akteur, frist=frist, richtung=richtung, auftragsart=auftragsart, sicherheit=sicherheit, stufe=stufe, risiko=risiko,
         anlass=anlass, einheit=einheit,
-        nachweis_lauf=nachweis_lauf,
+        nachweis_lauf=nachweis_lauf, vermeidung=vermeidung,
     )
     with kern.transaktion() as db:
         zugehoerig = _einheit_von(db, gegenstand, einheit, m)
@@ -488,7 +574,7 @@ def verb(verb: str, gegenstand: str, grund: str, kette: str = "", lauf: str = ""
             (kennung, verb, gegenstand, kette, argumente["lauf"], argumente["einheit"], grund, json.dumps(daten, ensure_ascii=False), wer["id"],
              os.environ.get("COASE_INSTANZ", ""), kern.jetzt_iso()),
         )
-        kern.nachweis("rahmen.verb", {"id": kennung, "verb": verb, "gegenstand": gegenstand, "daten": daten}, db=db)
+        kern.nachweis("rahmen.verb", {"id": kennung, "verb": verb, "gegenstand": gegenstand, "daten": _fuer_kette(daten)}, db=db)
     return {"id": kennung, "verb": verb, **daten}
 
 

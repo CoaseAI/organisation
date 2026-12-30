@@ -49,7 +49,7 @@ class Anfrage(FirmaTest):
         anfrage_schalter.annehmen(kanal, "Testanfrage", lambda *a: self.angenommen.append(a))
 
     def hinaus(self):
-        antwort_tor.senden("email", "Antwort", lambda *a: self.gesendet.append(a))
+        antwort_tor.senden("TK-1", lambda *a: self.gesendet.append(a))
 
     def refused(self, aufruf, grund):
         with self.assertRaises(kern.Verweigert) as fehler:
@@ -135,9 +135,10 @@ class Schalter(Anfrage):
         self.assertTrue(anfrage_schalter.offen("eingang"))
         self.assertFalse(anfrage_schalter.offen("versand"))
 
-    def test_auch_eingeschaltet_geht_ohne_freigabe_tor_nichts_hinaus(self):
+    def test_auch_eingeschaltet_geht_ohne_freigabe_nichts_hinaus(self):
         self.ok(self.schalten(anfrage_schalter.einschalten_mensch, "versand"))
-        self.refused(self.hinaus, "antwort_tor_fehlt")
+        with self.als(None):
+            self.refused(self.hinaus, "ticket_unbekannt")
         self.assertEqual(self.gesendet, [])
 
     def test_unbekannter_kanal(self):

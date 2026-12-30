@@ -15,6 +15,7 @@ import secrets
 import unicodedata
 
 import anfrage_schalter
+import anfrage_vertraulich
 import handlung_weg
 import kern
 import sicherung
@@ -23,6 +24,10 @@ import zielfilter
 
 ORDNER = "pruefung/anfrage_gesperrt"  # `guard.ANFRAGE`; `laufzeit/pruefung` sperrt die Sandbox schon für Bash
 DOMAIN_SCHLUESSEL = "anfrage_formular_domain"  # Konfiguration, ausgeliefert leer: dann ist keine Mail eine Formular-Mail
+REPOS_SCHLUESSEL = "anfrage_produkt_repos"  # S-1652, Konfiguration, ausgeliefert leer: {"<owner>/<repo>": Produkt}
+THEMEN_SCHLUESSEL = "anfrage_produkt_themen"  # S-1652, ebenso: {"<Thema des Formulars>": Produkt}
+ISSUE_LINK = re.compile(r"https://github\.com/([A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100})/issues/([0-9]{1,20})")
+THEMAZEILE = re.compile(r"^[ \t]*Thema[ \t]*:([^\n]*)$", re.IGNORECASE | re.MULTILINE)
 SIGNATUR = ("gueltig", "ungueltig", "nicht_vorhanden")
 HAELT_ZURUECK = ("anweisung", "rollenwechsel", "zeichen")  # die übrigen Arten weisen nur hin
 ERSETZT = "<absender>"
@@ -103,6 +108,27 @@ def _ohne_absender(text, werte, muster=(), namen=()):
     if _ueberlang(ergebnis):  # zurückhalten statt abschneiden
         raise _Gescheitert
     return ergebnis
+
+
+def _zuordnung(schluessel, wert):
+    """S-1652: das Produkt zu `wert` nach der festen Zuordnung der Konfiguration, ohne Rücksicht auf Groß und Klein. Fehlt sie, hat sie eine andere Form, nennt
+    sie `wert` nicht oder mit verschiedenen Produkten: `unklar`."""
+    tabelle = kern.konfiguration().get(schluessel)
+    treffer = {tickets.anfrage_produkt(p) for k, p in tabelle.items() if k.strip().casefold() == wert.casefold()} if isinstance(tabelle, dict) else set()
+    return treffer.pop() if len(treffer) == 1 else tickets.ANFRAGE_PRODUKT_UNKLAR
+
+
+def _produkt_repo(nachricht):
+    """S-1652: aus dem Repo im Link des Issues, den GitHub setzt. Titel und Text zählen nicht."""
+    link = nachricht.get("html_url") if isinstance(nachricht, dict) else None
+    treffer = ISSUE_LINK.fullmatch(link) if isinstance(link, str) else None
+    return _zuordnung(REPOS_SCHLUESSEL, treffer.group(1)) if treffer and treffer.group(2) == str(nachricht.get("number")) else tickets.ANFRAGE_PRODUKT_UNKLAR
+
+
+def _produkt_thema(text):
+    """S-1652: aus der Zeile „Thema:“ einer Formular-Mail. Ohne genau eine solche Zeile ist das Thema nicht eindeutig: Eine zweite im Freitext hebt es auf."""
+    themen = THEMAZEILE.findall(text)
+    return _zuordnung(THEMEN_SCHLUESSEL, themen[0].strip()) if len(themen) == 1 else tickets.ANFRAGE_PRODUKT_UNKLAR
 
 
 def _github(nachricht):
@@ -238,6 +264,12 @@ def _uebernehmen(kanal, nachricht):
         text = roh.decode("utf-8", errors="replace") if isinstance(roh, bytes) else json.dumps(nachricht, default=repr, ensure_ascii=False)
         quelle, absender, gescheitert = hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest(), {}, True
         vorher = text
+    # S-1652: nur Werte der geschlossenen Liste. Bei GitHub steht das Produkt immer fest, beim Formular nur mit eindeutigem Thema, bei Mail wählt die Triage.
+    if kanal == "github_issues":
+        produkt, fest = _produkt_repo(nachricht), True
+    else:
+        produkt = _produkt_thema(vorher) if kanal == "formular" and not gescheitert else tickets.ANFRAGE_PRODUKT_UNKLAR
+        fest = produkt != tickets.ANFRAGE_PRODUKT_UNKLAR
     haelt, arten = gescheitert, []
     # Vor und nach der Trennung: Die Absenderwerte bestimmt der Absender, ihr Ersetzen darf kein Filterwort verbergen. Überlanges läuft durch kein Muster.
     if not _ueberlang(vorher):
@@ -256,7 +288,7 @@ def _uebernehmen(kanal, nachricht):
             haelt = True
             arten = [a for a in zielfilter.ARTEN if a in arten or a in {SCAN_ARTEN[t] for t in treffer}]
         stand = db.total_changes
-        kennung = tickets.anfrage_anlegen(db, kanal, bezug)
+        kennung = tickets.anfrage_anlegen(db, kanal, bezug, produkt, fest)
         neu = db.total_changes != stand
         # Dieselbe Anfrage noch einmal ändert nichts. Nach einer Rücknahme liegen Dateien ohne Ticket, und dieselbe TK-Nummer kommt wieder: Ein neues Ticket
         # oder ein Satz mit anderem Bezug schreibt Satz-, Text- und Haltdatei neu.
@@ -272,6 +304,8 @@ def _uebernehmen(kanal, nachricht):
             kern.json_schreiben(_satz_pfad(kennung), {**satz, "bezug": bezug, "konto_id": konto, "signatur": signatur, "absender": _sauber(absender),
                                                      "text": text if haelt else "", "weitere_teile": weitere})
             kern.nachweis("anfrage.eingang", satz, db=db)
+            if haelt:  # S-1501: jede zurückgehaltene Anfrage ist mögliche Sicherheitsmeldung, mit Frist und Meldung an den Gründer
+                anfrage_vertraulich.zurueckgehalten_melden(db, kennung)
         satz = _satz(kennung)
     return {"ticket": kennung, "zurueckgehalten": satz["zurueckgehalten"], "arten": satz["arten"]}
 

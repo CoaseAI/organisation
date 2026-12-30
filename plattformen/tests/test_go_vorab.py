@@ -807,7 +807,7 @@ class S711Fortschreibung(S711Bindung):
 
 class S711Nachbesserung(S711Bindung):
     """Nachbesserung zu S-711 nach der blinden Prüfung. Befund 1: Ein erloschenes Go vorab lebt nicht wieder auf, wenn die Bindung danach nicht mehr gilt
-    (Planprüfer aus, etwa weil Z41-k6 seinen Stand verliert, oder Schalter aus). Befund 2: Schnitt, Nachplanung und Impuls des Gründers lassen das gebundene
+    (Planprüfer aus, etwa weil der Probelauf nicht mehr gilt, oder Schalter aus). Befund 2: Schnitt, Nachplanung und Impuls des Gründers lassen das gebundene
     Go vorab erlöschen, und die Antwort des auslösenden Aufrufs sagt das."""
 
     def setUp(self):
@@ -817,7 +817,7 @@ class S711Nachbesserung(S711Bindung):
         self.assertEqual(self.bindung["stand"], "gilt")
 
     def planpruefer_aus(self):
-        """Der Planprüfer gilt nicht mehr, wie wenn Z41-k6 nicht mehr erfüllt ist (`planpruefung.eingeschaltet` hängt an `testkatalog_bestanden`)."""
+        """Der Planprüfer gilt nicht mehr, wie wenn der Probelauf nicht mehr gilt (S-1676: `planpruefung.eingeschaltet` hängt an `probelauf_hindernis`)."""
         return mock.patch.object(planpruefung, "eingeschaltet", lambda db: False)
 
     def gilt_neu(self):
