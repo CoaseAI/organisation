@@ -89,7 +89,7 @@ class Tabellen(unittest.TestCase):
                     uebergaenge.pruefen(ebene, von, nach)
                     if ereignis != "verwerfen":
                         quelle = next(z["quelle"] for z in uebergaenge.zeilen(ebene) if (z["von"], z["nach"]) == (von, nach))
-                        self.assertIn("noch kein Weg im Code", quelle)
+                        self.assertIn(f"menschwarten.py {ereignis} (S-1758)", quelle)
 
     def test_s733_negativ_kein_uebergang_zwischen_onhold_und_wartet_mensch(self):
         for ebene in DREI:
@@ -153,12 +153,13 @@ class Tabellen(unittest.TestCase):
 
 
 class Statuslint(unittest.TestCase):
-    """k1, Teil Lint: 0 Befunde; kein Schreibweg setzt wartet_mensch (nie_geschrieben), verwerfen führt heraus."""
+    """k1, Teil Lint: 0 Befunde; wartet_mensch setzt allein menschwarten.mensch_warten (S-1758), verwerfen führt heraus."""
 
-    def test_s733_statuslint_ohne_befund_und_wartet_mensch_nie_geschrieben(self):
+    def test_s733_statuslint_ohne_befund_und_wartet_mensch_nur_ueber_einen_weg(self):
         register = statuslint.laden()
         self.assertIn(WM, register["nie_geschrieben"])
-        self.assertNotIn(WM, {w["nach"] for s in register["stellen"] for w in s["wege"]})
+        self.assertEqual(register["nie_geschrieben_ausser"][WM], ["plattformen/menschwarten.py::mensch_warten"])
+        self.assertEqual({s["funktion"] for s in register["stellen"] for w in s["wege"] if w["nach"] == WM}, {"mensch_warten"})
         verwerfen = next(s for s in register["stellen"] if s["funktion"] == "_verwerfen")
         self.assertEqual({w["ebene"] for w in verwerfen["wege"] if WM in w["von"]}, {"story", "ziel"})
         self.assertEqual(statuslint.pruefen(), [])
@@ -192,6 +193,76 @@ class Wartet(FirmaTest):
         with kern.lesen() as db, mock.patch.object(menschwarten, "liste", return_value=alle):
             self.assertEqual({k: menschwarten.wartet(db, k) for k in ("S-1", "Z-1", "PL-1", "S-99", "", None)},
                              {"S-1": True, "Z-1": False, "PL-1": True, "S-99": False, "": False, None: False})
+
+
+class Schreibwege(FirmaTest):
+    """S-1758 (F-363): wartet_mensch hat Eingang und Rückkehr im Code, onhold an Ziel und Planung einen Eingang."""
+
+    def anlegen(self, kennung, ebene, status):
+        with kern.transaktion() as db:
+            if ebene == "planung":
+                db.execute("INSERT INTO planungen (id, status, etappen, gestartet_von, erstellt, geaendert) VALUES (?, ?, 2, 'mensch:gruender', 't', 't')",
+                           (kennung, status))
+            else:
+                db.execute("INSERT INTO eintraege (id, ebene, fuer_wen, was, wozu, konsequenz, qualitaet, status, ersteller, claim_agent, erstellt, geaendert) "
+                           "VALUES (?, ?, 'f', 'w', 'z', 'k', 'q', ?, 'a1-po', 'a1-spec-autor-1', ?, ?)", (kennung, ebene, status, vor(0), vor(0)))
+
+    def zeile(self, kennung):
+        tabelle = "planungen" if kennung.startswith("PL-") else "eintraege"
+        with kern.lesen() as db:
+            return dict(db.execute(f"SELECT * FROM {tabelle} WHERE id = ?", (kennung,)).fetchone())
+
+    def wechseln(self, funktion, *args):
+        with self.als(None), kern.transaktion() as db:
+            funktion(db, *args)
+
+    def abgelehnt(self, grund, funktion, *args):
+        with self.assertRaises(kern.Verweigert) as r:
+            self.wechseln(funktion, *args)
+        self.assertEqual(r.exception.grund, grund)
+
+    def test_s1758_wartet_mensch_hin_und_zurueck(self):
+        for kennung, ebene, vorher, nachher in (("S-1", "story", "in_arbeit", "bereit"), ("Z-1", "ziel", "bereit", "bereit"),
+                                                ("PL-1", "planung", "freigegeben", "freigegeben")):
+            with self.subTest(ebene=ebene):
+                self.anlegen(kennung, ebene, vorher)
+                self.wechseln(menschwarten.mensch_warten, kennung)
+                self.assertEqual(self.zeile(kennung)["status"], WM)
+                if ebene == "story":
+                    self.assertIsNone(self.zeile(kennung)["claim_agent"])
+                self.wechseln(menschwarten.mensch_entschieden, kennung, "gruender")
+                self.assertEqual(self.zeile(kennung)["status"], nachher)
+
+    def test_s1758_negativ_wartet_mensch_nur_aus_der_tabelle_und_nur_zurueck_als_mensch(self):
+        self.anlegen("S-1", "story", "bereit")
+        self.anlegen("S-2", "story", "blockiert")
+        self.anlegen("S-3", "story", WM)
+        self.abgelehnt("uebergang_nicht_erlaubt", menschwarten.mensch_warten, "S-1")
+        self.abgelehnt("wartet_nicht", menschwarten.mensch_entschieden, "S-2", "gruender")
+        self.abgelehnt("kein_mensch", menschwarten.mensch_entschieden, "S-3", "a1-po")
+        self.abgelehnt("gegenstand_unbekannt", menschwarten.mensch_warten, "S-99")
+        with self.als("a1-po"), self.assertRaises(kern.Verweigert) as r, kern.transaktion() as db:
+            menschwarten.mensch_entschieden(db, "S-3", "gruender")
+        self.assertEqual(r.exception.grund, "nur_mensch_im_eigenen_terminal")
+        self.assertEqual([self.zeile(k)["status"] for k in ("S-1", "S-2", "S-3")], ["bereit", "blockiert", WM])
+
+    def test_s1758_onhold_eingang_fuer_ziel_und_planung(self):
+        for kennung, ebene, vorher in (("Z-1", "ziel", "bereit"), ("PL-1", "planung", "freigegeben")):
+            with self.subTest(ebene=ebene):
+                self.anlegen(kennung, ebene, vorher)
+                self.wechseln(menschwarten.onhold_setzen, kennung, "gruender")
+                self.assertEqual(self.zeile(kennung)["status"], "onhold")
+
+    def test_s1758_negativ_onhold_nur_mensch_nur_ziel_und_planung(self):
+        self.anlegen("S-1", "story", "bereit")
+        self.anlegen("Z-1", "ziel", "bereit")
+        self.anlegen("Z-2", "ziel", "entwurf")
+        self.abgelehnt("nur_ziel_und_planung", menschwarten.onhold_setzen, "S-1", "gruender")
+        self.abgelehnt("uebergang_nicht_erlaubt", menschwarten.onhold_setzen, "Z-2", "gruender")
+        with self.als("a1-po"), self.assertRaises(kern.Verweigert) as r, kern.transaktion() as db:
+            menschwarten.onhold_setzen(db, "Z-1", "gruender")
+        self.assertEqual(r.exception.grund, "nur_mensch_im_eigenen_terminal")
+        self.assertEqual([self.zeile(k)["status"] for k in ("S-1", "Z-1", "Z-2")], ["bereit", "bereit", "entwurf"])
 
 
 class IsAlive(IsAliveGrundlage):

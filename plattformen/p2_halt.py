@@ -17,6 +17,7 @@ tests/test_c_k1_p2.py.
 import json
 
 import bus
+import detail
 import eskalation
 import kern
 import p2
@@ -177,6 +178,7 @@ def _frei(name, halt_id=None):
                "Teams in Phase C. Angehalten werden nur die Betroffenen (die eigene Einheit bzw. das eigene Team und wer über eine Kante verbunden ist), "
                "die Eskalation geht an den Stab bzw. den E-PO. Die Rolle kommt aus dem Modell. Verweigert p2_ausgeschaltet, solange der Gründer P2 nicht "
                "eingeschaltet hat.")
+@detail.ohne_zitat
 def p2_halt_melden(planung_id: str, eintraege: list, grund: str):
     kern.ich()
     _frei("p2_halt_melden")
@@ -186,6 +188,7 @@ def p2_halt_melden(planung_id: str, eintraege: list, grund: str):
 @kern.werkzeug("Einen Halt der mehrstufigen Planung P2 nach der Entscheidung beenden: der Stab für einen Halt einer Einheit, der E-PO für einen Halt eines "
                "Teams seiner Einheit. Danach laufen die Betroffenen das Refinement erneut. Verweigert p2_ausgeschaltet, solange der Gründer P2 nicht "
                "eingeschaltet hat; ein Halt, der nach dem Ausschalten weiter anhält, lässt sich trotzdem beenden.")
+@detail.ohne_zitat
 def p2_halt_beenden(halt_id: str, entscheidung: str):
     kern.ich()
     _frei("p2_halt_beenden", halt_id)

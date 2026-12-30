@@ -2,7 +2,8 @@
 Positivliste steht (fail-closed). Die Funktionen bleiben und sind direkt aufrufbar (test_b_k2_verwerfen, test_b_k5_messregeln, test_b_k2_kanten_korrektur
 prüfen ihre Wirkung). RS-36 (Eintrag 095, Entscheidung Gruender 09.12., F5): Die drei Werkzeuge zum Verwerfen stehen wieder auf der Liste und im Angebot. S-529
 (Eintrag 098, Entscheidung des Architekten 10.12. auf Gruenders „ich folge deinen Empfehlungen“): ebenso `mangel_verschieben` und `mangel_zustimmen`, hinter dem
-Schalter `mangel_verschieben` (test_b_k5_messregeln.MangelWerkzeuge). Ohne Liste und Angebot bleibt `story_schneiden`."""
+Schalter `mangel_verschieben` (test_b_k5_messregeln.MangelWerkzeuge). S-1670 (A-973): `story_schneiden` steht auf der Liste, ohne Schalter des Gründers aber
+weiter nicht im Angebot."""
 import json
 import os
 import pathlib
@@ -15,7 +16,7 @@ import kern
 import planung
 import profile
 
-OHNE_LISTE = ("story_schneiden",)  # S-529 (Eintrag 098): die zwei `mangel_*` stehen auf der Liste
+OHNE_ANGEBOT = ("story_schneiden",)  # S-1670 (A-973): gelistet, aber ausgeliefert ohne Angebot; die zwei `mangel_*` stehen seit S-529 im Angebot
 # Nachbesserung 0.19.11 (blinde Prüfung, Befund 4): Die zwei `mangel_*`, die OHNE_LISTE seit S-529 nicht mehr nennt, prüft diese Datei weiter: gelistet, aber
 # hinter dem Schalter `mangel_verschieben`, ausgeliefert aus (`test_e1ab_befund_mangel_werkzeuge_gelistet_aber_ausgeschaltet`).
 HINTER_SCHALTER = {"mangel_verschieben": {"mangel": "M5-01", "story_id": "S-1", "ziel_story": "S-2", "kriterium": "s1", "muss": "F-1:f1", "frist": "2099-01-01"},
@@ -28,13 +29,14 @@ class E1abBefund(FirmaTest):
         """Der genaue Grund: Diese drei (bis RS-36 dazu die drei Verwerfen-Werkzeuge) standen in backlog.WERKZEUGE, aber nicht auf der Liste."""
         liste = profile.werkzeug_positivliste()["backlog"]
         namen = [w.werkzeug["name"] for w in backlog.WERKZEUGE]
-        self.assertEqual([n for n in OHNE_LISTE if n in namen], [])
+        self.assertEqual([w.werkzeug["name"] for w in profile.werkzeuge_zugelassen("backlog", backlog.WERKZEUGE) if w.werkzeug["name"] in OHNE_ANGEBOT], [])
+        self.assertTrue(set(OHNE_ANGEBOT) <= set(namen))
         self.assertEqual(sorted(set(namen) - set(liste)), [])
 
-    def test_e1ab_befund_positivliste_unveraendert_ohne_die_werkzeuge(self):
-        """Kein neues Recht: Die Liste nennt `story_schneiden` nicht (RS-36, S-529), und sie nennt nichts, was es nicht gibt."""
+    def test_e1ab_befund_positivliste_nennt_nur_vorhandene_werkzeuge(self):
+        """Kein Recht ohne Schalter: Die Liste nennt `story_schneiden` (A-973), der ausgelieferte Schalter ist aus, und sie nennt nichts, was es nicht gibt."""
         liste = profile.werkzeug_positivliste()["backlog"]
-        self.assertEqual([n for n in OHNE_LISTE if n in liste], [])
+        self.assertFalse(planung.neuschnitt_an())
         self.assertEqual(sorted(set(liste) - {w.werkzeug["name"] for w in backlog.WERKZEUGE}), [])
 
     def test_e1ab_befund_server_listet_und_ruft_sie_nicht(self):
@@ -43,8 +45,8 @@ class E1abBefund(FirmaTest):
         self.addCleanup(s.schliessen)
         namen = {w["name"] for w in s.anfrage("tools/list")["result"]["tools"]}
         self.assertTrue(namen)
-        self.assertEqual(sorted(namen & set(OHNE_LISTE)), [])
-        for name in OHNE_LISTE:
+        self.assertEqual(sorted(namen & set(OHNE_ANGEBOT)), [])
+        for name in OHNE_ANGEBOT:
             with self.subTest(werkzeug=name):
                 self.assertEqual(s.anfrage("tools/call", {"name": name, "arguments": {}})["error"]["code"], -32602)
         self.assertEqual(s.schliessen(), b"")
@@ -88,14 +90,11 @@ class RS36Verwerfen(FirmaTest):
     Wirken können sie erst mit dem Schalter `story_verwerfen`; ausgeliefert ist er aus."""
 
     def test_rs36_positivliste_nennt_die_drei(self):
-        """k1.a: genau die drei Verwerfen-Werkzeuge unter backlog, die Liste bleibt sortiert, die übrigen aus E1-ab (seit S-529 nur `story_schneiden`) fehlen weiter."""
+        """k1.a: die drei Verwerfen-Werkzeuge unter backlog, die Liste bleibt sortiert."""
         liste = profile.werkzeug_positivliste()["backlog"]
         for name in VERWERFEN:
             with self.subTest(werkzeug=name):
                 self.assertIn(name, liste)
-        for name in OHNE_LISTE:
-            with self.subTest(werkzeug=name):
-                self.assertNotIn(name, liste)
         self.assertEqual(liste, sorted(liste))
 
     def test_rs36_werkzeuge_wieder_im_modul_und_in_der_abdeckung(self):
@@ -103,7 +102,6 @@ class RS36Verwerfen(FirmaTest):
         namen = [w.werkzeug["name"] for w in backlog.WERKZEUGE]
         stelle = namen.index("kriterium_ablehnen")
         self.assertEqual(namen[stelle + 1:stelle + 4], list(VERWERFEN))
-        self.assertEqual([n for n in OHNE_LISTE if n in namen], [])
         zuordnung = json.loads((pathlib.Path(__file__).resolve().parent / "abdeckung_zuordnung.json").read_text(encoding="utf-8"))
         for name in VERWERFEN:
             with self.subTest(werkzeug=name):
@@ -117,7 +115,7 @@ class RS36Verwerfen(FirmaTest):
         self.addCleanup(s.schliessen)
         namen = {w["name"] for w in s.anfrage("tools/list")["result"]["tools"]}
         self.assertLessEqual(set(VERWERFEN), namen)
-        self.assertEqual(sorted(namen & set(OHNE_LISTE)), [])
+        self.assertEqual(sorted(namen & set(OHNE_ANGEBOT)), [])
         argumente = {"verwerfen_beantragen": {"eintrag_id": "S-1", "grund": "x", "ersatz": "S-2"},
                      "verwerfen_bestaetigen": {"antrag_id": "VA-1"},
                      "verwerfen_ablehnen": {"antrag_id": "VA-1", "grund": "x"}}
@@ -128,7 +126,7 @@ class RS36Verwerfen(FirmaTest):
                 self.assertTrue(antwort["result"]["isError"], antwort)
                 text = antwort["result"]["content"][0]["text"]
                 self.assertTrue(text.startswith("REFUSED story_verwerfen_aus"), text)
-        for name in OHNE_LISTE:
+        for name in OHNE_ANGEBOT:
             with self.subTest(werkzeug=name):
                 self.assertEqual(s.anfrage("tools/call", {"name": name, "arguments": {}})["error"]["code"], -32602)
         self.assertEqual(s.schliessen(), b"")

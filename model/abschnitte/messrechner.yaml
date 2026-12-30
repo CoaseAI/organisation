@@ -19,10 +19,10 @@ messrechner:
     laeufe: 2  # S-797: messrechner.py hat je Lauf einen eigenen Platz (PLAETZE = 2)
     warten_s: 60  # S-796
     adresse: "konto-beispiel-2@192.0.2.2"
-    schluesseldatei: "~/.ssh/beispiel2_ed25519"
+    schluesseldatei: "~/.ssh/beispiel2_ed25519"  # S-1770: je Rechner ein eigener Schlüssel
   # S-755: Rechner 2, Werte aus AS-413. Die kennung ist der Hostname des Rechners: ssh_pruefen.py und fern_lauf.py verlangen, dass er sie meldet (ohne Beachtung
-  # der Groß- und Kleinschreibung), sonst weisen sie die Rückmeldung ab. adresse und schluesseldatei nach dem Befund des Architekten (Logbuch 9.12. 11:44):
-  # derselbe Schlüssel wie bei Rechner 1; die adresse ist eine IP aus dem lokalen Netz (DHCP), wie bei Rechner 1.
+  # der Groß- und Kleinschreibung), sonst weisen sie die Rückmeldung ab. adresse nach dem Befund des Architekten (Logbuch 9.12. 11:44): eine IP aus dem
+  # lokalen Netz (DHCP), wie bei Rechner 1. S-1770 (F-359): eigener Schlüssel; gleiche Schlüsseldateien macht der SSH-Nachweis rot.
   - kennung: rechner-beispiel-3
     betriebssystem: windows11-wsl2
     architektur: arm64  # aarch64 laut AS-413
@@ -33,7 +33,7 @@ messrechner:
     laeufe: 2  # S-797: messrechner.py hat je Lauf einen eigenen Platz (PLAETZE = 2)
     warten_s: 60  # S-796
     adresse: "konto-beispiel-2@192.0.2.3"
-    schluesseldatei: "~/.ssh/beispiel2_ed25519"
+    schluesseldatei: "~/.ssh/beispiel3_ed25519"
 # S-748 (Z-42:k13): stichprobe_n (1 bis 10, sonst keine Pacht) je Rechner. Der erste Fernlauf nach Einrichtung (neuer Host-Schlüssel) oder Entsperrung und
 # danach jeder n-te wird im Container des Firmen-Macs gegengemessen und zählt erst bei gleichem Zustand, gleicher Testzahl und gleichen roten Tests. Bei
 # Abweichung ist der Rechner gesperrt. Entsperren nur über freigabe_anfragen (art aktion, wirkung messrechner_entsperren, rechner).

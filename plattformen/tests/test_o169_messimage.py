@@ -269,6 +269,10 @@ class Referenzort(unittest.TestCase):
         code, liefen, fehler = self.container(baum)
         self.assertEqual((code, liefen), (0, ["index"]), fehler)
         self.assertIn(f"hier ausgeschlossen: {FSCK_ID}", fehler)
+        # S-1717: Die Zeile nennt genau die Tests der Liste, auch die auf mehrere Dateien geteilte Gesamtprüfung.
+        namen = sorted(f"{e['id']}.{n}" for e in liste for n in e.get("nur_referenzort", ()))
+        zeile = next(z for z in fehler.splitlines() if z.startswith("Referenzort: "))
+        self.assertEqual(zeile.split("hier ausgeschlossen: ", 1)[1].split(), namen)
         for betriebsart in ("wsl", "linux"):
             with self.subTest(betriebsart=betriebsart), mock.patch.object(kern, "betriebsart", return_value=betriebsart):
                 self.assertFalse(container_lauf.docker_auf_diesem_rechner(), "auf Main kein Container")

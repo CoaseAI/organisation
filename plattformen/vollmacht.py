@@ -476,7 +476,7 @@ def widerrufen_mensch(mensch, fassung="", grund=""):
 
 # S-647: die Zeilen von E-16, auf denen die Vollmacht wirkt: genau die mit Bindung nur Terminal und „Vollmacht ja“. E16-12 (Ausnahme c), E16-15a und
 # E16-15b sind nicht dabei. Die Menge ist eine Konstante im Code: Kein Parameter, keine Umgebungsvariable und kein Datenwert ändert sie.
-WIRKSAM = frozenset(("E16-01", "E16-02", "E16-04", "E16-05", "E16-06", "E16-07", "E16-08", "E16-09", "E16-10", "E16-11", "E16-13"))
+WIRKSAM = frozenset(("E16-01", "E16-02", "E16-04", "E16-05", "E16-06", "E16-07", "E16-08", "E16-09", "E16-10", "E16-11", "E16-13", "E16-21"))
 # Befehle der CLI, deren Zeile in E-16 unter einem internen Namen steht.
 CLI_NAMEN = {"verwerfen": "verwerfen.ziel_freigegeben"}
 GRUNDLAGE = "vollmacht"

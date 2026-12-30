@@ -106,8 +106,10 @@ class Fehler(EinarbeitenTest):
             self.git(ordner, "add", "-A")
             self.git(ordner, *GIT_ICH, "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "fremd")
         with self.nach_der_pruefung(committen):
-            daten = self.ok(self.schritt(story))
-        self.assertEqual(daten["grund"], "einarbeiten_fehlgeschlagen")
+            antwort = self.schritt(story)
+        # S-1784: Der Kopf ist nicht mehr der gerechnete, also wird in diesem Schritt auch keine Rückgabe gebucht.
+        self.assertEqual((antwort["status"], antwort["grund"]), ("REFUSED", "story_geaendert"))
+        self.assertIsNone(self.letzter("prueflauf.zurueckgeben"))
         self.assertEqual(self.git(ordner, "rev-parse", "HEAD^"), alt)
         self.assertEqual(self.git(ordner, "log", "-1", "--format=%s"), "fremd")
         self.assertTrue((ordner / "fremd.txt").exists())

@@ -92,11 +92,13 @@ AUFRUFE = {
     "planpruefer.benennen": ("a1-autor-1",), "planpruefer.widerrufen": ("a1-autor-1",),  # S-485
     "planpruefer.bedingungen": ("PL-1",), "planpruefer.auftrag": ("PL-1", "AU-1"),  # S-484
     "sandbox.messen": (),  # S-1461
+    "dienstleister.liste": (), "dienstleister.kontakte": ("x", "--adresse", "a@example.org"),  # S-1495
     "planpruefer.werkzeug-einschalten": ("--grund", "g"), "planpruefer.werkzeug-ausschalten": ("--grund", "g"),  # S-485 (Rechte-Teil): nur der Gründer im eigenen Terminal
     "planpruefer.option-b-einschalten": ("--grund", "g"), "planpruefer.option-b-ausschalten": ("--grund", "g"),  # S-487
     "planpruefer.k6-einschalten": ("--grund", "g"), "planpruefer.k6-ausschalten": ("--grund", "g"),  # S-691 (R-35)
     "planpruefer.k6-zwischen-einschalten": ("--grund", "g"), "planpruefer.k6-zwischen-ausschalten": ("--grund", "g"),  # S-692 (R-35, k6-Zwischen)
     "planpruefer.ruecknahme-einschalten": ("--grund", "g"), "planpruefer.ruecknahme-ausschalten": ("--grund", "g"),  # E1-c2 (k11-33 Nr. 3): nur der Gründer im eigenen Terminal
+    "planpruefer.probelauf-widerrufen": ("PPR-1", "--grund", "g"),  # S-1676: nur der Gründer im eigenen Terminal
     "planpruefer.b-setzen": ("Z-1", "--betrag", "100"),  # Nachbesserung S-483 (k7-Richtwert): nur der Gründer im eigenen Terminal
     "zielmittel.einschalten": ("G-35", "--grund", "g"), "zielmittel.ausschalten": ("G-35", "--grund", "g"),  # S-455
     "zielmittel-architekt.erhoehen": ("Z-1", "--topf", "betrieb", "--betrag", "180", "--regel", "k8-BD"),  # S-455 (Befund 4): nur der Architekt
@@ -105,9 +107,14 @@ AUFRUFE = {
     "zielhalt.einschalten": ("--grund", "g"), "zielhalt.ausschalten": ("--grund", "g"),  # S-456: Schalter, nur der Gründer
     "adhoc.abschliessen": ("AH-1", "--beleg", "b"),  # S-590: Mensch als Eigner
     "adhoc.einschalten": ("--grund", "g"), "adhoc.ausschalten": ("--grund", "g"),  # S-590: nur der Gründer im eigenen Terminal
+    "adhoc.ersetzen-einschalten": ("--grund", "g"), "adhoc.ersetzen-ausschalten": ("--grund", "g"),  # S-1664: ebenso
     "vollmacht.aussen-einschalten": ("--grund", "g"), "vollmacht.aussen-ausschalten": ("--grund", "g"),  # S-669: nur der Gründer im eigenen Terminal
     "vollmacht.beleg-einschalten": ("--grund", "g"), "vollmacht.beleg-ausschalten": ("--grund", "g"),  # S-667: nur der Gründer im eigenen Terminal
     "konsequenzimpuls.einschalten": ("--grund", "g"), "konsequenzimpuls.ausschalten": ("--grund", "g"),  # S-582 (Rechte-Teil): nur der Gründer im eigenen Terminal
     "anfrage.einschalten": ("eingang", "--grund", "g"), "anfrage.ausschalten": ("eingang", "--grund", "g"),  # S-1554: nur der Gründer im eigenen Terminal
     "anfrage.zurueckgehalten": (), "anfrage.lesen": ("TK-1",), "anfrage.verwerfen": ("TK-1", "--grund", "g"),  # S-1497: nur der Gründer
+    "anfrage.kennzeichnen": ("TK-1",),  # S-1501: nur der Gründer
+    "anfrage.antwort": ("TK-1",), "anfrage.freigeben": ("TK-1", "--summe", "0" * 64),  # S-1506: nur der Gründer
+    "partner.einschalten": ("P-1", "--grund", "g"), "partner.ausschalten": ("P-1", "--grund", "g"),  # S-1630: nur der Gründer im eigenen Terminal
+    "partner.vertrag": ("P-1", "--sha256", "0" * 64, "--datum", "2026-01-01"),  # S-1630
 }

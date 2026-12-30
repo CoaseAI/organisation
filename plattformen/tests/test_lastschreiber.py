@@ -36,6 +36,18 @@ class Lastschreiber(FirmaTest):
         zeile = lastschreiber.eintraege()[0]
         self.assertEqual((zeile["belegt"], zeile["wartend"]), (6, 1))
 
+    def test_wem_mitten_im_lauf_plaetze_fehlen_der_wartet(self):
+        """S-1718"""
+        ordner = kern.laufzeit() / "kernbudget"
+        ordner.mkdir(parents=True)
+        db = sqlite3.connect(ordner / "stand.db")
+        db.execute("CREATE TABLE laeufe (nummer INTEGER PRIMARY KEY AUTOINCREMENT, rang TEXT NOT NULL, prozesse INTEGER NOT NULL, laeuft INTEGER NOT NULL DEFAULT 0, "
+                   "offen INTEGER NOT NULL DEFAULT 0)")
+        db.executemany("INSERT INTO laeufe (rang, prozesse, laeuft, offen) VALUES (?, ?, ?, ?)", [("1", 4, 1, 0), ("2", 2, 1, 3), ("3", 1, 0, 0)])
+        db.commit()
+        db.close()
+        self.assertEqual(lastschreiber.plaetze(), (6, 2))
+
     def test_laufende_zaehlt_messlaeufe_im_zustand_laeuft(self):
         db = kern.verbinden()
         for i, zustand in enumerate(("laeuft", "gruen", "laeuft")):

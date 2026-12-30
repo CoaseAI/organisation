@@ -39,6 +39,7 @@ from pathlib import Path
 
 import aussen
 import bus
+import detail
 import entscheidungspflicht
 import festpruefung
 import integration
@@ -512,6 +513,7 @@ def _entfernen_zurueck(ordner, geloescht):
                "von Texten), entfernen_zu_viele, entfernen_doppelt, entfernen_pfad_ungueltig (mit nummer und ursache), pfad_fehlt (mit datei und pfad), "
                "pfad_plattform (ein Pfad, den die Plattform selbst verwaltet), "
                "entfernen_kein_datei (ein Ordner), entfernen_symlink_weg (ein Symlink-Ordner auf dem Weg), entfernen_zu_gross, entfernen_geaendert.")
+@detail.ohne_zitat
 @integration.meldet
 def commit_erstellen(eintrag_id: str, fence: int, produkt: str, nachricht: str, entfernen: list = None):
     m = kern.modell()
@@ -687,7 +689,9 @@ def _einarbeiten(db, story, produkt, ordner, alt, ziel, autor, firma, ref, festp
 
 
 @kern.werkzeug("Bringt die Quelle in deinen Story-Zweig, statt `git merge`: quelle main (der Hauptzweig des Produkts; den arbeitet die Plattform in der "
-               "Merge-Queue ein, du nur nach einer Rückgabe, deren Text es verlangt, nie bei geändertem Stand oder `objekte_unecht` und nie bloß für den fertigen Bericht) oder "
+               "Merge-Queue ein, du nur nach einer Rückgabe, deren Text es verlangt, nie bei geändertem Stand oder `objekte_unecht` und nie bloß für den fertigen Bericht. "
+               "Ausnahme: Ist ein voller Lauf am eigenen Commit aus einem Grund der Umgebung rot (zum Beispiel sandbox_fehlt) und der Hauptzweig inzwischen "
+               "weiter, arbeitet der Umsetzer ihn ohne Rückgabe ein und misst den neuen Commit voll.) oder "
                "geruest (`refs/geruest/kopf`, der Stand des Gerüsts in einem Produkt aus dem Gerüst). Nur mit gültigem Claim und Fence, vor dem fertigen "
                "Bericht, mit sauberem Arbeitsbaum (sonst erst commit_erstellen). Ergebnis: aktuell (nichts zu tun), vorgespult, eingearbeitet (Merge-Commit) oder "
                "konflikt: Dann stehen die Marken in den genannten Dateien, löse sie mit Write oder Edit und schließe mit `commit_erstellen` ab (zwei Eltern). "

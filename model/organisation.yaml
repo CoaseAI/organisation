@@ -1,6 +1,6 @@
 # Version und Planungsgrenzen der Organisation (Richtung Gruender 2026-11-01, N13; 2026-11-04, Eintrag 038). Erhöhen: bootstrap/repo-inhalt-und-sicherung.md. checked_by: LR18.
 id: coaseai
-version: "0.19.32"
+version: "0.19.36"
 planung:                            # Richtung Gruender 2026-11-04 (ändert N20): Ziele ohne Zeitraum, Etappen „mindestens zwei, max. vier“, „nicht mehr als vier Sprints“ je Etappe (Eintrag 038)
   etappen: [1, 12]                  # 0.18.2, Richtung Gruender 2026-11-25: Grenze auflösen (vorher [1, 4])
   sprints_je_etappe: 8              # 0.18.2 (vorher 4)

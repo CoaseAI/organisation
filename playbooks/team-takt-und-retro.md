@@ -22,6 +22,8 @@ sich die Wirkung einer Änderung messen lässt. Das Buch warnt: Bei zu kurzen Ab
 
 **Richtung Gruender (2026-11-04):** Je Etappe plant ein Team höchstens vier Sprints. Der T-PO schätzt mit T-AM und T-UT die Laufzeit je Sprint, „gerade, wenn das T-UT ja Subagenten, Goals, Loops einsetzen kann“. Umgesetzt (Eintrag 038): eine Schätzrunde je Team und Planung als Sitzung; sind sich alle mit denselben Zahlen einig, trägt die Plattform die Schätzung ein. Höchstens drei Runden; endet die dritte ohne Einigung, entscheidet der T-PO mit `sprint_schaetzen` (Richtung Gruender 2026-11-04: „dafür ist er der PO“). Ein nachgeplanter Sprint wird vor dem Ziehen geschätzt. Ändert eine Story Pfade mit Pflicht-Review, prüft vor dem T-AM ein Teammitglied mit der Fähigkeit, etwa der Security-Experte (Eintrag 040: „um beim bauen schon ausgewogenere Ergebnisse zu bekommen“). Mit der Abnahme kommt die Story in den Hauptzweig des Produkts, die nächste baut darauf auf. Ein Sprint hat keine Dauer, der nächste beginnt, wenn alle Stories des laufenden abgenommen sind. Je Sprint misst die Plattform Laufzeit, Durchlaufzeit und Wartezeit; der T-AM nimmt Schätzung und Messung in die Retrospektive.
 
+**Lehren vor der Planung (ADR 155):** Bevor der T-PO sein Team in der Planung fertig meldet (`team_fertig`), entscheidet er jede fällige Lehre des Teams mit `massnahme_nachhalten`: erledigt mit Beleg, verworfen mit Grund oder einmal mit neuer Frist und Grund.
+
 ## Was nicht übertragen wird
 
 Die Retrospektive als geschützter Raum und das Signal „ausgefallene Retro heißt Überlast“ gelten für Menschen. Läufe fallen aus technischen Gründen aus.

@@ -3,10 +3,12 @@ von Hand beendet); die Sandbox prüft `test_messlauf.py`. Testkatalog: plattform
 import contextlib
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import os
 import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -329,6 +331,55 @@ class ZahlOhnePruefskript(MessTest):
         self.ab("2999-01-01T00:00:00+00:00")
         self.assertEqual(self.lage(), (["s1"], []))
         self.ergebnis_buchen("s1")
+
+
+class SchalterZahlNurMesslauf(unittest.TestCase):
+    """S-1648 k1 (b) bis (e): `zahl_nur_messlauf_ab` kommt aus plattformschalter.json, ausgeliefert mit dem freigegebenen Zeitpunkt (A-972)."""
+
+    SCHLUESSEL = "zahl_nur_messlauf_ab"
+    AB = "2027-01-08T00:00:00+00:00"
+
+    def laden(self, inhalt, platforms=None):
+        with tempfile.TemporaryDirectory() as ordner:
+            (Path(ordner) / plattformschalter.NAME).write_text(json.dumps(inhalt), encoding="utf-8")
+            return plattformschalter.laden(ordner), plattformschalter.mischen(platforms or {}, ordner)
+
+    def ausgeliefert(self):
+        return json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8"))
+
+    def test_s1648_b_ausgeliefert_genau_dieser_zeitpunkt(self):
+        self.assertEqual(self.ausgeliefert()[self.SCHLUESSEL], self.AB)
+        m = {"platforms": plattformschalter.mischen({}, PLATTFORMEN_ORDNER)}
+        self.assertEqual(m["platforms"][self.SCHLUESSEL], self.AB)
+        self.assertIs(kern.zahl_nur_messlauf("2027-01-07T23:59:59+00:00", m), False)
+        self.assertIs(kern.zahl_nur_messlauf(self.AB, m), True)
+
+    def test_s1648_c_bekannter_schluessel_die_uebrigen_bleiben_gueltig(self):
+        self.assertIn(self.SCHLUESSEL, plattformschalter.SCHLUESSEL)
+        ohne = {k: v for k, v in self.ausgeliefert().items() if k != self.SCHLUESSEL}
+        erwartet = self.laden(ohne)[0]
+        for wert in (self.AB, "unfug", None):
+            with self.subTest(wert=wert):
+                geladen = self.laden({**ohne, self.SCHLUESSEL: wert})[0]
+                geladen.pop(self.SCHLUESSEL)
+                self.assertEqual(geladen, erwartet)
+
+    def test_s1648_d_negativ_ungueltiger_wert_gilt_fuer_alle(self):
+        for wert in (None, "", "   ", "unfug", "2027-13-01", True, False, 0, 1, 1.5, [], {}, [self.AB], {"ein": False}):
+            with self.subTest(wert=wert):
+                m = {"platforms": self.laden({self.SCHLUESSEL: wert})[1]}
+                self.assertIs(kern.zahl_nur_messlauf("2000-01-01T00:00:00+00:00", m), True)
+
+    def test_s1648_e_negativ_schluessel_aus_dem_modell_zaehlt_nicht(self):
+        fremd = "2000-01-01T00:00:00+00:00"
+        self.assertNotIn(self.SCHLUESSEL, self.laden({}, {self.SCHLUESSEL: fremd})[1])
+        self.assertEqual(self.laden({self.SCHLUESSEL: self.AB}, {self.SCHLUESSEL: fremd})[1][self.SCHLUESSEL], self.AB)
+
+    def test_s1648_kein_agentenweg_setzt_den_wert(self):
+        for name in profile.PLATTFORMEN:
+            for f in importlib.import_module(name).WERKZEUGE:
+                self.assertNotIn(self.SCHLUESSEL, inspect.signature(f).parameters, f"{name}.{f.werkzeug['name']}")
+        self.assertNotIn(self.SCHLUESSEL, (PLATTFORMEN_ORDNER / "cli.py").read_text(encoding="utf-8"))
 
 
 class FormMitPruefskript(MessTest):

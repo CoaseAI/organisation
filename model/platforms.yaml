@@ -501,7 +501,11 @@ fachreviews:
             # S-1469 (BR-363): Einarbeiten, Festprüfung, Merge-Queue und Handlungswege
             "plattformen/integration.py", "plattformen/festpruefung.py", "plattformen/mergequeue.py", "plattformen/handlung_weg.py",
             # S-1554: Ticketaufnahme (Weg herein und hinaus)
-            "plattformen/anfrage_*.py", "plattformen/antwort_tor.py", "plattformen/tickets.py", "plattformen/zielfilter.py"]
+            "plattformen/anfrage_*.py", "plattformen/antwort_tor.py", "plattformen/tickets.py", "plattformen/zielfilter.py",
+            # S-1630: Austausch mit einem Partner (Schalter und Nachweis)
+            "plattformen/partner_*.py",
+            # S-1731: Dienstleisterregister (Sperren, Kontakte)
+            "plattformen/dienstleister.py"]
     quelle: "Spec 0.15.0, Rahmen R2 (Architekt, von Gruender freigegeben 2026-11-15): Sandbox des Prüflaufs, Guard und Werkzeugprofile sind die Sicherheitsgrenze der Firma"
 # Eintrag 049 (Richtung Gruender 2026-11-09: nur die grundlegenden Sachen zum Webauftritt ins Repo): allgemeine Fähigkeiten für Fachreviews, ohne Produkt.
 # Eine Firma nennt sie in den Regeln ihrer eigenen Produkte (./firma produkt regeln, Register unter laufzeit/overlay/produkte/), nie hier mit Produktzeile.

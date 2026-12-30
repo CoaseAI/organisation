@@ -432,7 +432,7 @@ class S665KeinRecht(S665Basis):
     def test_s665_kein_recht_vergeben(self):
         self.assertIn(SCHLUESSEL, vollmacht.STAND_SCHLUESSEL)
         self.assertEqual(vollmacht.WIRKSAM, frozenset(("E16-01", "E16-02", "E16-04", "E16-05", "E16-06", "E16-07", "E16-08", "E16-09", "E16-10", "E16-11",
-                                                       "E16-13")))
+                                                       "E16-13", "E16-21")))  # E16-21: S-1745, nicht die Liste
         self.assertEqual(vollmacht.AUSNAHME_HANDLUNGEN, {"vollmacht.setzen": "a", "vollmacht.widerrufen": "a", "planung.go-vorab": "c", "aussen.beginnen.go": "c"})
         mit = self.ausgaenge()
         self.assertIn("DONE", {a for a, _ in mit.values()})

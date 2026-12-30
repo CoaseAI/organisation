@@ -38,6 +38,10 @@
         "erteilt": {"warten": false},
         "abgelehnt": {"warten": false}
       },
+      "ohne_frist": {
+        "erteilt": "Entschieden, kein Warten. Der Ausgang nach abgelehnt ist nur das Überstimmen durch Gruender nach dem Sparring, das niemand schuldet.",
+        "abgelehnt": "Entschieden, kein Warten. Der Ausgang nach erteilt ist nur das Überstimmen durch Gruender nach dem Sparring, das niemand schuldet."
+      },
       "uebergaenge": [
         {"von": "offen", "nach": "erteilt", "durch": "freigabe_erteilen"},
         {"von": "offen", "nach": "abgelehnt", "durch": "freigabe_ablehnen"},

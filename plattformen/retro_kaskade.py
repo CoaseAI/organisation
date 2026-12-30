@@ -1,7 +1,7 @@
 """S-608 (G-58, Z-40 k9): Retro-Kaskade je Ziel: Team, dann Einheit, dann übergreifend. Die Plattform führt Kreis, Pakete, Barrieren und Fristen.
 
-Eingeschaltet über `platforms.retro_kaskade.ein` (genau true, Daten in plattformschalter.json); fehlt der Schlüssel, laufen die Team-Retros je Planung wie bisher (`retro.anlegen`). Ist sie an,
-entstehen keine neuen Retros je Planung mehr; offene Termine `Retro <Team> PL-n` laufen mit altem Auftrag zu Ende.
+Eingeschaltet über `platforms.retro_kaskade.ein` (genau true, Daten in plattformschalter.json); fehlt der Schlüssel, gibt es nur die Team-Retros je Etappe und je Planung (`retro.anlegen`). Ist sie an,
+kommt die Retro je Ziel dazu; die Retros je Etappe und je Planung entstehen unverändert weiter (S-1640), Doppel werden nicht vermieden.
 
 Kreis: Zum Wochenschnitt (Montag 06:00; Annahme UTC wie die ganze Plattform, D-5 (c) liegt auf der OPL) jedes Ziel, das bis dahin endete (abgenommen oder
 verworfen), je Ziel genau einmal. Teams aus den Stories, Einheiten aus den Features des Ziels. Beim ersten Durchgang bekommt jedes schon beendete Ziel die
@@ -124,6 +124,22 @@ def faellige_lehren(db, ebene="", bezug="", ausser=()):
     if not kandidaten:
         return []
     return [z for z in alle_lehren(db) if z["id"] in kandidaten]
+
+
+# Entscheidung 155: Fällige Lehren des Teams sperren `planung.team_fertig`. Die Sperre ist an, außer der Schalter steht genau auf {"ein": false}.
+# Checked by: tests/test_lehren_sperre.py.
+SPERRE_SCHALTER = "lehren_sperre"
+SPERRE_WEGE = ["erledigt mit Beleg", "verworfen mit Grund", "einmal mit neuer frist und Grund"]
+
+
+def sperre_ein(m):
+    wert = (m.get("platforms") or {}).get(SPERRE_SCHALTER)
+    return not (isinstance(wert, dict) and set(wert) == {"ein"} and wert["ein"] is False)
+
+
+def sperrende_lehren(db, team, m):
+    """Die Kennungen der fälligen Lehren, die `team_fertig` dieses Teams sperren. Lesende Verbindung, keine Schreibtransaktion."""
+    return [z["id"] for z in faellige_lehren(db, "team", team)] if sperre_ein(m) else []
 
 
 def lehre_frist_pruefen(m, frist, kaskade):
@@ -441,7 +457,7 @@ def _grundlinie(db, ab=None):
 
 
 def abgeschaltet(db):
-    """Aus `retro.anlegen`, solange der Schalter aus ist: hält einmal fest, seit wann. Ziele, die von hier an enden, hatten schon ihre Retro je Planung."""
+    """Aus `retro.anlegen`, solange der Schalter aus ist: hält einmal fest, seit wann. Ziele, die von hier an enden, bekommen beim Wiedereinschalten keine Retro nach."""
     if _marke(db, BEGINN) is not None and _marke(db, AUS) is None:
         _marke_setzen(db, AUS, kern.jetzt_iso())
 
@@ -449,7 +465,6 @@ def abgeschaltet(db):
 def anlegen(m):
     """Je Durchgang des Takts. Liefert die neuen Termine."""
     with kern.transaktion() as db:
-        _planungen_abschliessen(db)
         beginn = _marke(db, BEGINN)
         if beginn is None:
             _grundlinie(db)
@@ -471,14 +486,6 @@ def anlegen(m):
         _fristen(db, m)
         _pakete_pruefen(db, m)
     return neu
-
-
-def _planungen_abschliessen(db):
-    """Retros je Planung enden mit der Kaskade: Was jetzt fertig wird, bekommt die Marke ohne Termin, sonst kämen sie beim Ausschalten alle auf einmal."""
-    import retro
-    for planung_id, team in retro.fertige_teams(db):
-        if _marke(db, f"{MARKE}{team}:{planung_id}") is None:
-            _marke_setzen(db, f"{MARKE}{team}:{planung_id}", VOR)
 
 
 def _termin(db, ziel, bezug, ebene, namen, m):

@@ -193,8 +193,8 @@ class S487Bedingungen(Aufbau):
         self.sql("UPDATE planungen SET planpruefung = 'alt' WHERE id = ?", self.p)
         self.nicht_b("planpruefer_ausgeschaltet")
 
-    def test_s487_planpruefer_aus_oder_testkatalog_offen(self):
-        """Schalter an, Bericht bestanden, aber der Planprüfer ist aus oder Z41-k6 offen: `planpruefer_ausgeschaltet`."""
+    def test_s487_planpruefer_aus_oder_probelauf_fehlt(self):
+        """Schalter an, Bericht bestanden, aber der Planprüfer ist aus oder ohne gebuchten Probelauf (S-1676): `planpruefer_ausgeschaltet`."""
         self.bereit()
         with mock.patch.object(planpruefung, "eingeschaltet", lambda db: False):
             self.nicht_b("planpruefer_ausgeschaltet")

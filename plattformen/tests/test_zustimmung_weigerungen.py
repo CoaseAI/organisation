@@ -100,6 +100,168 @@ class Weigerungen(ZustimmungTest):
         self.assertIn("e052-3", antwort["daten"]["ersatz"])
 
 
+FREMD = {"team": "A1", "abnehmer": "a1-po", "ersteller": "a1-po", "ut": "a1-autor-1"}
+
+# S-1681: je Eintrag der Sperrliste mindestens ein Pfad.
+GESPERRT = (
+    "mandates/o1.md", "policies/security-policy.md", "model/policies/unumstoesslich.yaml", "model/principles.yaml", "model/exceptions.yaml", "model/gates/A.yaml",
+    "model/rahmen-stabs-agent.yaml", "model/agents/x.yaml", "model/blueprints/x.yaml", "model/teams/O1.yaml", "model/units/O.yaml", "model/codes.yaml",
+    "model/relationships/r.yaml", "model/norms/n.yaml", "model/verantwortung.yaml", "model/mandatsblock.json", "plattformen/mandatsblock.py",
+    "unternehmensmodell/README.md", "decisions/system/e.md", "adr/0004-x.md", "legal/x.md", "beirat/x.md", "playbooks/x.md", "templates/gruendung/x.md",
+    "templates/blueprint-a/x.md", "operator/skills/s/SKILL.md", "operator/CLAUDE-entwurf.md", "bootstrap/repo-inhalt-und-sicherung.md", "bootstrap/vorlagen/x.md",
+    "README.md",
+    "CLAUDE.md", "plattformen/CLAUDE.md", "plattformen/x/CLAUDE.local.md", "model/AGENTS.md", "plattformen/.mcp.json", ".claude/settings.json",
+    "bootstrap/x/.claude/settings.json",
+    "mandates/unternehmensarchitekt.md", "model/agents/unternehmensarchitekt.yaml", "model/blueprints/unternehmensarchitekt.yaml",
+    "operator/skills/coase-architect/SKILL.md", "mandates/stabs-agent.md", "model/agents/stabs-agent.yaml", "model/blueprints/stabs-agent.yaml",
+    "plattformen/zustimmung.py", "plattformen/tests/test_zustimmung.py", "plattformen/tests/test_zustimmung_ausserhalb.py",
+    "plattformen/tests/test_zustimmung_weigerungen.py", "plattformen/tests/test_zustimmung_neu.py",
+)
+FREI = ("CHANGELOG.md", "plattformen/backlog.py", "plattformen/SCHNITTSTELLEN.md", "plattformen/tests/test_backlog.py", "model/platforms.yaml",
+        "bootstrap/README.md", "operator/README.md", "templates/entscheidung.md")
+
+
+class FremdeStory(ZustimmungTest):
+    """S-1681 (Wortlaut des Gründers vom 27.12.2026): Stories anderer Einheiten im Verlauf der Version."""
+
+    def kopf(self, **rest):
+        """Die Version selbst: eine Story von O1 auf dem Stand davor."""
+        return self.version({"plattformen/README.md": "# O1\n"}, frisch=False, **rest)
+
+    def gesperrt(self, ursache, commit=None):
+        daten = self.nein(self.zustimmen(commit or self.kopf()), "version_mit_fremder_story")["daten"]
+        self.assertEqual((daten["stories"], daten["ursachen"]), (["S-1"], {"S-1": ursache}))
+        return daten
+
+    def test_a_fremde_story_mit_abnahme_und_pruefzelle(self):
+        self.version({"bootstrap/README.md": "# A1\n"}, version=None, **FREMD)
+        self.assertEqual(self.ok(self.zustimmen(self.kopf()))["ergebnis"], "zugestimmt")
+
+    def test_a_schritt_aus_integrieren(self):
+        commit = self.version({"bootstrap/README.md": "# A1\n"}, version=None, nachweis=False, **FREMD)
+        kern.nachweis("integration.vorspulen", {"story": "S-1", "produkte": [{"produkt": "organisation", "zweig": "main", "alt": self.start, "neu": commit}],
+                                               "schon_drin": []}, akteur="mensch:gruender")
+        self.assertEqual(self.ok(self.zustimmen(self.kopf()))["ergebnis"], "zugestimmt")
+
+    def test_b_falscher_abnehmer(self):
+        self.version({"bootstrap/README.md": "# A1\n"}, version=None, **{**FREMD, "abnehmer": "o1-po"})
+        self.gesperrt("abnehmer")
+
+    def test_c_ohne_pruefzelle(self):
+        self.version({"bootstrap/README.md": "# A1\n"}, version=None, **FREMD)
+        with kern.transaktion() as db:
+            db.execute("DELETE FROM pruefungen WHERE eintrag = 'S-1' AND stufe = 'aussen'")
+        self.gesperrt("ohne_pruefzelle")
+
+    def test_c_pruefzelle_nur_in_frueherer_runde(self):
+        self.version({"bootstrap/README.md": "# A1\n"}, version=None, **FREMD)
+        with kern.transaktion() as db:
+            db.execute("UPDATE pruefungen SET runde = 0 WHERE eintrag = 'S-1' AND stufe = 'aussen'")
+        self.gesperrt("ohne_pruefzelle")
+
+    def test_d_einheit_o_wie_bisher(self):
+        self.version({"mandates/a1.md": "# O1 früher\n"}, version=None)
+        self.assertEqual(self.ok(self.zustimmen(self.kopf()))["ergebnis"], "zugestimmt")
+
+    def test_d_einheit_o_mit_falschem_abnehmer(self):
+        self.version({"bootstrap/README.md": "# O1\n"}, version=None, abnehmer="einheit-o-po")
+        self.gesperrt("abnehmer")
+
+    def test_e_mandat(self):
+        self.version({"mandates/a1.md": "# A1\n"}, version=None, **FREMD)
+        self.assertEqual(self.gesperrt("gesperrte_pfade")["pfade"], {"S-1": ["mandates/a1.md"]})
+
+    def test_e_richtlinie_geloescht(self):
+        self.version({"model/policies/unvereinbarkeiten.yaml": None}, version=None, **FREMD)
+        self.assertEqual(self.gesperrt("gesperrte_pfade")["pfade"], {"S-1": ["model/policies/unvereinbarkeiten.yaml"]})
+
+    def test_e_mandat_umbenannt(self):
+        self.version({"mandates/a1.md": None, "bootstrap/a1.md": "# Mandat A1\n"}, version=None, **FREMD)
+        self.assertEqual(self.gesperrt("gesperrte_pfade")["pfade"], {"S-1": ["mandates/a1.md"]})
+
+    def test_f_diese_regel(self):
+        self.version({"plattformen/zustimmung.py": "x = 2\n"}, version=None, **FREMD)
+        self.assertEqual(self.gesperrt("gesperrte_pfade")["pfade"], {"S-1": ["plattformen/zustimmung.py"]})
+
+    def test_f_tests_dieser_regel(self):
+        self.version({"plattformen/tests/test_zustimmung.py": "x = 2\n"}, version=None, **FREMD)
+        self.assertEqual(self.gesperrt("gesperrte_pfade")["pfade"], {"S-1": ["plattformen/tests/test_zustimmung.py"]})
+
+    def test_ohne_eigenen_schritt_gesperrt(self):
+        """Kam der Stand mit dem Schritt einer anderen Story in den Hauptzweig, ist unbekannt, was die fremde Story geändert hat."""
+        commit = self.version({"bootstrap/README.md": "# A1\n"}, version=None, nachweis=False, **FREMD)
+        kern.nachweis("backlog.abnehmen", {"id": "S-99", "ebene": "story", "notiz": "",
+                                           "hauptzweig": [{"produkt": "organisation", "zweig": "main", "alt": self.start, "neu": commit}]}, akteur="o1-po")
+        self.gesperrt("ohne_nachweis")
+
+    def commit_von_s1(self, commit):
+        kern.nachweis("backlog.commit_erstellen", {"story": "S-1", "produkt": "organisation", "commit": commit}, akteur="a1-autor-1")
+
+    def test_eigene_commits_im_eigenen_schritt(self):
+        commit = self.version({"bootstrap/README.md": "# A1\n"}, version=None, **FREMD)
+        self.commit_von_s1(commit)
+        self.commit_von_s1("f" * 40)  # verworfener Stand einer früheren Runde, steckt nicht in der Version
+        self.assertEqual(self.ok(self.zustimmen(self.kopf()))["ergebnis"], "zugestimmt")
+
+    def test_leerer_eigener_schritt_nach_buendel_gesperrt(self):
+        """Das Mandat kam mit dem Schritt einer anderen Story (Bündel) in den Hauptzweig. Die Abnahme von S-1 schreibt danach einen Schritt mit alt == neu."""
+        commit = self.version({"mandates/a1.md": "# A1\n"}, version=None, nachweis=False, **FREMD)
+        self.commit_von_s1(commit)
+        for story, alt in (("S-99", self.start), ("S-1", commit)):
+            kern.nachweis("backlog.abnehmen", {"id": story, "ebene": "story", "notiz": "",
+                                               "hauptzweig": [{"produkt": "organisation", "zweig": "main", "alt": alt, "neu": commit}]}, akteur="o1-po")
+        self.gesperrt("ohne_nachweis")
+
+    def test_rest_im_eigenen_schritt_nach_buendel_gesperrt(self):
+        """Wie oben, S-1 bringt danach noch einen harmlosen Commit selbst ein: Der verdeckt den ersten nicht."""
+        erster = self.version({"mandates/a1.md": "# A1\n"}, version=None, nachweis=False, **FREMD)
+        (self.repo / "bootstrap" / "README.md").parent.mkdir(exist_ok=True)
+        (self.repo / "bootstrap" / "README.md").write_text("# Rest\n", encoding="utf-8")
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, *GIT_ICH, "commit", "--quiet", "-m", "Rest")
+        zweiter = self.git(self.repo, "rev-parse", "HEAD")
+        for commit in (erster, zweiter):
+            self.commit_von_s1(commit)
+        with kern.transaktion() as db:
+            db.execute("UPDATE berichtsstaende SET commit_hash = ? WHERE story = 'S-1'", (zweiter,))
+        for story, alt, neu in (("S-99", self.start, erster), ("S-1", erster, zweiter)):
+            kern.nachweis("backlog.abnehmen", {"id": story, "ebene": "story", "notiz": "",
+                                               "hauptzweig": [{"produkt": "organisation", "zweig": "main", "alt": alt, "neu": neu}]}, akteur="o1-po")
+        self.gesperrt("ohne_nachweis")
+
+    @staticmethod
+    def baum(*pfade, sha="1", modus="100644"):
+        """Ein Baum, in dem alle Ordner auf oberster Ebene schon stehen, damit allein der Eintrag der Liste sperrt."""
+        ordner = {p.split("/")[0] for p in (*GESPERRT, *FREI) if "/" in p}
+        return {**{f"{o}/bleibt": ("100644", "0") for o in ordner}, **{p: (modus, sha) for p in pfade}}
+
+    def test_sperrliste_je_eintrag_und_art(self):
+        for pfad in GESPERRT:
+            for art, alt, neu in (("neu", self.baum(), self.baum(pfad)), ("geaendert", self.baum(pfad), self.baum(pfad, sha="2")),
+                                  ("geloescht", self.baum(pfad), self.baum()), ("umbenannt", self.baum(pfad), self.baum("plattformen/anders.txt"))):
+                with self.subTest(pfad=pfad, art=art):
+                    self.assertEqual(zustimmung._gesperrte_pfade(alt, neu), [pfad])
+
+    def test_sperrliste_ohne_luecke_im_test(self):
+        for muster in zustimmung.SPERRE_FREMD:
+            with self.subTest(muster=str(muster)):
+                self.assertTrue(any(zustimmung._passt(p, muster, gross_klein=False) for p in GESPERRT))
+
+    def test_freie_pfade(self):
+        self.assertEqual(zustimmung._gesperrte_pfade(self.baum(), self.baum(*FREI)), [])
+
+    def test_im_zweifel_gesperrt(self):
+        for pfad in ("Mandates/a.md", "plattformen/Zustimmung.py", "plattformen/zu\u017ftimmung.py", "plattformen/ü.md", "plattformen/a\nb.md",
+                     "plattformen\\x.md", "neuer-ordner/x.md"):
+            with self.subTest(pfad=pfad):
+                self.assertEqual(zustimmung._gesperrte_pfade(self.baum(), self.baum(pfad)), [pfad])
+        for modus in zustimmung.MODUS_VERBOTEN:
+            with self.subTest(modus=modus):
+                self.assertEqual(zustimmung._gesperrte_pfade(self.baum(), self.baum("plattformen/verweis", modus=modus)), ["plattformen/verweis"])
+        alt = self.baum("plattformen/a.md")
+        self.assertEqual(zustimmung._gesperrte_pfade(alt, {**alt, "plattformen/A.md": ("100644", "2")}), ["plattformen/A.md"])
+
+
 class Kette(ZustimmungTest):
     """B-K1: Jede Bewegung des Hauptzweigs von `organisation` steht lückenlos in der Nachweiskette."""
 

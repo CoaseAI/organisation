@@ -33,7 +33,7 @@ VERSION = 1
 SCHALTER = ("aus", "an")
 SCHALTBAR = ("R-20", "P-1", "P-2", "P-3", "P-6", "B-k13")  # Regeln mit eigenem Schalter
 NUR_PLANFREIGABE = ("B-k13",)  # S-561 (Z-39): Nachgeplante Arbeit und Änderungen nach der Planfreigabe prüft die Regel nicht
-SCHLUESSEL = frozenset({"version", "tor", "schalter", "schweren", "regeln", "checkliste", "l8"})
+SCHLUESSEL = frozenset({"version", "tor", "schalter", "schweren", "regeln", "checkliste", "vermerk_ohne_quelle", "l8"})
 CHECKLISTE_FELDER = frozenset({"regel", "version", "schwere", "sperrt", "impuls_art", "adressat", "quelle"})
 REGEL_FELDER = frozenset({"regel", "version", "schwere", "text", "quelle"})
 ENTSCHEIDUNG = re.compile(r"(?<![\w-])D-\d+(?![\w-])")
@@ -127,6 +127,11 @@ def strukturfehler(daten):
         if not leer_und_aus and (not isinstance(zeile["schwere"], str) or zeile["schwere"] not in schweren):
             fehler.append(f"{zeile['regel']}: schwere_fehlt")
         fehler += [f"{zeile['regel']}: {feld}_fehlt" for feld in ("text", "quelle") if not _text(zeile[feld])]
+    # S-1645 (k3 (4)): Die Daten dürfen die Ausnahme nur streichen, nie weiter fassen. Vergleich ohne Hash: Die Werte aus der Datei können jede Form haben.
+    moeglich = [{"regel": r, "code": "datenquelle_fehlt", "feld": f} for r, f in OHNE_QUELLE.items()]
+    ausnahmen = daten["vermerk_ohne_quelle"]
+    if not (isinstance(ausnahmen, list) and all(a in moeglich for a in ausnahmen)):
+        fehler.append("vermerk_ohne_quelle: form_ungueltig")
     l8 = daten["l8"]
     if not (isinstance(l8, dict) and set(l8) == {"rolle", "grenze_usd", "quelle"} and _text(l8["rolle"]) and _text(l8["quelle"])
             and isinstance(l8["grenze_usd"], dict) and all(_text(r) and _zahl(g) for r, g in l8["grenze_usd"].items())):

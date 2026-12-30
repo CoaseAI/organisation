@@ -40,7 +40,7 @@ Diese Datei ist die Führung. Du gibst sie deinem Claude, und Claude führt dich
 - **Betriebssystem:** Linux oder Windows mit WSL2 und Ubuntu. Der Mac ist noch nicht auf einem frischen Rechner erprobt.
 - **Python 3.12 oder 3.14.** Für die Prüfumgebung muss es als `python3` unter `/usr/local/bin` oder `/usr/bin` liegen.
 - **Git** und **Claude Code**, in dem du angemeldet bist. Die Firma liest oder kopiert deine Anmeldung nie. Nach der Installation von Claude Code schließt du das Terminal und öffnest ein neues.
-- **Unter Linux und WSL zu installieren:** `bubblewrap`, `socat` und `python3-venv`, unter Ubuntu mit `sudo apt install bubblewrap socat python3-venv`.
+- **Unter Linux und WSL zu installieren:** `git`, `bubblewrap`, `socat` und `python3-venv`, unter Ubuntu mit `sudo apt install git bubblewrap socat python3-venv`.
 - **Internet** beim Aufbau, für Python-Pakete von PyPI.
 - **Ein Ordner für die Firma:** leer oder neu, außerhalb von `<paket>`, der ganze Pfad ohne Leerzeichen. Er heißt unten `<firma>`.
 - **Sandbox-Nachweis unter Linux und WSL:** Vor dem ersten Agenten misst du auf deinem Rechner, dass die Schutzhülle der Agenten hält (Schritt 4). Das verbraucht etwas von deinem Claude-Kontingent.

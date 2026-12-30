@@ -194,7 +194,7 @@ class Spalte(FirmaTest):
         architektenweg = {z["id"] for z in handlung_weg.E16 if z["bindung"] == handlung_weg.ARCHITEKTENWEG}
         self.assertEqual(architektenweg, {"E16-01a", "E16-03", "E16-14", "E16-16"})  # OPL-205: E16-01a (nur ablehnen der Art planung, nur Chat); U17g (F1): E16-16 `story fortsetzen` mit der Bindung von S-641
         self.assertEqual({z["id"] for z in handlung_weg.E16 if z["bindung"] == handlung_weg.NUR_TERMINAL},
-                         ({f"E16-{n:02d}" for n in range(1, 15)} | {"E16-15a", "E16-15b"}) - architektenweg)
+                         ({f"E16-{n:02d}" for n in range(1, 15)} | {"E16-15a", "E16-15b", "E16-21"}) - architektenweg)  # S-1745: E16-21
 
     def test_spalte_hebt_keine_bindung_auf(self):
         for z in handlung_weg.E16:
@@ -310,6 +310,7 @@ class Weg(FirmaTest):
         "dauerauftrag.widerrufen": "dauerauftrag widerrufen DA-1",
         "vollmacht.widerrufen": "vollmacht widerrufen",
         "vollmacht.setzen": "vollmacht setzen",
+        "buendel.uebernehmen": "buendel uebernehmen x.bundle 0",  # S-1745
     }
 
     def test_keine_zeile_wirksam_an_der_cli_je_paar(self):

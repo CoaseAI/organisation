@@ -2,13 +2,13 @@
 # Abgleich: bootstrap/tests/test_blueprint_v02.py. Das Register ändert kein Modell.
 art: teams
 teams:
-  - {id: A1, quelle: model/teams/A1.yaml, version: "0.19.32", zweck: "coaseAI, der Kern: Spezifikation, Referenzimplementierung, Konformität und Betrieb der A2A-Extension, crossfunktional (Richtung Gruender, Teamsetup, N24)"}
-  - {id: M1, quelle: model/teams/M1.yaml, version: "0.19.32", zweck: "Markt und Vertrieb; alles nach außen braucht Freigabe"}
-  - {id: M2, quelle: model/teams/M2.yaml, version: "0.19.32", zweck: "Webauftritt der Firma im Produkt webauftritt: Marke, Gestaltung, englische Texte, Seitenplan und Belege; nach außen nur mit Gruenders Go je Seite (Vorschlag: bisher nur im Laufzeit-Register, Eintrag 067)"}
-  - {id: O1, quelle: model/teams/O1.yaml, version: "0.19.32", zweck: "Organisation als Produkt: neue Versionen der agentenbasierten Organisation (Beschreibung, Architektur, Bootstrap, Versionierung) im Produkt organisation umsetzen und prüfen, auch Plattform-Code; in die laufende Firma erst nach Zustimmung des Architekten und nach der Planung (Richtung Gruender, E3)"}
-  - {id: Q1, quelle: model/teams/Q1.yaml, version: "0.19.32", zweck: "Controlling und Finanzen, Owner P1 und P12"}
-  - {id: Q2, quelle: model/teams/Q2.yaml, version: "0.19.32", zweck: "Governance-Team (Richtung Gruender); Owner P4, P9 und P13 (Vorschlag)"}
-  - {id: Q3, quelle: model/teams/Q3.yaml, version: "0.19.32", zweck: "Plattform und Sicherheit, Owner P2, P3, P5, P6, P8, P10, P11"}
-  - {id: Q4, quelle: model/teams/Q4.yaml, version: "0.19.32", zweck: "Chaos-Team im laufenden System (Richtung Gruender, N13)"}
-  - {id: Q5, quelle: model/teams/Q5.yaml, version: "0.19.32", zweck: "Abnahmegremium, prüft auch den Querschnitt (Richtung Gruender, N7)"}
-  - {id: Q6, quelle: model/teams/Q6.yaml, version: "0.19.32", zweck: "Querschnittsteam für die Fachgebiete qualitaet-iso, hr, vorgaben und prozesse: fachlich Verantwortliche im Register (Vorschlag, löst architekt-kommissarisch ab)"}
+  - {id: A1, quelle: model/teams/A1.yaml, version: "0.19.36", zweck: "coaseAI, der Kern: Spezifikation, Referenzimplementierung, Konformität und Betrieb der A2A-Extension, crossfunktional (Richtung Gruender, Teamsetup, N24)"}
+  - {id: M1, quelle: model/teams/M1.yaml, version: "0.19.36", zweck: "Markt und Vertrieb; alles nach außen braucht Freigabe"}
+  - {id: M2, quelle: model/teams/M2.yaml, version: "0.19.36", zweck: "Webauftritt der Firma im Produkt webauftritt: Marke, Gestaltung, englische Texte, Seitenplan und Belege; nach außen nur mit Gruenders Go je Seite (Vorschlag: bisher nur im Laufzeit-Register, Eintrag 067)"}
+  - {id: O1, quelle: model/teams/O1.yaml, version: "0.19.36", zweck: "Organisation als Produkt: neue Versionen der agentenbasierten Organisation (Beschreibung, Architektur, Bootstrap, Versionierung) im Produkt organisation umsetzen und prüfen, auch Plattform-Code; in die laufende Firma erst nach Zustimmung des Architekten und nach der Planung (Richtung Gruender, E3)"}
+  - {id: Q1, quelle: model/teams/Q1.yaml, version: "0.19.36", zweck: "Controlling und Finanzen, Owner P1 und P12"}
+  - {id: Q2, quelle: model/teams/Q2.yaml, version: "0.19.36", zweck: "Governance-Team (Richtung Gruender); Owner P4, P9 und P13 (Vorschlag)"}
+  - {id: Q3, quelle: model/teams/Q3.yaml, version: "0.19.36", zweck: "Plattform und Sicherheit, Owner P2, P3, P5, P6, P8, P10, P11"}
+  - {id: Q4, quelle: model/teams/Q4.yaml, version: "0.19.36", zweck: "Chaos-Team im laufenden System (Richtung Gruender, N13)"}
+  - {id: Q5, quelle: model/teams/Q5.yaml, version: "0.19.36", zweck: "Abnahmegremium, prüft auch den Querschnitt (Richtung Gruender, N7)"}
+  - {id: Q6, quelle: model/teams/Q6.yaml, version: "0.19.36", zweck: "Querschnittsteam für die Fachgebiete qualitaet-iso, hr, vorgaben und prozesse: fachlich Verantwortliche im Register (Vorschlag, löst architekt-kommissarisch ab)"}

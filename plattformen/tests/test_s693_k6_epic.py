@@ -18,6 +18,7 @@ from unittest import mock
 from hilfe import FirmaTest
 from test_handlung_weg import architekt
 
+from test_backlog import fortsetzungen_verbrauchen  # noqa: E402
 import backlog
 import bus
 import cli
@@ -275,6 +276,7 @@ class S693Fortsetzen(Aufbau):
         return self.wert("SELECT COUNT(*) FROM fortsetzungen WHERE story = ?", self.story)
 
     def test_s693_architekt_setzt_ueber_die_grenze_fort(self):
+        fortsetzungen_verbrauchen(self.story)
         with kern.lesen() as db:
             zeile = db.execute("SELECT * FROM eintraege WHERE id = ?", (self.story,)).fetchone()
             self.assertEqual(backlog.halt(db, zeile, kern.modell()), ["runden"])
@@ -284,7 +286,7 @@ class S693Fortsetzen(Aufbau):
         with self.architekt_sitzung(), kern.im_kontext(kontext):
             daten = self.ok(backlog.fortsetzen_mensch("gruender", self.story, "Weiter nach der Neuplanung"))
         self.assertEqual((daten["halt"], daten["grenze"]), (["runden"], backlog.MAX_RUNDEN + 1))
-        self.assertEqual(self.fortsetzungen(), 1)
+        self.assertEqual(self.fortsetzungen(), backlog.FORTSETZEN_MAX + 1)
         eintrag = self.letzter("backlog.fortsetzen_mensch")
         self.assertEqual((eintrag["ergebnis"], eintrag["herkunft"], eintrag["auftrag"]), ("DECIDED", f"dauerauftrag:{da}", {"art": "dauerauftrag", "id": da}))
 

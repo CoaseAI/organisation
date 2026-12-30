@@ -750,7 +750,7 @@ def ausfuehren(modell, quelle, befehl, zeitlimit_s, runner=subprocess.run, ergeb
     if grund:
         return {"ergebnis": "abgewiesen", "grund": grund, "ausgabe": ausgabe, "image_digest": gemessen}
     return {"ergebnis": "gruen" if meldung["exit"] == 0 and fertig.returncode == 0 else "rot", "grund": "" if meldung["exit"] == 0 else f"exit {meldung['exit']}",
-            "ausgabe": ausgabe, "image_digest": gemessen, "prozesse": prozesse_gemeldet(befehl, ausgabe)}
+            "ausgabe": ausgabe, "image_digest": gemessen, "prozesse": prozesse_gemeldet(befehl, ausgabe), "uebersprungen": meldung["uebersprungen"]}
 
 
 def rechner_aus_konfiguration():

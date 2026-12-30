@@ -544,10 +544,12 @@ class U18FernMessen(FirmaTest):
 class ProtokollInDerKette(FirmaTest):
     """`messlauf.fern_messen`: Was hinübergeht, steht je Lauf als `messlauf.uebertragung` in der Kette. Der Rechner ist der aus `Fern`."""
 
-    def test_fern_messen_schreibt_uebertragung_und_rechner(self):
+    def fern_gemessen(self, ausgabe=None):
         fern = Fern()
         fern.setUp()
         self.addCleanup(fern.doCleanups)
+        if ausgabe is not None:
+            fern.meldung["ausgabe_ende"] = ausgabe
         produkt = self.home / "produkte" / "probe"
         produkt.parent.mkdir()
         fern.repo.rename(produkt)
@@ -559,6 +561,17 @@ class ProtokollInDerKette(FirmaTest):
         ergebnis = messlauf.fern_messen("ML-1", zeile, definition,{"platforms": MODELL}, KENNUNG, "mess@rechner1",
                                         fern.wurzel / "id_ed25519", runner=fern.runner)
         self.assertEqual((ergebnis["ergebnis"], ergebnis["grund"], ergebnis["image_digest"]), ("gruen", "", DIGEST))
+        return fern, ergebnis
+
+    def test_gruener_fernlauf_nennt_null_uebersprungene(self):
+        """S-1728: aus der geprüften Meldung und der Summe der Ausgabe."""
+        self.assertEqual(self.fern_gemessen("Ran 2 tests in 0.1s\n\nOK\n")[1]["befund"]["uebersprungen"], 0)
+
+    def test_gruener_fernlauf_ohne_summe_nennt_keine_zahl(self):
+        self.assertNotIn("uebersprungen", self.fern_gemessen("keine Summe")[1]["befund"])
+
+    def test_fern_messen_schreibt_uebertragung_und_rechner(self):
+        fern, _ = self.fern_gemessen()
         eintrag = self.letzter(messlauf.UEBERTRAGUNG)
         daten = eintrag["daten"]
         self.assertEqual((daten["id"], daten["story"], daten["rechner"], daten["commit"]), ("ML-1", "S-1", KENNUNG, fern.commit))

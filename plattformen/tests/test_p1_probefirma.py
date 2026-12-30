@@ -26,6 +26,7 @@ import teilfreigabe
 import zielfilter
 import zielphase
 import zielpruefung
+import zielrunden
 
 TEXTE = {"was": "W", "warum": "W", "risiko": "R", "rollback": "B", "nachweis": "N"}
 GEHEIM = "sk-ant-" + "a" * 24  # zusammengesetzt: kein Secret im Quelltext
@@ -474,15 +475,27 @@ class PruefStub:
 
 class P1Test(FirmaTest):
     PRUEFER = "qs-pruefer-1"
+    runden_wie_bei_an = True  # S-1678: False prüft den echten Weg bei Schalter aus
 
     def setUp(self):
         super().setUp()
-        # S-869: Die Zielphase ist ausgeliefert an; die Tests dieser Datei gehen von aus aus, solange sie nicht selbst schalten.
+        # S-869, S-1750: Die Tests dieser Datei gehen unabhängig vom ausgelieferten Wert der Zielphase von aus aus, solange sie nicht selbst schalten.
         daten = self.home / "zielphase-aus.json"
         daten.write_text(json.dumps({"version": 1, "schalter": "aus"}), encoding="utf-8")
         ersatz = mock.patch.object(zielphase, "DATEI", daten)
         ersatz.start()
         self.addCleanup(ersatz.stop)
+        # S-1678: Bei Schalter aus entfallen Prüflauf und Runde. Diese Tests prüfen deren Weigerungen an Zielen ohne Vorgang, also wie bei Schalter an; den
+        # Weg bei Schalter aus prüft test_zielbindung.py.
+        if self.runden_wie_bei_an:
+            runden = mock.patch.object(zielrunden, "phase_gilt", return_value=True)
+            runden.start()
+            self.addCleanup(runden.stop)
+
+    def gebunden(self, ziel):
+        """S-1678: das Feld der beantragten Fassung im Gegenstand eines Zielantrags."""
+        with kern.lesen() as db:
+            return {"ziel_sha256": zielpruefung.sha256(zielpruefung.ziel_stand(db, ziel))}
 
     def ziel_entwurf(self, was=None, messbar=None):
         """Das Beispielziel der Probefirma als Entwurf des Stabs."""
@@ -645,7 +658,7 @@ class Kontextpaket(P1Test):
     def test_ohne_prueflauf_bleibt_der_antrag_wie_bisher(self):
         ziel = self.ziel_entwurf()
         antrag = self.ok(self.antrag(ziel))["id"]
-        self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel})
+        self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel, **self.gebunden(ziel)})
 
     def test_negativ_behaupteter_kontext_hash_ohne_prueflauf(self):
         self.nein(self.antrag(self.ziel_entwurf(), kontext_sha256="0" * 64), "zielantrag_hash_abweichung")
@@ -1036,7 +1049,7 @@ class Rundenzaehler(RundenTest):
                 else "54e1b5f7992035b2e06c854eefa069cfd0fb21d1c3941f528c1f5f85fb7a4638")
         ziel = self.ziel_entwurf()
         antrag = self.ok(self.antrag(ziel, k10_hash=wert))["id"]
-        self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel, "k10_hash": wert})
+        self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel, "k10_hash": wert, **self.gebunden(ziel)})
         with self.als(None):
             self.ok(freigabe.erteilen(antrag, "gruender"))
         geprueft = self.ziel_entwurf()
@@ -1076,7 +1089,7 @@ class HashesDerPlattform(RundenTest):
         with kern.lesen() as db:
             protokoll = zielpruefung.sha256(zielrunden.protokoll(db, ziel))
         self.assertEqual(self.gegenstand(antrag), {"eintrag": ziel, **{f: zeile[f] for f in ("vorlage_sha256", "antwort_sha256")},
-                                                   "kontext_sha256": vorlage["kontext_sha256"], "protokoll_sha256": protokoll})
+                                                   "kontext_sha256": vorlage["kontext_sha256"], "protokoll_sha256": protokoll, **self.gebunden(ziel)})
         with self.als(None):
             self.ok(freigabe.erteilen(antrag, "gruender"))
 
@@ -1257,7 +1270,7 @@ class HashesDerPlattform(RundenTest):
         self.vorlegen(ziel)
         self.antworten(ziel, 1)
         antrag = self.ok(self.antrag(ziel, k2_hash=k2.sha256_bytes(k2.laden()[0])))["id"]
-        self.assertEqual(set(self.gegenstand(antrag)), {"eintrag", "k2_hash", "kontext_sha256", "vorlage_sha256", "antwort_sha256", "protokoll_sha256"})
+        self.assertEqual(set(self.gegenstand(antrag)), {"eintrag", "k2_hash", "kontext_sha256", "vorlage_sha256", "antwort_sha256", "protokoll_sha256", "ziel_sha256"})
         with self.als(None):
             self.ok(freigabe.erteilen(antrag, "gruender"))
 
@@ -1650,7 +1663,7 @@ class Zielphase(ZielphaseTest):
         self.assertEqual(self.nachrichten(vorgang)[0], ("plattform", "stabs-agent", "auftrag_an"))
         gegenstand = self.gegenstand(antrag)
         self.assertEqual(gegenstand["eintrag"], ziel)
-        self.assertEqual(set(gegenstand), {"eintrag", "k2_hash", "kontext_sha256", "vorlage_sha256", "antwort_sha256", "protokoll_sha256", "k10_hash"})
+        self.assertEqual(set(gegenstand), {"eintrag", "k2_hash", "kontext_sha256", "vorlage_sha256", "antwort_sha256", "protokoll_sha256", "k10_hash", "ziel_sha256"})
         self.assertEqual(gegenstand["k2_hash"], k2.sha256_bytes(k2.laden()[0]))
         with kern.lesen() as db:
             zeile = db.execute("SELECT von, antrag_akteur, status FROM freigaben WHERE id = ?", (antrag,)).fetchone()
@@ -1663,7 +1676,7 @@ class Zielphase(ZielphaseTest):
             self.assertIsNotNone(self.letzter(f"zielphase.{art}"), art)
 
     def test_ausgeliefert_ist_der_schalter_gueltig(self):
-        """S-1629: Das öffentliche Paket liefert P1 aus; „an“ im Arbeitsrepo prüft internes Dokument."""
+        """S-1629: Das öffentliche Paket liefert P1 aus; den Stand im Arbeitsrepo (an oder aus, S-1678) prüft internes Dokument."""
         self.assertIn(json.loads(zielphase.Path(zielphase.__file__).with_name("zielphase.json").read_text(encoding="utf-8"))["schalter"], ("an", "aus"))
 
     def test_negativ_schalter_aus_kein_vorgang_und_kein_schritt_im_takt(self):

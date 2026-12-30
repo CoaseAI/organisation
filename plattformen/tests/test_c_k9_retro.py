@@ -142,8 +142,17 @@ class Kaskade(KaskadeTest):
         self.assertEqual(self.takt_anlegen(), [])
 
     def takt_anlegen(self, zeit=None):
+        """Die neuen Retros. Bei eingeschalteter Kaskade nur die je Ziel: Die je Etappe und Planung kommen seit S-1640 dazu (test_retro_je_ziel.py),
+        hier wird nur geprüft, dass nichts anderes dabei ist."""
         with self.um(zeit or kern.jetzt()), self.als(None):
-            return retro.anlegen(kern.modell())
+            neu = retro.anlegen(kern.modell())
+            ein = retro_kaskade.ein(kern.modell())
+        if not ein:
+            return neu
+        je_planung = [t for t in neu if not retro_kaskade.ist_kaskade(self.termin(t))]
+        for kennung in je_planung:
+            self.assertRegex(self.termin(kennung)["thema"], r"^Retro [A-Z][0-9]+ PL-[0-9]+(-E[0-9]+)?$")
+        return [t for t in neu if t not in je_planung]
 
     def um(self, zeit):
         return mock.patch.object(kern, "jetzt", return_value=zeit)
@@ -228,7 +237,7 @@ class Kreis(Kaskade):
         with self.als(None):
             self.ok(launcher.oeffnen("gruender"))
         self.assertEqual(self.takt_anlegen(self.nach_schnitt), [], "auch nach einem Start")
-        self.assertIsNone(self.zeile("SELECT 1 FROM termine WHERE thema LIKE 'Retro A1 PL-%'"), "keine Retro je Planung mehr")
+        self.assertIsNotNone(self.zeile("SELECT 1 FROM termine WHERE thema = ?", f"Retro A1 {self.daten['p']}"), "die Retro je Planung bleibt (S-1640)")
 
     def test_t51_kreis_vor_dem_schnitt_nichts(self):
         self.grundlinie()
@@ -261,7 +270,7 @@ class Kreis(Kaskade):
         daten = self.zwei_ziele_abgeschlossen()
         self.takt_anlegen()
         self.schalten()
-        self.assertEqual(self.takt_anlegen(kern.jetzt() + timedelta(minutes=1)), [], "die Planung schloss die Kaskade ab")
+        self.assertEqual(self.takt_anlegen(kern.jetzt() + timedelta(minutes=1)), [], "die Retro der Planung entstand schon bei eingeschalteter Kaskade")
         self.schalten(ein=True)
         self.assertEqual([self.termin(t)["thema"] for t in self.takt_anlegen(self.schnitt)], [f"Retro A1 {daten['za']}"])
 
@@ -767,11 +776,11 @@ class FristGegenSchnitt(Kaskade):
         self.assertIsNone(self.nachtrag())
 
     def test_t52_aus_bleibt_aus(self):
-        """S-610, Vorgabe 03.12. „aus bleibt aus“: Mit dem ausgelieferten Schalter (plattformschalter.json, ohne `ein`) wirken D-5 a und b nicht. Auch mit zu
+        """S-610, Vorgabe 03.12. „aus bleibt aus“: Ohne `ein` (der Stand vor S-1644 und nach einem Rückbau) wirken D-5 a und b nicht. Auch mit zu
         wenigen Teilnehmern und über Schnitt + FRIST_MIN hinaus: kein `retro.entfallen`, keine Marke `retro_termin:<Z-n>:…` und keine `retro_nachtrag:`, kein
         Gesamtpaket; die Team-Retro je Planung läuft wie bisher, genau einmal."""
-        self.schalten(**plattformschalter.laden(PLATTFORMEN_ORDNER)["retro_kaskade"])
-        self.assertFalse(retro_kaskade.ein(kern.modell()), "ausgeliefert aus")
+        self.schalten(massnahme_beleg=True)
+        self.assertFalse(retro_kaskade.ein(kern.modell()), "aus")
         self.grundlinie()
         self.daten = self.zwei_ziele_abgeschlossen()
         schnitt = self.schnitt
@@ -834,15 +843,16 @@ class FristGegenSchnitt(Kaskade):
         """S-610, Nachbesserung Befund 1 (Vorgabe 03.12. (b), zweiter Teil): `platforms.retro_kaskade.ein` setzt nur, wer plattformschalter.json schreibt, der
         Gründer im Terminal. Weder laufzeit/konfiguration.json (`konfiguration_setzen`, als eigener Schlüssel oder unter `platforms`), noch ein Schlüssel in
         model/platforms.yaml (ein Pull Request, `mischen`: die Datei gewinnt), noch ein Werkzeug, eine Handlung eines Dauerauftrags oder ein Befehl der CLI."""
-        ausgeliefert = json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8"))
-        self.assertNotIn("ein", ausgeliefert["retro_kaskade"], "ausgeliefert fehlt `ein`, also aus")
-        self.assertNotIn("ein", plattformschalter.laden(PLATTFORMEN_ORDNER)["retro_kaskade"])
-        # Pull Request auf model/platforms.yaml: der gleichnamige Schlüssel fällt in `mischen`, die Datei gewinnt.
-        gemischt = plattformschalter.mischen({"a": 1, retro_kaskade.SCHALTER: {"ein": True}}, PLATTFORMEN_ORDNER)
-        self.assertEqual(gemischt[retro_kaskade.SCHALTER], plattformschalter.laden(PLATTFORMEN_ORDNER)["retro_kaskade"])
+        # S-1644: Ausgeliefert ist der Schalter an; geprüft wird mit einer Datei ohne `ein`, sonst wäre ein Einschalten auf fremdem Weg nicht zu sehen.
+        aus = {"massnahme_beleg": True}
+        with tempfile.TemporaryDirectory() as ordner:
+            (Path(ordner) / plattformschalter.NAME).write_text(json.dumps({"retro_kaskade": aus, "detail_leserechte": []}), encoding="utf-8")
+            # Pull Request auf model/platforms.yaml: der gleichnamige Schlüssel fällt in `mischen`, die Datei gewinnt.
+            gemischt = plattformschalter.mischen({"a": 1, retro_kaskade.SCHALTER: {"ein": True}}, ordner)
+        self.assertEqual(gemischt[retro_kaskade.SCHALTER], aus)
         self.assertFalse(retro_kaskade.ein({"platforms": gemischt}))
         # laufzeit/konfiguration.json über `konfiguration_setzen`: schlägt nicht in `platforms` durch.
-        self.schalten(**plattformschalter.laden(PLATTFORMEN_ORDNER)["retro_kaskade"])
+        self.schalten(**aus)
         kern.konfiguration_setzen(**{retro_kaskade.SCHALTER: {"ein": True}, "platforms": {retro_kaskade.SCHALTER: {"ein": True}}})
         self.assertEqual(kern.konfiguration()[retro_kaskade.SCHALTER], {"ein": True}, "Gegenprobe: der Wert steht in konfiguration.json")
         self.assertFalse(retro_kaskade.ein(kern.modell()), "konfiguration.json schaltet die Kaskade nicht ein")
@@ -1297,7 +1307,14 @@ class Plattformschalter(KaskadeTest):
     STRENG = {"retro_kaskade": {"massnahme_beleg": True, "frist_wochenschnitte": "ungueltig"}, "detail_leserechte": []}
 
     def test_ausgelieferte_datei(self):
-        self.assertEqual(plattformschalter.laden(PLATTFORMEN_ORDNER), {"retro_kaskade": {"massnahme_beleg": True}, "detail_leserechte": []})
+        # S-1665: Im Quellstand der liefernden Firma (nur dort liegt internes Dokument) stehen die zwei Prüfer, in Paket und öffentlicher Fassung ist die Liste leer.
+        quellstand = (Path(PLATTFORMEN_ORDNER).parent / "oeffentlich" / "zuordnung.tsv").is_file()
+        leser = ["qs-pruefer-1", "qs-pruefer-2"] if quellstand else []
+        an = {s: {"ein": True} for s in (plattformschalter.WARTEFRIST, plattformschalter.ROLLE_WECKEN, plattformschalter.SCHWELLE_B,  # S-1199
+                                         plattformschalter.AUSSEN_ARCHITEKT)}  # S-1648, Freigabe A-972
+        an[plattformschalter.ZAHL_AB] = "2027-01-08T00:00:00+00:00"  # S-1648, Freigabe A-972
+        kaskade = {"massnahme_beleg": True, "ein": True, "lehren_einheit": True}  # S-1644, Freigabe A-897; ohne `frist_wochenschnitte`
+        self.assertEqual(plattformschalter.laden(PLATTFORMEN_ORDNER), {"retro_kaskade": kaskade, "detail_leserechte": leser, **an})
 
     def test_gesetzte_werte_gelten_und_die_datei_geht_vor(self):
         werte = {"retro_kaskade": {"ein": False, "massnahme_beleg": False, "frist_wochenschnitte": 2}, "detail_leserechte": ["qs-pruefer-1"]}
@@ -1308,13 +1325,26 @@ class Plattformschalter(KaskadeTest):
     def test_negativ_fehlend_oder_ungueltig_ist_streng(self):
         gut = '{"retro_kaskade": {"massnahme_beleg": false}, "detail_leserechte": ["qs-pruefer-1"]'
         with tempfile.TemporaryDirectory() as ordner:
-            self.assertEqual(plattformschalter.mischen({}, ordner), self.STRENG)
-            for text in ("", "[]", "kaputt", "{}", gut + ', "fremd": 1}', gut + ', "detail_leserechte": ["b"]}',
-                         '{"retro_kaskade": [], "detail_leserechte": "a"}', '{"retro_kaskade": {"massnahme_beleg": "false"}, "detail_leserechte": [1]}',
+            self.assertEqual(plattformschalter.mischen({}, ordner), self.STRENG)  # Datei fehlt: keine Zahl-Regel
+            self.assertIs(kern.zahl_nur_messlauf("2000-01-01T00:00:00+00:00", {"platforms": plattformschalter.mischen({}, ordner)}), False)
+            for text in ("{}", '{"retro_kaskade": [], "detail_leserechte": "a"}', '{"retro_kaskade": {"massnahme_beleg": "false"}, "detail_leserechte": [1]}',
                          '{"retro_kaskade": {"ein": 1}}', '{"retro_kaskade": {"fremd": true}}'):
-                with self.subTest(text=text):
+                with self.subTest(text=text):  # Gegenfall S-1737: gültiges Objekt ohne den Zeitpunkt, die Zahl-Regel bleibt aus
                     (Path(ordner) / plattformschalter.NAME).write_text(text, encoding="utf-8")
                     self.assertEqual(plattformschalter.laden(ordner), self.STRENG)
+            unlesbar = {**self.STRENG, plattformschalter.ZAHL_AB: plattformschalter.ZAHL_AB_UNLESBAR}
+            an = gut + ', "wartefrist_auswerten": {"ein": true}'
+            for text in ("", "[]", "1", "null", '"a"', "kaputt", an, an + ', "fremd": 1}', gut + ', "detail_leserechte": ["b"]}', "[" * 100000):
+                with self.subTest(ganz_ungueltig=text[:80]):  # S-1737 (a): übrige Schalter aus, die Zahl-Regel für alle
+                    (Path(ordner) / plattformschalter.NAME).write_text(text, encoding="utf-8")
+                    self.assertEqual(plattformschalter.laden(ordner), unlesbar)
+                    self.assertIs(kern.zahl_nur_messlauf("2000-01-01T00:00:00+00:00", {"platforms": plattformschalter.mischen({}, ordner)}), True)
+            (Path(ordner) / plattformschalter.NAME).write_bytes(b"\xff\xfe")
+            self.assertEqual(plattformschalter.laden(ordner), unlesbar)
+            (Path(ordner) / plattformschalter.NAME).unlink()
+            (Path(ordner) / plattformschalter.NAME).mkdir()  # da, aber nicht lesbar
+            self.assertEqual(plattformschalter.laden(ordner), unlesbar)
+            (Path(ordner) / plattformschalter.NAME).rmdir()
             (Path(ordner) / plattformschalter.NAME).write_text('{"retro_kaskade": {}, "detail_leserechte": []}', encoding="utf-8")
             self.assertEqual(plattformschalter.laden(ordner)["retro_kaskade"], {"massnahme_beleg": True})
         with self.assertRaises(kern.Verweigert) as fehler:

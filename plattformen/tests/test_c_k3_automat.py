@@ -34,12 +34,14 @@ import is_alive
 import kern
 import konsequenzautomat
 import konsequenzen
+import planlinter
 import planung
 import profile
 import prueflauf
 import takt
 import vergabe
 import vollmacht
+from test_b_k4_planlinter import TorFall
 
 TAKT = "takt"
 
@@ -93,7 +95,7 @@ class AutomatTest(FirmaTest):
         (kennung,), = self.zeilen("SELECT id FROM adhoc WHERE impuls = ?", self.impuls(story, self.ADHOC))
         return kennung
 
-    def impuls(self, story, *adhoc, akteur="einheit-a-po", ursache="bau"):
+    def impuls(self, story, *adhoc, akteur="einheit-a-po", ursache="regel"):
         eintrag = self.eintrag(story)
         erwartet = konsequenzautomat.rote_iterationen(eintrag) if eintrag else 0
         with mock.patch.object(konsequenzautomat, "impuls_recht", lambda db: True), self.als(akteur), kern.transaktion() as db:
@@ -127,14 +129,14 @@ class Ausgeschaltet(AutomatTest):
         story = self.story_bereit()
         self.runden(story, 2)
         with self.als("einheit-a-po"), kern.transaktion() as db, self.assertRaises(kern.Verweigert) as r:
-            konsequenzautomat.impuls_geben(db, story, "einheit-a-po", "bau", ["AH-1"])
+            konsequenzautomat.impuls_geben(db, story, "einheit-a-po", "regel", ["AH-1"])
         self.assertEqual(r.exception.grund, "automat_ausgeschaltet")
         self.einschalten()
         with kern.lesen() as db:
             self.assertIs(konsequenzautomat.impuls_recht(db), False, "ausgeliefert ohne Zeile im Schalter")
         for akteur in ("einheit-a-po", "einheit-a-teamcoach", "a1-po", "stabs-agent"):
             with self.subTest(akteur=akteur), self.als(akteur), kern.transaktion() as db, self.assertRaises(kern.Verweigert) as r:
-                konsequenzautomat.impuls_geben(db, story, akteur, "bau", ["AH-1"])
+                konsequenzautomat.impuls_geben(db, story, akteur, "regel", ["AH-1"])
             self.assertEqual(r.exception.grund, "impuls_ohne_recht")
 
 
@@ -155,7 +157,8 @@ class Tabelle(AutomatTest):
         self.assertEqual(self.durchgang(), [])
         self.assertEqual(self.auftraege(story), ["einheit-a-po", "einheit-a-teamcoach"])
         termine = self.zeilen("SELECT teilnehmer, runden, status FROM termine WHERE story = ? AND thema LIKE 'Impuls %'", story)
-        self.assertEqual([(json.loads(t), r, s) for t, r, s in termine], [(["a1-po", "a1-teamcoach"], 1, "angefragt")])
+        kreis = ["einheit-a-po", "einheit-a-teamcoach", "a1-po", "a1-teamcoach", "a1-autor-1", "a1-autor-2"]  # S-1646: Tandem der Einheit und Team der Story
+        self.assertEqual([(json.loads(t), r, s) for t, r, s in termine], [(kreis, 1, "angefragt")])
         daten = self.letzter("konsequenz.schritt")["daten"]
         self.assertEqual((daten["zeile"], daten["rote_iterationen"], len(daten["nachrichten"])), ("nach_i2", 2, 2))
 
@@ -228,7 +231,7 @@ class Tabelle(AutomatTest):
         neu = self.impuls(story, self.ADHOC, akteur="einheit-a-teamcoach")
         (kennung,), = self.zeilen("SELECT id FROM adhoc WHERE impuls = ?", neu)
         self.assertEqual(self.zeilen("SELECT vorgaengerin FROM story_vorgaenger WHERE story = ? AND vorgaengerin != ?", story, lose), [(kennung,)])
-        self.assertEqual(self.zeilen("SELECT id, story, rote_iterationen, ursache, von FROM story_impulse"), [(neu, story, 2, "bau", "einheit-a-teamcoach")])
+        self.assertEqual(self.zeilen("SELECT id, story, rote_iterationen, ursache, von FROM story_impulse"), [(neu, story, 2, "regel", "einheit-a-teamcoach")])
         self.assertEqual(self.letzter("konsequenz.impuls")["daten"]["adhoc"], [kennung])
         self.impuls_verweigert("impuls_schon_gegeben", story, self.ADHOC)
         self.setze(kennung, status="abgenommen")
@@ -585,7 +588,7 @@ class HaltC(AutomatTest):
 
     def test_halt_c_ohne_runde(self):
         """Negativ: Eine Fortsetzung aus Halt C verbraucht keine Fortsetzung und keine Runde, ausgeschaltet wie eingeschaltet, auch bei einer Grenze über 0."""
-        self.assertEqual(backlog.FORTSETZEN_MAX, 0)
+        self.assertEqual(backlog.FORTSETZEN_MAX, 2)
         for ein in (False, True):
             for grenze in (0, 2):
                 schreibe_json(kern.konfiguration_pfad(), {konsequenzautomat.SCHALTER: ein})
@@ -848,7 +851,8 @@ class Prueflaeufe(test_prueflauf.PrueflaufTest):
 
     def test_negativ_rot_max_zaehlt_in_der_wartezeit_nicht(self):
         """S-468 (H-37, E1 des Gründers 03.12.): geänderte Testerwartung, der Name bleibt für die Messung. Wie jede Rückgabe im Wartezustand zählt jetzt auch
-        der ROT_MAX-te rote Lauf bei offener Vorgängerin als Iteration, mit neuem Deckel; der Nachweis nennt das Warten weiter (vorher `warte_rueckgaben` 1)."""
+        der ROT_MAX-te rote Lauf bei offener Vorgängerin als Runde, mit neuem Deckel; der Nachweis nennt das Warten weiter (vorher `warte_rueckgaben` 1).
+        S-1733 (FR-596 B2): Als rote Iteration des Automaten zählt ein roter Prüflauf auch im Warten (unter S-1658 kurz 0)."""
         self.einschalten()
         story, _ = self.story_mit_bericht()
         with mock.patch.object(prueflauf, "_einzeln", self.rot):
@@ -865,7 +869,7 @@ class Prueflaeufe(test_prueflauf.PrueflaufTest):
         self.assertEqual((eintrag["status"], eintrag["rote_folge"], eintrag["auto_rueckgaben"], eintrag["warte_rueckgaben"]),
                          ("zurueck", 0, prueflauf.ROT_MAX - 1, 0))
         self.assertTrue(eintrag["deckel_seit"] and eintrag["deckel_seit"] >= (deckel or ""), "eine gezählte Iteration beginnt einen neuen Deckel")
-        self.assertEqual(konsequenzautomat.rote_iterationen(eintrag), 1)
+        self.assertEqual((konsequenzautomat.rote_iterationen(eintrag), backlog.gezaehlte_runden(eintrag)), (1, 2))
         self.assertEqual(self.letzter("prueflauf.zurueckgeben")["daten"]["vorgaengerinnen"], ["S-999"])
 
     def test_s468_befund_3_rot_max_im_warten_beginnt_neuen_deckel(self):
@@ -886,7 +890,7 @@ class Prueflaeufe(test_prueflauf.PrueflaufTest):
                 if nummer < prueflauf.ROT_MAX:
                     self.berichten(story)
         eintrag = self.eintrag(story)
-        self.assertEqual(konsequenzautomat.rote_iterationen(eintrag), 1)
+        self.assertEqual((konsequenzautomat.rote_iterationen(eintrag), backlog.gezaehlte_runden(eintrag)), (1, 2))  # S-1733: roter Lauf zählt immer
         self.assertNotEqual(eintrag["deckel_seit"], alt, "eine gezählte Iteration beginnt einen neuen Deckel")
         self.assertGreaterEqual(kern.zeit_lesen(eintrag["deckel_seit"]), kern.zeit_lesen(vorher))
 
@@ -1036,10 +1040,10 @@ class Sicherung(AutomatTest):
             with self.subTest(erwartet=erwartet), mock.patch.object(konsequenzautomat, "impuls_recht", lambda db: True), self.als("einheit-a-po"), kern.transaktion() as db:
                 if grund:
                     with self.assertRaises(kern.Verweigert) as r:
-                        konsequenzautomat.impuls_geben(db, story, "einheit-a-po", "bau", [self.ADHOC], erwartet=erwartet)
+                        konsequenzautomat.impuls_geben(db, story, "einheit-a-po", "regel", [self.ADHOC], erwartet=erwartet)
                     self.assertEqual(r.exception.grund, grund)
                 else:
-                    self.assertTrue(konsequenzautomat.impuls_geben(db, story, "einheit-a-po", "bau", [self.ADHOC], erwartet=erwartet))
+                    self.assertTrue(konsequenzautomat.impuls_geben(db, story, "einheit-a-po", "regel", [self.ADHOC], erwartet=erwartet))
 
     # --- Idempotenz
 
@@ -1146,6 +1150,27 @@ class Sicherung(AutomatTest):
         self.setze(kennung, status="verworfen")
         self.durchgang()
         self.assertEqual((self.pausen(story), self.sperre(story)), ([False], "gesperrt_impuls"))
+
+    def test_pausen_ersetzte_adhoc(self):
+        """S-1664: Die ersetzte Adhoc ist verworfen, ihr Ersatz offen: Die Pause läuft weiter und endet erst mit dessen Abnahme."""
+        story = self.gesperrt()
+        self.durchgang()
+        alt = self.adhoc(story)
+        self.durchgang()
+        self.assertEqual(self.pausen(story), [True])
+        self.assertEqual(len(self.zeilen("SELECT id FROM story_impulse WHERE story = ?", story)), 1)
+        with self.als(None):
+            self.ok(adhoc.ersetzen_einschalten_mensch("gruender", "Fixture"))
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO adhoc_gelegenheiten (adhoc, empfaenger, ts) VALUES (?, 'a1-po', ?)", (alt, kern.jetzt_iso()))
+        with self.als("einheit-a-po"), kern.transaktion() as db:
+            neu, _ = adhoc.ersetzen(db, alt, "Testdaten über den zweiten Weg klären", "Testdaten liegen vor", "befund", "einheit-a-teamcoach",
+                                    "Eigner reagiert nicht", "einheit-a-po")
+        self.durchgang()
+        self.assertEqual((self.pausen(story), self.sperre(story)), ([True], "gesperrt_impuls"))
+        self.setze(neu, status="abgenommen")
+        self.durchgang()
+        self.assertEqual(self.pausen(story), [False])
 
     def test_pausen_negativ_niemand_geweckt(self):
         story = self.gesperrt()
@@ -1290,7 +1315,7 @@ class S582Test(AutomatTest):
         self.runden(story, 2)
         return story
 
-    def per_werkzeug(self, agent, story, *tasks, ursache="bau"):
+    def per_werkzeug(self, agent, story, *tasks, ursache="regel"):
         eintrag = self.eintrag(story)
         erwartet = konsequenzautomat.rote_iterationen(eintrag) if eintrag else 0
         with self.als(agent):
@@ -1300,7 +1325,7 @@ class S582Test(AutomatTest):
         """Das Verb selbst, ohne Ersatz des Rechts; liefert den Grund der Weigerung."""
         erwartet = konsequenzautomat.rote_iterationen(self.eintrag(story))
         with self.als(akteur), kern.transaktion() as db, self.assertRaises(kern.Verweigert) as r:
-            konsequenzautomat.impuls_geben(db, story, akteur, "bau", [dict(self.ADHOC)], erwartet=erwartet)
+            konsequenzautomat.impuls_geben(db, story, akteur, "regel", [dict(self.ADHOC)], erwartet=erwartet)
         return r.exception.grund
 
     def pausen(self, story):
@@ -1443,7 +1468,7 @@ class S582Werkzeug(S582Test):
         self.assertEqual(self.pausen(story), [True], "mit Recht ruht die Frist, solange der Impuls kommen kann")
         daten = self.ok(self.per_werkzeug("einheit-a-po", story))
         self.assertEqual((daten["story"], daten["rote_iterationen"]), (story, 2))
-        self.assertEqual(self.zeilen("SELECT id, story, rote_iterationen, ursache, von FROM story_impulse"), [(daten["id"], story, 2, "bau", "einheit-a-po")])
+        self.assertEqual(self.zeilen("SELECT id, story, rote_iterationen, ursache, von FROM story_impulse"), [(daten["id"], story, 2, "regel", "einheit-a-po")])
         (kennung,), = self.zeilen("SELECT id FROM adhoc WHERE impuls = ?", daten["id"])
         eintrag = self.letzter("backlog.konsequenz_impuls_geben")
         self.assertEqual((eintrag["agent"], eintrag["ergebnis"], eintrag["daten"]["id"]), ("einheit-a-po", "DECIDED", daten["id"]))
@@ -1518,6 +1543,371 @@ class S582Befund(S582Test):
         rumpf = inspect.getsource(konsequenzautomat.impuls_recht)
         self.assertIn("ORDER BY rowid DESC LIMIT 1", rumpf)
         self.assertNotIn("ORDER BY ts", rumpf)
+
+
+class SchnittZumWechsel(AutomatTest, TorFall):
+    """S-1645 k1: `wechsel_moeglich` nur nach `planung.story_schneiden` einer gesperrten Story ohne neuen Planmangel. Das Tor gilt mit der echten Regel L2."""
+
+    def setUp(self):
+        super().setUp()
+        self.einschalten()
+        self.mit("L2")  # vor der Planung: Eine Planung, die bei ausgeschaltetem Tor entsteht, bleibt `alt`
+        self.alt = self.story_bereit()
+        feature = self.eintrag(self.alt)["parent"]
+        self.teile = [self.story_bereit(feature), self.story_bereit(feature)]
+        traeger = mock.patch.object(planung, "_schnitt_muss_ohne_traeger", return_value=[])  # Träger sind nicht der Gegenstand
+        traeger.start()
+        self.addCleanup(traeger.stop)
+
+    def bis_i3(self):
+        self.nach_impuls(self.alt)
+        self.runden(self.alt, 1)
+
+    def schneiden(self):
+        with self.als("a1-po"):
+            return planung.story_schneiden(self.alt, self.teile, "neuer Ansatz")
+
+    def moeglich(self):
+        with kern.lesen() as db:
+            return konsequenzautomat.wechsel_moeglich(db, self.alt)
+
+    def vermerke(self):
+        return self.zeilen("SELECT eintrag, vorher, nachher FROM eintrag_aenderungen WHERE feld = ?", konsequenzautomat.SCHNITT)
+
+    def einwand(self, kennung):
+        return {"regel": "L2", "version": 1, "schwere": "test", "code": "eingang_ohne_kante", "kennung": kennung, "text": "t"}
+
+    def test_a_gruener_schnitt_macht_den_wechsel_moeglich(self):
+        self.bis_i3()
+        self.assertEqual(self.durchgang(), [(self.alt, "onhold")])
+        self.assertFalse(self.moeglich())
+        self.ok(self.schneiden())
+        self.assertTrue(self.moeglich())
+        self.assertEqual(self.vermerke(), [(self.alt, "3", json.dumps(self.teile))])
+        self.assertEqual(self.durchgang(), [(self.alt, "wechsel")])
+        self.assertEqual(self.sperre(self.alt), "gesperrt_konsequenz")
+
+    def test_b_ohne_schnitt_falsch(self):
+        self.bis_i3()
+        self.assertFalse(self.moeglich())
+        self.assertEqual(self.durchgang(), [(self.alt, "onhold")])
+
+    def test_b_verweigerter_schnitt_falsch(self):
+        self.bis_i3()
+        with mock.patch.object(planlinter, "pruefen", side_effect=[[], [self.einwand(self.teile[0])]]):
+            self.nein(self.schneiden(), "planlinter_verstoss")
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_b_einwand_nur_am_teil_ist_neu(self):
+        self.bis_i3()
+        with mock.patch.object(planlinter, "einwaende", return_value=[self.einwand(self.teile[1])]):
+            self.ok(self.schneiden())
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def schnitt_mit(self, *funde):
+        """Jeder Lauf des Linters liefert `funde`, auch der vor dem Schnitt; das Tor ist aus, damit nur der Vermerk zählt."""
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        with mock.patch.object(planlinter, "einwaende", return_value=list(funde)):
+            return self.nachweis_zum_schnitt()
+
+    def kurz(self, kennung, **anders):
+        return {"regel": "L2", "code": "eingang_ohne_kante", "kennung": kennung, **anders}
+
+    def test_a_alter_mangel_vermerkt_und_steht_als_uebernommen(self):
+        befund = self.schnitt_mit(self.einwand(self.alt), *(self.einwand(t) for t in self.teile))
+        self.assertEqual((befund["einwaende"], befund["vermerk"]), ([], True))
+        self.assertEqual(befund["uebernommen"], [{"teil": t, **self.kurz(t)} for t in self.teile])
+        self.assertTrue(self.moeglich())
+
+    def test_b_mehr_einwaende_als_an_der_alten_story_sind_neu(self):
+        eins, zwei = self.teile
+        befund = self.schnitt_mit(self.einwand(self.alt), self.einwand(eins), self.einwand(f"{eins}:k1"), self.einwand(zwei))
+        self.assertEqual((befund["einwaende"], befund["vermerk"]), ([self.kurz(eins), self.kurz(f"{eins}:k1")], False))
+        self.assertEqual(befund["uebernommen"], [{"teil": zwei, **self.kurz(zwei)}])
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_b_anderer_code_oder_andere_regel_ist_neu(self):
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        for anders in (dict(code="anderer"), dict(regel="R-20")):
+            funde = [self.einwand(self.alt), {**self.einwand(self.teile[0]), **anders}]
+            with self.subTest(anders=anders), mock.patch.object(planlinter, "einwaende", return_value=funde):
+                befund = self.nachweis_zum_schnitt()
+                self.assertEqual((befund["einwaende"], befund["uebernommen"], befund["vermerk"]), ([self.kurz(self.teile[0], **anders)], [], False))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_b_nicht_pruefbar_wird_nie_uebernommen(self):
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        with kern.lesen() as db:
+            plan_id = planung.planung_von(db, self.alt)["id"]
+        for code in planung.SCHNITT_NICHT_PRUEFBAR:
+            kennungen = (self.alt, self.teile[0], plan_id)
+            with self.subTest(code=code), mock.patch.object(planlinter, "einwaende", return_value=[{**self.einwand(k), "code": code} for k in kennungen]):
+                befund = self.nachweis_zum_schnitt()
+                self.assertEqual((befund["einwaende"], befund["uebernommen"], befund["vermerk"]),
+                                 ([self.kurz(self.teile[0], code=code), self.kurz(plan_id, code=code)], [], False))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_b_alter_stand_nicht_zu_rechnen(self):
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        echt = planlinter.plan_lesen
+
+        def ohne_alte(*args, **kwargs):
+            plan = echt(*args, **kwargs)
+            return {**plan, "stories": [s for s in plan["stories"] if s["id"] != self.alt]}
+
+        for erster in (OSError(), ohne_alte):
+            gelesen = []
+
+            def lesen(*args, **kwargs):
+                gelesen.append(True)
+                if len(gelesen) > 1:
+                    return echt(*args, **kwargs)
+                if isinstance(erster, OSError):
+                    raise erster
+                return erster(*args, **kwargs)
+
+            with self.subTest(erster=erster), mock.patch.object(planlinter, "plan_lesen", side_effect=lesen):
+                befund = self.nachweis_zum_schnitt()
+                self.assertEqual((befund["alter_stand"], befund["vermerk"]), ("nicht_gerechnet", False))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_b_alter_stand_wird_vor_dem_schnitt_gerechnet(self):
+        vorgaengerin = self.story_bereit(self.eintrag(self.alt)["parent"])
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO story_vorgaenger (story, vorgaengerin, von, ts) VALUES (?, ?, 'a1-po', ?)", (self.alt, vorgaengerin, kern.jetzt_iso()))
+        echt = planlinter.plan_lesen
+        kanten = []
+
+        def gezaehlt(db, *args, **kwargs):
+            kanten.append(db.execute("SELECT COUNT(*) FROM story_vorgaenger").fetchone()[0])
+            return echt(db, *args, **kwargs)
+
+        with kern.lesen() as db:
+            stand = db.execute("SELECT COUNT(*) FROM story_vorgaenger").fetchone()[0]
+        with mock.patch.object(planlinter, "plan_lesen", side_effect=gezaehlt):
+            self.ok(self.schneiden())
+        self.assertEqual(kanten[:2], [stand, stand + len(self.teile)], "erst die alte Story ohne Kanten des Schnitts, dann die Teile")
+
+    def alt_und_tor_aus(self):
+        with kern.transaktion() as db:
+            db.execute("UPDATE planungen SET planlinter = 'alt', planlinter_regeln = 'alt'")
+        self.mit("L2", tor="aus")
+
+    def nachweis_zum_schnitt(self):
+        with mock.patch.object(kern, "nachweis", wraps=kern.nachweis) as nachweis:
+            self.ok(self.schneiden())
+        return next(a.args[1]["linter_zum_schnitt"] for a in nachweis.call_args_list if a.args[0] == "planung.story_schneiden")
+
+    def test_e_alte_planung_ohne_tor_wird_gerechnet(self):
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        self.assertEqual(self.nachweis_zum_schnitt(), {"einwaende": [], "uebernommen": [], "ungeprueft": [], "gilt_hier_nicht": [], "vermerk": True})
+        self.assertTrue(self.moeglich())
+
+    def test_e_einwand_bei_ausgeschaltetem_tor_verweigert_nicht_und_vermerkt_nicht(self):
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        with mock.patch.object(planlinter, "einwaende", return_value=[self.einwand(self.teile[0])]):
+            befund = self.nachweis_zum_schnitt()
+        self.assertEqual((befund["vermerk"], befund["einwaende"]), (False, [{"regel": "L2", "code": "eingang_ohne_kante", "kennung": self.teile[0]}]))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_linter_unlesbar_kein_vermerk_und_keine_weigerung(self):
+        self.bis_i3()
+        self.alt_und_tor_aus()
+        with mock.patch.object(planlinter, "plan_lesen", side_effect=OSError):
+            self.assertEqual(self.nachweis_zum_schnitt(), {"fehler": "OSError", "vermerk": False})
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    L8_OHNE_QUELLE = {"regel": "L8", "code": "datenquelle_fehlt", "feld": "kosten_usd"}
+
+    def mit_l8(self):
+        """Zur Regel L2 aus `setUp` die echte Regel L8 mit der ausgelieferten Zeile, Tor aus. Liefert die Testdaten zum Ändern."""
+        patch = mock.patch.dict(planlinter.REGELN, {"L8": planlinter._l8})
+        patch.start()
+        self.addCleanup(patch.stop)
+        daten = planlinter.laden()  # die Daten aus `mit`, nicht die Datei
+        zeile = next(z for z in json.loads(planlinter.DATEI.read_text(encoding="utf-8"))["regeln"] if z["regel"] == "L8")
+        daten["regeln"].append({**zeile, "schwere": daten["schweren"][0]})
+        daten["tor"] = "aus"
+        return daten
+
+    def test_ungepruefte_regel_steht_im_nachweis_und_verhindert_den_vermerk(self):
+        self.bis_i3()
+        for anders in (dict(regel="R-20"), dict(code="grenze_fehlt"), dict(feld="tokens")):
+            zeile = {**self.L8_OHNE_QUELLE, **anders}
+            with self.subTest(anders=anders), mock.patch.object(planlinter, "nicht_anwendbar", return_value=[self.L8_OHNE_QUELLE, zeile]):
+                befund = self.nachweis_zum_schnitt()
+                self.assertEqual((befund["ungeprueft"], befund["vermerk"]), ([self.L8_OHNE_QUELLE, zeile], False))
+                self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_l8_ohne_datenquelle_steht_ungeprueft_im_nachweis_und_vermerkt(self):
+        self.bis_i3()
+        self.mit_l8()
+        befund = self.nachweis_zum_schnitt()
+        self.assertEqual((befund["einwaende"], befund["ungeprueft"], befund["vermerk"]), ([], [self.L8_OHNE_QUELLE], True))
+        self.assertTrue(self.moeglich())
+
+    def test_regel_nur_zur_planfreigabe_gilt_hier_nicht_und_vermerkt(self):
+        self.bis_i3()
+        daten = planlinter.laden()  # die Daten aus `mit`, nicht die Datei
+        zeile = next(z for z in json.loads(planlinter.DATEI.read_text(encoding="utf-8"))["regeln"] if z["regel"] == "B-k13")
+        daten["regeln"].append({**zeile, "schwere": daten["schweren"][0]})
+        with mock.patch.dict(planlinter.REGELN, {"B-k13": lambda plan, daten: []}):
+            befund = self.nachweis_zum_schnitt()
+        self.assertEqual((befund["gilt_hier_nicht"], befund["ungeprueft"], befund["vermerk"]), ([{"regel": "B-k13", "code": "nur_planfreigabe"}], [], True))
+        self.assertTrue(self.moeglich())
+
+    def test_l8_mit_datenquelle_gilt_voll(self):
+        """Die alte Story hat eine Schätzung, die Teile keine: Der Einwand ist neu."""
+        self.bis_i3()
+        self.mit_l8()
+        echt = planlinter.plan_lesen
+
+        def alte_geschaetzt(*args, **kwargs):
+            plan = echt(*args, **kwargs)
+            return {**plan, "stories": [{**s, "kosten_usd": 0.01} if s["id"] == self.alt else s for s in plan["stories"]]}
+
+        with mock.patch.object(planlinter, "_ohne_quelle", return_value=[]), mock.patch.object(planlinter, "plan_lesen", side_effect=alte_geschaetzt):
+            befund = self.nachweis_zum_schnitt()
+        self.assertEqual(([(e["regel"], e["code"]) for e in befund["einwaende"]], befund["ungeprueft"], befund["vermerk"]),
+                         ([("L8", "schaetzung_fehlt")] * 2, [], False))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_l8_ohne_grenzwert_vermerkt_nicht(self):
+        self.bis_i3()
+        self.mit_l8()["l8"]["grenze_usd"] = {}
+        befund = self.nachweis_zum_schnitt()
+        self.assertEqual(([(e["regel"], e["code"]) for e in befund["einwaende"]], befund["vermerk"]), ([("L8", "grenze_fehlt")] * 2, False))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_ohne_eintrag_in_den_daten_gibt_es_keine_ausnahme(self):
+        self.bis_i3()
+        self.mit_l8()["vermerk_ohne_quelle"] = []
+        befund = self.nachweis_zum_schnitt()
+        self.assertEqual((befund["ungeprueft"], befund["vermerk"]), ([self.L8_OHNE_QUELLE], False))
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_die_daten_koennen_die_ausnahme_nicht_weiter_fassen(self):
+        ausgeliefert = json.loads(planlinter.DATEI.read_text(encoding="utf-8"))
+        self.assertEqual(ausgeliefert["vermerk_ohne_quelle"], [self.L8_OHNE_QUELLE])
+        daten = planlinter.laden()  # die Daten aus `mit`, passend zu den eingehängten Regeln
+        self.assertEqual(planlinter.strukturfehler(daten), [])
+        fremd = [{**self.L8_OHNE_QUELLE, **a} for a in (dict(regel="L2"), dict(regel=["L8"]), dict(code="grenze_fehlt"), dict(feld="tokens"), dict(zusatz=1))]
+        for wert in (*[[self.L8_OHNE_QUELLE, f] for f in fremd], {}, "L8", None):
+            with self.subTest(wert=wert):
+                self.assertEqual(planlinter.strukturfehler({**daten, "vermerk_ohne_quelle": wert}), ["vermerk_ohne_quelle: form_ungueltig"])
+
+    def test_b_schnitt_einer_frueheren_iteration_zaehlt_nicht(self):
+        self.runden(self.alt, 2)
+        self.ok(self.schneiden())
+        self.assertTrue(self.moeglich())
+        self.setze(self.adhoc(self.alt), status="abgenommen")
+        self.runden(self.alt, 1)
+        self.assertFalse(self.moeglich())
+        self.assertEqual(self.durchgang(), [(self.alt, "onhold")])
+
+    def test_b_ohne_rote_iteration_kein_vermerk(self):
+        self.ok(self.schneiden())
+        self.assertEqual((self.moeglich(), self.vermerke()), (False, []))
+
+    def test_c_teile_zaehlen_ab_null_und_die_alte_story_bleibt(self):
+        self.bis_i3()
+        alt = self.eintrag(self.alt)
+        schritte = self.zeilen("SELECT * FROM konsequenz_schritte ORDER BY rowid")
+        self.ok(self.schneiden())
+        self.assertEqual([konsequenzautomat.rote_iterationen(self.eintrag(t)) for t in self.teile], [0, 0])
+        self.assertEqual([self.sperre(t) for t in self.teile], ["", ""])
+        neu = self.eintrag(self.alt)
+        self.assertEqual((neu["status"], neu["runde"], konsequenzautomat.rote_iterationen(neu)), (alt["status"], alt["runde"], 3))
+        self.assertEqual(self.zeilen("SELECT * FROM konsequenz_schritte ORDER BY rowid"), schritte)
+
+    def test_d_kein_neues_werkzeug_und_kein_neues_recht(self):
+        self.assertNotIn("story_schneiden", profile.werkzeug_positivliste().get("planung", []))
+        werkzeuge = [w.werkzeug["name"] for w in profile.werkzeuge_zugelassen("planung", planung.WERKZEUGE)]
+        self.assertNotIn("story_schneiden", werkzeuge)
+        self.assertNotIn("schnitt_vermerken", werkzeuge)
+
+    # --- S-1696: der Nachweis nennt eine Änderung der alten Story zwischen Sperre und Schnitt ---
+
+    def alles_davor(self):
+        """Die Zeiten sind sekundengenau: Was bis hier an der alten Story geschrieben wurde, liegt sicher vor ihrer Sperre."""
+        with kern.transaktion() as db:
+            for tabelle, spalte in (("kriterien", "eintrag"), ("eintrag_aenderungen", "eintrag")):
+                db.execute(f"UPDATE {tabelle} SET ts = '2000-01-01T00:00:00+00:00' WHERE {spalte} = ?", (self.alt,))
+
+    def aendern(self, ts=None):
+        """Ein geändertes Feld und eine neue Fassung ihres Kriteriums s1 an der alten Story, wie die Werkzeuge sie schreiben. Liefert die Kennung der Änderung."""
+        ts = ts or kern.jetzt_iso()
+        with kern.transaktion() as db:
+            kennung = kern.neue_id(db, "EA")
+            db.execute("INSERT INTO eintrag_aenderungen (id, eintrag, feld, vorher, nachher, von, ts) VALUES (?, ?, 'was', 'alt', 'neu', 'a1-po', ?)",
+                       (kennung, self.alt, ts))
+            zeile = dict(db.execute("SELECT * FROM kriterien WHERE eintrag = ? AND schluessel = 's1' ORDER BY version DESC LIMIT 1", (self.alt,)).fetchone())
+            zeile.update(version=zeile["version"] + 1, ts=ts)
+            db.execute(f"INSERT INTO kriterien ({', '.join(zeile)}) VALUES ({', '.join('?' * len(zeile))})", list(zeile.values()))
+        return kennung
+
+    def nachweis_des_schnitts(self):
+        with mock.patch.object(kern, "nachweis", wraps=kern.nachweis) as nachweis:
+            ergebnis = self.ok(self.schneiden())
+        daten = next(a.args[1] for a in nachweis.call_args_list if a.args[0] == "planung.story_schneiden")
+        return daten, ergebnis
+
+    def test_s1696_a_aenderung_nach_der_sperre_steht_im_nachweis(self):
+        self.bis_i3()
+        self.alles_davor()
+        kennung = self.aendern()
+        genannt = self.nachweis_des_schnitts()[0]["geaendert_seit_sperre"]
+        self.assertEqual((genannt["felder"], genannt["aenderungen"], genannt["kriterien"]), (["was"], [kennung], ["s1:2"]))
+
+    def test_s1696_a_sperre_gilt_ab_der_zweiten_roten_iteration_auch_nach_weiteren_rueckgaben(self):
+        self.runden(self.alt, 2)
+        self.alles_davor()
+        with kern.transaktion() as db:  # die beiden Rückgaben und eine dritte mit Abstand, dazwischen die Änderung
+            db.execute("UPDATE rueckgaben SET ts = '2001-01-01T00:00:00+00:00' WHERE eintrag = ?", (self.alt,))
+        kennung = self.aendern("2002-01-01T00:00:00+00:00")
+        self.runden_ohne_sperre(1)
+        self.assertEqual(self.nachweis_des_schnitts()[0]["geaendert_seit_sperre"]["aenderungen"], [kennung])
+
+    def runden_ohne_sperre(self, n):
+        """Rückgaben an der schon gesperrten Story, die niemand ziehen kann: wie von AM oder PO."""
+        with mock.patch.object(konsequenzautomat, "sperre", return_value=""):
+            self.runden(self.alt, n)
+
+    def test_s1696_b_ohne_aenderung_keine_nennung(self):
+        self.bis_i3()
+        self.alles_davor()
+        daten = self.nachweis_des_schnitts()[0]
+        self.assertNotIn("geaendert_seit_sperre", daten)
+
+    def test_s1696_b_aenderung_vor_der_sperre_wird_nicht_genannt(self):
+        self.aendern("2000-01-01T00:00:00+00:00")
+        self.bis_i3()
+        self.alles_davor()
+        self.assertNotIn("geaendert_seit_sperre", self.nachweis_des_schnitts()[0])
+
+    def test_s1696_b_ohne_sperre_keine_nennung(self):
+        self.runden(self.alt, 1)
+        self.aendern()
+        self.assertEqual(self.sperre(self.alt), "")
+        self.assertNotIn("geaendert_seit_sperre", self.nachweis_des_schnitts()[0])
+
+    def test_s1696_c_mit_aenderung_laeuft_der_schnitt_wie_ohne(self):
+        self.bis_i3()
+        self.alles_davor()
+        self.aendern()
+        daten, ergebnis = self.nachweis_des_schnitts()
+        self.assertEqual((ergebnis["story"], ergebnis["teile"]), (self.alt, self.teile))
+        self.assertNotIn("geaendert_seit_sperre", ergebnis)
+        self.assertTrue(daten["linter_zum_schnitt"]["vermerk"])
+        self.assertTrue(self.moeglich())
 
 
 if __name__ == "__main__":

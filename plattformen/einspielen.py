@@ -1119,12 +1119,19 @@ BUENDEL_FRIST_S = 120
 def buendel_uebernehmen_mensch(mensch, datei, kopf, produkt=""):
     """`./firma buendel uebernehmen <datei> <kopf>` (BP2-S2.1, ADR 126; Muster S-866/S-887: Übernahme des Bündels einer Vorarbeit): legt die Commits einer
     Git-Bundle-Datei als `refs/buendel/<kopf>` im Produkt ab (Standard `organisation`). Der Hauptzweig, die Story-Zweige und die Arbeitsbäume bewegen sich nicht;
-    in den Hauptzweig kommt der Stand nur über eine Story und die Merge-Queue. Nur Gruender oder das Sparring im eigenen Terminal (`kern.mensch_pruefen`), kein
-    Agent; der Weg des Architekten (`--als architekt`) verweigert `nur_gruender_terminal`. Fail-closed, vor jeder Wirkung: `buendel_kopf_ungueltig` (kein voller Commit-Hash), `buendel_fehlt` (keine reguläre Datei, auch kein Symlink),
+    in den Hauptzweig kommt der Stand nur über eine Story und die Merge-Queue. Gruender oder das Sparring im eigenen Terminal (`kern.mensch_pruefen`), kein
+    Agent der Firma. S-1745 (E16-21): Der Weg des Architekten geht nur unter seiner Vollmacht (`--als architekt --vollmacht --grund … --ruecknahme …`) und bei
+    eingeschaltetem k9-Schalter `buendel_uebernehmen_architekt`, sonst `nur_gruender_terminal`. Für ihn zusätzlich `buendel_nur_organisation` und
+    `buendel_ohne_hauptzweig` (der Kopf enthält den aktuellen Hauptzweig nicht), je ohne Ref. Fail-closed, vor jeder Wirkung: `buendel_kopf_ungueltig` (kein voller Commit-Hash), `buendel_fehlt` (keine reguläre Datei, auch kein Symlink),
     `produkt_unbekannt`, `buendel_ungueltig` (`git bundle verify` scheitert, etwa weil die Basis im Produkt fehlt), `buendel_kopf_abweichend` (kein Ref des
     Bündels trägt `kopf`), `buendel_schon_uebernommen`, `git_fehler`. Nur das Dateiprotokoll (`integration.NUR_DATEI`), ohne Hooks, ohne FETCH_HEAD."""
-    if kern.architekt_auftrag():  # sonst gälte der Weg des Architekten in `mensch_pruefen` für Gruender
-        raise kern.Verweigert("nur_gruender_terminal", handlung="buendel.uebernehmen", ersatz=handlung_weg.ERSATZ)
+    architekt = bool(kern.architekt_auftrag())
+    if architekt:  # sonst gälte der Weg des Architekten in `mensch_pruefen` für Gruender
+        import backlog  # spät, wie `vollmacht`
+        import vollmacht
+        if vollmacht.auftrag() is None or not backlog.schalter_an(backlog.BUENDEL_ARCHITEKT_SCHALTER):
+            raise kern.Verweigert("nur_gruender_terminal", handlung="buendel.uebernehmen", ersatz=handlung_weg.ERSATZ)
+        handlung_weg.architektenweg_pruefen("buendel.uebernehmen")
     akteur = kern.mensch_pruefen(mensch)
     if not kopf or not zustimmung.SHA.fullmatch(kopf):
         raise kern.Verweigert("buendel_kopf_ungueltig", ersatz="Der volle Commit-Hash des Kopfes, den das Bündel tragen soll")
@@ -1132,6 +1139,8 @@ def buendel_uebernehmen_mensch(mensch, datei, kopf, produkt=""):
     if pfad is None or pfad.is_symlink() or not pfad.is_file():
         raise kern.Verweigert("buendel_fehlt", ersatz="Pfad einer regulären Bundle-Datei, kein Symlink")
     produkt = produkt or zustimmung.ORG_PRODUKT
+    if architekt and produkt != zustimmung.ORG_PRODUKT:
+        raise kern.Verweigert("buendel_nur_organisation", ersatz=handlung_weg.ERSATZ)
     repo = kern.home() / "produkte" / produkt
     if not prueflauf.NAME.fullmatch(produkt) or not (repo / ".git").is_dir():
         raise kern.Verweigert("produkt_unbekannt", produkt=produkt)
@@ -1148,17 +1157,36 @@ def buendel_uebernehmen_mensch(mensch, datei, kopf, produkt=""):
     ziel = BUENDEL_REF + kopf
     if integration._git(repo, "rev-parse", "--verify", "--quiet", ziel).returncode == 0:
         raise kern.Verweigert("buendel_schon_uebernommen", ref=ziel)
+    if architekt:
+        # S-1745: erst die Objekte ohne Ref ablegen, dann die Abstammung prüfen; so entsteht bei der Weigerung nie ein Ref.
+        spitze = integration.hauptzweig_commit(produkt)
+        if not spitze or integration._git(repo, *integration.NUR_DATEI, "bundle", "unbundle", "--", str(pfad), zeit=BUENDEL_FRIST_S).returncode != 0:
+            raise kern.Verweigert("git_fehler", schritt="hauptzweig")
+        if integration._git(repo, "merge-base", "--is-ancestor", spitze, kopf).returncode != 0:
+            raise kern.Verweigert("buendel_ohne_hauptzweig", hauptzweig=spitze, ersatz="Das Bündel auf den aktuellen Hauptzweig bringen und neu übergeben")
+        vollmacht.zweite_stimme_vorab(kopf)  # S-667: vor der Wirkung, denn der Ref liegt nicht in der Transaktion
+        if not backlog.schalter_an(backlog.BUENDEL_ARCHITEKT_SCHALTER):  # S-1746: inzwischen ausgeschaltet, dann entsteht kein Ref
+            raise kern.Verweigert("nur_gruender_terminal", handlung="buendel.uebernehmen", ersatz=handlung_weg.ERSATZ)
     zweige = integration._git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/").stdout
     if integration._git(repo, *integration.NUR_DATEI, "-c", "core.logAllRefUpdates=false", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
-                        "--no-recurse-submodules", "--", str(pfad), f"{namen[0]}:{ziel}", zeit=BUENDEL_FRIST_S).returncode != 0:
+                        "--no-recurse-submodules", "--", str(pfad), namen[0], zeit=BUENDEL_FRIST_S).returncode != 0:
         raise kern.Verweigert("git_fehler", schritt="fetch")
     (repo / ".git" / "FETCH_HEAD").unlink(missing_ok=True)
+    # Der fetch legt nur die Objekte ab. Den Ref legt allein dieser Aufruf an, und nur, wenn er fehlt; löschen darf er damit nur den eigenen.
+    if integration._git(repo, "-c", "core.logAllRefUpdates=false", "update-ref", ziel, kopf, "0" * len(kopf)).returncode != 0:
+        if integration._git(repo, "rev-parse", "--verify", "--quiet", ziel).returncode == 0:
+            raise kern.Verweigert("buendel_schon_uebernommen", ref=ziel)
+        raise kern.Verweigert("git_fehler", schritt="ref")
     if integration._git(repo, "rev-parse", "--verify", "--quiet", ziel).stdout.strip() != kopf \
             or integration._git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/").stdout != zweige:
-        integration._git(repo, "update-ref", "-d", ziel)
+        integration._git(repo, "update-ref", "-d", ziel, kopf)
         raise kern.Verweigert("git_fehler", schritt="pruefen")
     ergebnis = {"produkt": produkt, "ref": ziel, "kopf": kopf, "sha256": _sha256(pfad)}
-    kern.nachweis("einspielen.buendel_uebernommen", ergebnis, akteur=akteur)
+    try:  # unter Vollmacht entsteht hier die Nachricht an den Gründer; scheitert sie oder der Nachweis, bleibt kein Ref
+        kern.nachweis("einspielen.buendel_uebernommen", ergebnis, akteur=akteur)
+    except BaseException:
+        integration._git(repo, "update-ref", "-d", ziel, kopf)
+        raise
     return ergebnis
 
 

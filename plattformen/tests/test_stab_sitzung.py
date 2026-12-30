@@ -251,7 +251,7 @@ class Rollentest(SitzungTest):
     def test_je_zeile_gegen_den_sollwert(self):
         ja = {z["id"] for z in handlung_weg.E16 if z["stab_sitzung"]}
         self.assertEqual(handlung_weg.STAB_SITZUNG_JA, ja)
-        self.assertEqual({z["id"] for z in handlung_weg.E16} - ja, {"E16-15b"})  # S-640: jede Zeile ja; S-696: außer `vollmacht setzen`
+        self.assertEqual({z["id"] for z in handlung_weg.E16} - ja, {"E16-15b", "E16-21"})  # S-640: jede Zeile ja; S-696: außer `vollmacht setzen`; S-1745: außer Bündel übernehmen
         stellen = {}
         for stelle, zeile in handlung_weg.AUFRUFSTELLEN.items():
             if zeile is not None:

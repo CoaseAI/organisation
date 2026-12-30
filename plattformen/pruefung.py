@@ -1,6 +1,7 @@
 """P7 Prüfung: verdeckte Anker in laufzeit/pruefung/anker/. Nur K5 liest und legt an. Inhalte bleiben aus der Nachweiskette."""
 import re
 
+import detail
 import kern
 
 
@@ -32,6 +33,7 @@ def anker_lesen(gegenstand: str = ""):
 
 
 @kern.werkzeug("Verdeckten Prüfanker zu einem Gegenstand anlegen, nur Prüfzelle (K5).")
+@detail.ohne_zitat
 def anker_anlegen(gegenstand: str, text: str):
     _nur_k5()
     _gegenstand_pruefen(gegenstand)

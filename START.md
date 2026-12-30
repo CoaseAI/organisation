@@ -41,7 +41,7 @@ This file is the guide. You give it to your Claude, and Claude leads you from se
 - **Operating system:** Linux, or Windows with WSL2 and Ubuntu. The Mac has not yet been tried on a fresh computer.
 - **Python 3.12 or 3.14.** For the test environment it must be available as `python3` in `/usr/local/bin` or `/usr/bin`.
 - **Git** and **Claude Code**, signed in. The company never reads or copies your sign-in. After installing Claude Code, close the terminal and open a new one.
-- **To install on Linux and WSL:** `bubblewrap`, `socat` and `python3-venv`, on Ubuntu with `sudo apt install bubblewrap socat python3-venv`.
+- **To install on Linux and WSL:** `git`, `bubblewrap`, `socat` and `python3-venv`, on Ubuntu with `sudo apt install git bubblewrap socat python3-venv`.
 - **Internet** during setup, for Python packages from PyPI.
 - **A folder for the company:** empty or new, outside `<package>`, with no space anywhere in its path. Below it is called `<company>`.
 - **Sandbox proof on Linux and WSL:** before the first agent, you measure on your computer that the protective shell around the agents holds (step 4). This uses some of your Claude quota.

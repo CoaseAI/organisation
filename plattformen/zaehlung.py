@@ -747,7 +747,8 @@ def messereignisse(db, ziel, kette):
     ohne Eintrag zählt nicht. Bei gleicher Sekunde steht das Anlegen vorn, also gegen den Messenden."""
     stories = db.execute(f"SELECT id, status FROM eintraege WHERE ebene = 'story' AND id IN ({kern.NACHFAHREN_SQL})", (ziel,)).fetchall()
     abgenommen = {z["id"] for z in stories if z["status"] == "abgenommen"}
-    zeiten = {e["daten"].get("id"): e["ts"] for e in kette if e["art"] == "backlog.abnehmen" and e["ergebnis"] == "DECIDED" and e["daten"].get("id") in abgenommen}
+    zeiten = {e["daten"].get("id"): e["ts"] for e in kette
+              if e["art"] in ("backlog.abnehmen", "backlog.buendel_schliessen") and e["ergebnis"] == "DECIDED" and e["daten"].get("id") in abgenommen}
     ereignisse = []
     if abgenommen and set(zeiten) == abgenommen and all(z["status"] in ("abgenommen", "verworfen") for z in stories):
         ereignisse.append((max(zeiten.values(), key=kern.zeit_lesen), 1, "stories_abgenommen", ""))

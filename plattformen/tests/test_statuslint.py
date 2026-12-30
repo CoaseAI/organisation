@@ -127,6 +127,41 @@ class EingebauterFehler(unittest.TestCase):
                 befunde = statuslint.statuswechsel(self.wurzel)
                 self.assertEqual([(b["art"], b["ort"].split(" ")[0]) for b in befunde], [("nicht_im_register", f"{datei}::eingebaut")])
 
+    def test_s1758_negativ_statuswechsel_ueber_prozent_formatierung(self):
+        """Am Stand vor S-1758 sah der Lint `%s` an Stelle von Tabelle oder Spalte nicht."""
+        faelle = {
+            "tabelle": ("db.execute(\"UPDATE %s SET status = 'bereit'\" % k)", "sql_dynamisch"),
+            "spalte": ("db.execute(\"UPDATE eintraege SET %s = ?\" % k, (k,))", "sql_dynamisch"),
+            "benannt": ("db.execute(\"UPDATE %(t)s SET status = ?\" % k, (k,))", "sql_dynamisch"),
+            "vorlage": ("vorlage = \"UPDATE %s SET status = 'bereit'\"\n    db.execute(vorlage % k)", "sql_dynamisch"),
+            "anlage": ("db.execute(\"INSERT INTO %s (id, status) VALUES (?, 'bereit')\" % k, (k,))", "sql_dynamisch"),
+            "wert": ("db.execute(\"UPDATE eintraege SET status = '%s'\" % k)", "ziel_unlesbar"),
+        }
+        for name, (zeile, art) in faelle.items():
+            with self.subTest(fall=name):
+                self.setUp()
+                self.anhaengen("plattformen/bus.py", f"def eingebaut(db, k):\n    {zeile}")
+                self.assertEqual(self.arten(), {art})
+
+    def test_s1758_negativ_statuswechsel_ueber_getattr(self):
+        """Am Stand vor S-1758 war ein Helfer hinter `getattr` weder Aufruf noch Verweis."""
+        faelle = {
+            "fester_name": "import backlog\n    getattr(backlog, 'ziel_status_setzen')(db, k, 'bereit')",
+            "alias": "import backlog as b\n    weg = getattr(b, 'ziel_status_setzen', None)",
+            "berechneter_name": "import backlog\n    getattr(backlog, k)(db, k, 'bereit')",
+            "f_string": "import backlog\n    getattr(backlog, f'{k}_setzen')(db, k, 'bereit')",
+            "ohne_variable": "getattr(__import__('backlog'), 'ziel_status_setzen')(db, k, 'bereit')",
+        }
+        for name, zeile in faelle.items():
+            with self.subTest(fall=name):
+                self.setUp()
+                self.anhaengen("plattformen/bus.py", f"def eingebaut(db, k):\n    {zeile}")
+                self.assertEqual(self.arten(), {"helfer_verweis"})
+
+    def test_s1758_getattr_ohne_helfer_bleibt_gruen(self):
+        self.anhaengen("plattformen/bus.py", "def eingebaut(db, k):\n    import kern\n    return getattr(kern, k), getattr(k, 'status', None), getattr(k, k)")
+        self.assertEqual(self.arten(), set())
+
     def test_schreibweisen_die_nicht_durchrutschen(self):
         faelle = {
             "klein_und_alias": "db.execute(\"update or replace eintraege as e set geaendert = ?, status='bereit'\", (k,))",

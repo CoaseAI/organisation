@@ -477,6 +477,7 @@ class JederAufruferPrueft(unittest.TestCase):
         ("backlog.py", "kriterium_ergebnis_mensch"): (1, ("ergebnis_mandat_pruefen",)),
         ("backlog.py", "_abnehmen"): (2, ("abnahme_lage", "_schritt_belege", "_feature_offen", "messwerkzeug_erlaubt")),
         ("zaehlung.py", "nach_prueflauf"): (1, ("plattform_zaehlt", "messwerkzeug_erlaubt")),
+        ("backlog.py", "buendel_schliessen"): (1, ("_buendel_belege", "_buendel_einzelstory", "_buendel_urteile", "messwerkzeug_erlaubt")),  # S-1728
     }
 
     def test_aufrufer(self):

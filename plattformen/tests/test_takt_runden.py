@@ -17,6 +17,7 @@ from test_takt import haelt
 from nachweis import entscheidung_buchen
 
 import aussen
+from test_backlog import fortsetzungen_verbrauchen  # noqa: E402
 import backlog
 import bus
 import dashboard
@@ -681,15 +682,16 @@ class WeckenUndRunden(LauferTest):
         self.assertEqual(self.umsetzung(takt.einmal()), [("a1-autor-1", story)], "elf Läufe: unter dem Deckel")
         with kern.lesen() as db:
             self.assertEqual(backlog.deckel_stand(db, self.eintrag(story))["laeufe"], backlog.DECKEL_LAEUFE)
+        fortsetzungen_verbrauchen(story)
         self.assertEqual(self.umsetzung(takt.einmal()), [])
         texte = self.meldungen("a1-po", story)
         self.assertEqual(len(texte), 1)
-        for teil in ("Deckel je Runde erreicht", f"{backlog.DECKEL_LAEUFE} Läufe", "setzt nicht fort"):
+        for teil in ("Deckel je Runde erreicht", f"{backlog.DECKEL_LAEUFE} Läufe", "setzt nicht mehr fort"):
             self.assertIn(teil, texte[0])
         with self.als("a1-autor-2"):
             antwort = self.nein(backlog.ziehen(story), "angehalten")
         self.assertEqual(antwort["daten"]["deckel"]["laeufe"], backlog.DECKEL_LAEUFE)
-        with self.als("a1-po"):  # VZ-7: Der T-PO setzt am Deckel nicht fort
+        with self.als("a1-po"):  # VZ-7: aufgebraucht, der T-PO setzt auch am Deckel nicht fort
             kennung = self.ok(entscheidung_buchen("team", f"{story} fortsetzen", ["fortsetzen", "anders schneiden"], "fortsetzen", "Begründung", "eine Runde", "2026-12-31", ["lesen"], story))["id"]
             self.nein(backlog.fortsetzen(story, kennung), "grenze_fortsetzen")
         with self.als(None):

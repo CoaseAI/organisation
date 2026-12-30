@@ -496,7 +496,7 @@ class PushNurAusSauberemKlon(GuardTest):
 
 class Lesen(GuardTest):
     def test_geheimes_mit_jedem_werkzeug(self):
-        for pfad in (".env", ".env.local", "werkstatt/.env", "x.pem", "a/b.key", ".ssh/id_rsa", "~/.ssh/beispiel3_ed25519", ".aws/credentials", "~/.aws/credentials", ".ENV", "X.PEM", "a/B.KEY", ".SSH/x", f"{self.home}/.env", "../.env", "/etc/.env", "~/.netrc"):
+        for pfad in (".env", ".env.local", "werkstatt/.env", "x.pem", "a/b.key", ".ssh/id_rsa", "~/.ssh/beispiel4_ed25519", ".aws/credentials", "~/.aws/credentials", ".ENV", "X.PEM", "a/B.KEY", ".SSH/x", f"{self.home}/.env", "../.env", "/etc/.env", "~/.netrc"):
             with self.subTest(pfad=pfad):
                 self.gesperrt(self.werkzeug("Read", file_path=pfad), "lesen_geheim")
                 self.gesperrt(self.werkzeug("Grep", pattern="x", path=pfad), "lesen_geheim")

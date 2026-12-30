@@ -19,6 +19,7 @@ import test_planpruefung as basis
 from test_handlung_weg import architekt
 
 import backlog
+import bus
 import cli
 import freigabe
 import handlung_weg
@@ -73,11 +74,11 @@ class Aufbau(basis.Aufbau):
         with kern.transaktion() as db:
             return planpruefung.stand_nach_aenderung(db, backlog._antrag(db, antrag))
 
-    def bericht(self, antrag, urteil="bestanden"):
+    def bericht(self, antrag, urteil="bestanden", befunde=()):
         paket = self.stand(antrag)["paket"]
         with self.als(PRUEFER):
             return planpruefung.pruefung_kriterium_abgeben(antrag, planpruefer.eingabe_sha256(paket),
-                                                           {"planung": self.p, "plan_hash": paket["plan_hash"], "urteil": urteil, "befunde": []})
+                                                           {"planung": self.p, "plan_hash": paket["plan_hash"], "urteil": urteil, "befunde": list(befunde)})
 
     def architekt_erteilt(self, kennung, art="chat"):
         with kern.im_kontext(architekt(art)):
@@ -122,6 +123,35 @@ class Aufbau(basis.Aufbau):
         with kern.lesen() as db:
             self.assertEqual(db.execute("SELECT status FROM freigaben WHERE id = ?", (kennung,)).fetchone()["status"], "offen")
         return antwort
+
+
+class S1675Buendelhinweis(Aufbau):
+    def hinweise(self):
+        with kern.lesen() as db:
+            return [dict(z) for z in db.execute("SELECT id, an, status, inhalt FROM nachrichten WHERE von = 'planung' AND inhalt LIKE 'Bündelvorschlag%' ORDER BY an")]
+
+    def test_s1739_hinweis_zum_kriterienantrag_ist_gekuerzt(self):
+        self.einschalten()
+        antrag = self.beantragt()["id"]
+        vorschlag = {"regel": "PF-16", "kennung": "M-1", "text": "x" * 5000, "schwere": "mittel", "zitat": ""}
+        kennung = self.ok(self.bericht(antrag, "bestanden", [vorschlag]))["id"]
+        inhalt = self.hinweise()[0]["inhalt"]
+        self.assertLessEqual(len(inhalt), 2000)
+        self.assertIn(f"(Bericht {kennung})", inhalt)
+        self.assertIn("[gekürzt]", inhalt)
+
+    def test_bericht_zum_kriterienantrag_gibt_den_hinweis_ohne_wecken(self):
+        self.einschalten()
+        antrag = self.beantragt()["id"]
+        vorschlag = {"regel": "PF-16", "kennung": "M-1", "text": "A und B gemeinsam testen, C nicht", "schwere": "mittel", "zitat": ""}
+        self.nein(self.bericht(antrag, "nicht_bestanden", [vorschlag]), "urteil_abweichend")
+        self.assertEqual(self.hinweise(), [], "Gegenfall: verweigerter Bericht")
+        self.ok(self.bericht(antrag, "bestanden", [vorschlag]))
+        hinweise = self.hinweise()
+        self.assertEqual([(h["an"], h["status"]) for h in hinweise], [("stabs-agent", "offen"), ("unternehmensarchitekt", "offen")])
+        self.assertIn("A und B gemeinsam testen, C nicht", hinweise[0]["inhalt"])
+        with kern.lesen() as db:
+            self.assertEqual(bus.weckende(db, [h["id"] for h in hinweise]), [])
 
 
 class S691Schalter(Aufbau):
@@ -504,18 +534,22 @@ class S691BefundeWerkzeug(Aufbau):
         with self.als(None):
             self.ok(planpruefung.werkzeug_ausschalten_mensch("gruender", "Befund im Betrieb"))
 
-    def lesen_werkzeug(self, antrag, agent=PRUEFER):
-        with self.als(agent):
-            return backlog.planpruefung_kriterium_lesen(antrag)
+    def im_lauf(self, lauf="L-s691"):
+        """S-1674: Der Lesestand hängt am Lauf, den sonst der Launcher setzt."""
+        return mock.patch.dict(os.environ, {"COASE_RUN": lauf})
+
+    def lesen_werkzeug(self, antrag, agent=PRUEFER, seite=0, lauf="L-s691"):
+        with self.als(agent), self.im_lauf(lauf):
+            return backlog.planpruefung_kriterium_lesen(antrag, seite)
 
     def argumente(self, antrag, eingabe=None, urteil="bestanden"):
         paket = self.stand(antrag)["paket"]
         return (antrag, planpruefer.eingabe_sha256(paket) if eingabe is None else eingabe,
                 {"planung": self.p, "plan_hash": paket["plan_hash"], "urteil": urteil, "befunde": []})
 
-    def abgeben_werkzeug(self, antrag, agent=PRUEFER, eingabe=None):
+    def abgeben_werkzeug(self, antrag, agent=PRUEFER, eingabe=None, lauf="L-s691"):
         argumente = self.argumente(antrag, eingabe)
-        with self.als(agent):
+        with self.als(agent), self.im_lauf(lauf):
             return backlog.pruefung_kriterium_abgeben(*argumente)
 
     def berichte(self):
@@ -611,6 +645,7 @@ class S691BefundeWerkzeug(Aufbau):
         self.nein(self.abgeben_werkzeug(kennung), "nur_planpruefer")
         self.sql("UPDATE planpruefer_identitaeten SET widerrufen = ''")
         self.assertEqual(self.berichte(), 0)
+        self.ok(self.lesen_werkzeug(kennung))  # S-1674: ohne Lesen kein Bericht
         self.ok(self.abgeben_werkzeug(kennung))
         self.nein(self.abgeben_werkzeug(kennung), "pruefung_bereits_da")
         self.assertEqual(self.berichte(), 1)
@@ -635,7 +670,9 @@ class S691BefundeWerkzeug(Aufbau):
         self.nein(im_server(verb), planpruefung.WERKZEUG_AUS)
         self.assertEqual(self.berichte(), 0)
         self.werkzeug_ein()
-        self.assertEqual(self.ok(im_server(verb))["urteil"], "bestanden")
+        self.ok(self.lesen_werkzeug(kennung))  # S-1674: auch das Verb über MCP braucht das Lesen
+        with self.im_lauf():
+            self.assertEqual(self.ok(im_server(verb))["urteil"], "bestanden")
         self.assertEqual(self.berichte(), 1)
 
     def test_s691_befund_nach_ausschalten_verweigern_die_werkzeuge_sofort(self):

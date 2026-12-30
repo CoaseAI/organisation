@@ -1,6 +1,6 @@
-"""U17t (Rest von U17r; Worte des Gründers 14.12.: „vollwertige Session … wie als würde ich es direkt im Terminal starten … Das endet jetzt, dieser
-eingeschränkte Kram für den Stab“, Klick „Voll, Sandbox+Guard (Empf.)“; Antwort des Architekten auf U17r-1: hinter einem neuen k9-Schalter des Gründers,
-ausgeliefert aus, abtrennbar). Regel „Sitzung voll, Lauf eingeschränkt“.
+"""U17t (Rest von U17r). Entscheidung des Gründers vom 14.12.: Die Stab-Sitzung läuft als vollwertige Sitzung mit Sandbox und Guard,
+hinter einem neuen k9-Schalter des Gründers,
+ausgeliefert aus, abtrennbar. Regel „Sitzung voll, Lauf eingeschränkt“.
 
 k1: k9-Schalter `stab_sitzung_voll` (`backlog.STAB_SITZUNG_VOLL_SCHALTER`), ausgeliefert aus; einschalten nur `backlog.k9_einschalten_mensch` im eigenen
 Terminal des Gründers. Negativtest (OPL-152): kein Agent, kein Lauf und keine Stab-Sitzung schaltet ihn, `stab_lauf_ohne_rueckfrage` oder
@@ -768,7 +768,7 @@ class U17uK1Geheim(U17uGuard):
             for name, eingabe, regel in self.lesende():
                 with self.subTest(werkzeug=name, eingabe=eingabe):
                     self.gesperrt(self.aufruf(name, eingabe), regel)
-            for befehl in ("cat .env", "cat ~/.ssh/beispiel4_ed25519", "head ~/.config/gh/hosts.yml", "cat sicherung/umzug/archiv.tgz"):
+            for befehl in ("cat .env", "cat ~/.ssh/beispiel5_ed25519", "head ~/.config/gh/hosts.yml", "cat sicherung/umzug/archiv.tgz"):
                 with self.subTest(bash=befehl):
                     self.gesperrt(self.bash(befehl))
             self.erlaubt(self.werkzeug("Read", file_path=self.pfad("werkstatt", "w", "a.md")), "Gegenprobe")
@@ -1507,7 +1507,7 @@ class U17wDoku(FirmaTest):
         self.assertLess(paket.index("## org-v0.19.19"), paket.index("## org-v0.19.18"), "neuer Abschnitt oben")
         self.assertIn("U17w", paket.split("## org-v0.19.19", 1)[1].split("\n## ", 1)[0])
         # S-830: 0.19.20 hebt die Version; der Stempel 0.19.19 gilt als Vorstufe (die aktuelle Version prüft test_s830_release).
-        self.assertRegex((REPO / "model" / "organisation.yaml").read_text(encoding="utf-8"), r'(?m)^version: "0\.19\.(19|20|21|22|23|24|25|26|27|28|29|30|31|32)"$')
+        self.assertRegex((REPO / "model" / "organisation.yaml").read_text(encoding="utf-8"), r'(?m)^version: "0\.19\.(19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36)"$')
 
 
 if __name__ == "__main__":

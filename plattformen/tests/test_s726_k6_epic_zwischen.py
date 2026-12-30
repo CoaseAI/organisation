@@ -63,7 +63,7 @@ class EpicAufbau(Fassung, k6.Aufbau):
         import planpruefer
         import planpruefung
         paket = self.stand(antrag)["paket"]
-        befund = {"regel": "R-1", "kennung": "B-726", "text": "Einwand mit Regel-ID", "zitat": "", "schwere": "hoch"}
+        befund = {"regel": "PF-1","kennung": "B-726", "text": "Einwand mit Regel-ID", "zitat": "", "schwere": "hoch"}
         with self.als(k6.PRUEFER):
             return planpruefung.pruefung_kriterium_abgeben(antrag, planpruefer.eingabe_sha256(paket), {"planung": self.p, "plan_hash": paket["plan_hash"],
                                                                                                       "urteil": "nicht_bestanden", "befunde": [befund]})

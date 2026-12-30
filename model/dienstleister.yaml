@@ -1,0 +1,11 @@
+# Dienstleisterregister (S-1495, Z-52, Vorlage v0.4 k1): das Soll je Dienstleister. Ein Dienstleister ist ein Modell eines anderen Herstellers (`modell`) oder ein
+# Partner über einen Kanal (`partner_kanal`), nie ein Agent der Firma. Geprüft vom Linter (LR36). Eine Version, die diese Datei ändert, braucht die Freigabe des
+# Gründers (zustimmung.py, A5). Den Sperrzustand führt allein die DB; er steht nie hier. `./firma dienstleister liste` zeigt beides.
+#
+# Immer Pflicht: id, art, faehigkeiten (Liste), preis_je_einheit, datenklasse_max (oeffentlich oder intern-unkritisch), responsible_human (gruender oder sparring),
+# agb_pruefung {datei, datum, pruefer}, subprozessor_freigabe (Datum der Freigabe durch den Gründer), kundenmitteilung {datum, verweis oder vermerk: keine Kunden
+# betroffen}, hosts (alle ganzen Hostnamen), kontakte: gepflegt (nur der Vermerk; Adressen und Konten stehen nur in der DB).
+# Bei modell dazu: hersteller, modell (gepinnte Version), namen (Liste), konto_ohne_training: true, hersteller_limit_eur (größer 0).
+# Bei partner_kanal stattdessen: kanal, vertrag {verweis, sha256}, team.
+# Vor dem ersten Eintrag: Votum Datenschutz (privacy.processing.new) und Nennung in policies/security-policy.md Nr. 9 (Hersteller bei modell, id bei partner_kanal).
+dienstleister: []

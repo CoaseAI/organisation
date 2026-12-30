@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import tarfile
 import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -237,21 +239,62 @@ def safe_state_pruefen():
 
 
 def _stop_loesen(marke):
-    """Nur die eigene Marke. Wer während der Sicherung den Kill-Switch drückt, überschreibt sie, und STOP bleibt stehen."""
+    """Nur die eigene Marke. Wer während der Sicherung den Kill-Switch drückt, überschreibt sie, und STOP bleibt stehen.
+    Liefert True nur, wenn die Marke entfernt wurde."""
     if not marke:
-        return
+        return False
     try:
         if kern.stop_pfad().read_text(encoding="utf-8") == marke:
-            kern.stop_pfad().unlink(missing_ok=True)
+            kern.stop_pfad().unlink()
+            return True
     except OSError:
         pass
+    return False
 
 
-def _safe_state_herstellen(frist_s):
-    """Setzt STOP und wartet. Liefert die eigene Marke, oder None, wenn STOP schon vorher stand."""
+class _Sigterm(BaseException):
+    """SIGTERM während der Sicherung. BaseException, damit kein `except Exception` darunter den Abbruch verschluckt."""
+
+
+@contextmanager
+def _abbruch_abfangen():
+    """S-1695: Bei SIGTERM nimmt die Sicherung nur ihre eigene STOP-Marke zurück und verweigert mit `sicherung_abgebrochen`, `stop_zurueckgenommen` sagt, ob
+    eine Marke entfernt wurde. Die Marke steht in `eigene["marke"]`, bevor sie geschrieben wird; der Handler löst sie sofort, also auch dann, wenn das
+    Aufräumen danach hart beendet wird. Ein zweites SIGTERM unterbricht das Aufräumen nicht. Gegen SIGKILL hilft das nicht. Außerhalb des Hauptthreads
+    lässt sich kein Handler setzen, dann bleibt der vorhandene. Checked by: tests/test_sicherung_abbruch.py."""
+    eigene = {"marke": None, "zurueckgenommen": False}
+
+    def abbrechen(nummer, rahmen):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        eigene["zurueckgenommen"] = _stop_loesen(eigene["marke"])
+        raise _Sigterm
+
+    vorher = signal.getsignal(signal.SIGTERM)
+    try:
+        signal.signal(signal.SIGTERM, abbrechen)
+        gesetzt = True
+    except ValueError:
+        gesetzt = False
+    try:
+        yield eigene
+    except _Sigterm:
+        daten = {"stop_zurueckgenommen": eigene["zurueckgenommen"]}
+        fehler = kern.Verweigert("sicherung_abgebrochen", signal="SIGTERM", **daten)
+        fehler.kette = daten
+        raise fehler from None
+    finally:
+        if gesetzt:
+            signal.signal(signal.SIGTERM, vorher if vorher is not None else signal.SIG_DFL)
+
+
+def _safe_state_herstellen(frist_s, eigene=None):
+    """Setzt STOP und wartet. Liefert die eigene Marke, oder None, wenn STOP schon vorher stand. `eigene` (aus `_abbruch_abfangen`) bekommt die Marke
+    schon vor dem Warten."""
     marke = None
     if not kern.stop_aktiv():
         marke = f"sicherung {kern.jetzt_iso()} {os.getpid()}\n"
+        if eigene is not None:
+            eigene["marke"] = marke
         kern.text_schreiben(kern.stop_pfad(), marke)
     ende = time.monotonic() + frist_s
     stand = safe_state_pruefen()
@@ -482,20 +525,22 @@ def _messlauf_pfade_vermerken(arbeit, treffer):
 def sichern(frist_s=60, ankuendigen=False):
     """Safe State, dann Archiv `sicherung/firma-<ts>.tar.gz`. Bei einem Treffer des Scans entsteht kein Archiv.
     S-1360: `ankuendigen` setzt nur die tägliche Sicherung. Dann erst die Startpause und Warten, bis nichts mehr läuft (höchstens PAUSE_OBERGRENZE_S), danach
-    der Safe State wie sonst. Die Startpause endet, sobald STOP steht oder die Sicherung verweigert."""
+    der Safe State wie sonst. Die Startpause endet, sobald STOP steht oder die Sicherung verweigert.
+    S-1695: SIGTERM verweigert mit `sicherung_abgebrochen` und nimmt die eigene STOP-Marke zurück (`_abbruch_abfangen`)."""
     m = kern.modell()
-    pause = _startpause_ankuendigen() if ankuendigen else ""
-    try:
-        if pause:
-            _auslaufen_lassen()
-        marke = _safe_state_herstellen(frist_s)
-    finally:
-        if pause:
-            _startpause_beenden(pause)
-    try:
-        return _sichern_im_safe_state(m)
-    finally:
-        _stop_loesen(marke)
+    with _abbruch_abfangen() as eigene:
+        pause = _startpause_ankuendigen() if ankuendigen else ""
+        try:
+            if pause:
+                _auslaufen_lassen()
+            marke = _safe_state_herstellen(frist_s, eigene)
+        finally:
+            if pause:
+                _startpause_beenden(pause)
+        try:
+            return _sichern_im_safe_state(m)
+        finally:
+            _stop_loesen(marke)
 
 
 def _sichern_im_safe_state(m, vor_dem_archiv=None):
@@ -643,7 +688,12 @@ def umzug_sichern(frist_s=60, mensch="gruender"):
     ablage = kern.home() / "sicherung" / UMZUG_ABLAGE
     if ablage.parent.is_symlink() or ablage.is_symlink():
         raise kern.Verweigert("umzug_ablage_verknuepfung")
-    marke = _safe_state_herstellen(frist_s)
+    with _abbruch_abfangen() as eigene:  # S-1695: wie in `sichern`
+        return _umzug_im_safe_state(m, ablage, akteur, _safe_state_herstellen(frist_s, eigene))
+
+
+def _umzug_im_safe_state(m, ablage, akteur, marke):
+    """Der Rumpf von `umzug_sichern`; löst am Ende die eigene STOP-Marke."""
     try:
         kette = kern.kette_pruefen()
         if not kette["ok"]:

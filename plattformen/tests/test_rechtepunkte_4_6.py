@@ -2,7 +2,7 @@
 
 4. OPL-37/OPL-47 Weg 1: `rm` und `cp` eines T-UT mit Code nur nach werkstatt/<Story des Laufs>/ (`guard._im_arbeitsbaum`).
 5. A-292: `aussen abschliessen --grund` am go-Schritt ohne Ablage gibt nur der Architekt (`grund_nur_architekt`).
-6. VZ-7: `FORTSETZEN_MAX = 0`, der T-PO setzt an der Rundengrenze nicht fort (`grenze_fortsetzen`)."""
+6. VZ-7: `FORTSETZEN_MAX = 2` (seit S-1375), sind die Fortsetzungen verbraucht, verweigert der T-PO an der Rundengrenze (`grenze_fortsetzen`)."""
 import json
 import os
 from unittest import mock
@@ -10,6 +10,7 @@ from unittest import mock
 from hilfe import FirmaTest
 
 import aussen
+from test_backlog import fortsetzungen_verbrauchen  # noqa: E402
 import backlog
 import guard
 import profile
@@ -249,6 +250,7 @@ class Vz7Fortsetzen(FirmaTest):
             with self.als("a1-autor-1"):
                 self.ok(backlog.ziehen(story))
                 self.ok(backlog.zurueckgeben(story, "geht nicht"))
+        fortsetzungen_verbrauchen(story)
         with self.als("a1-po"):
             beschluss = self.ok(entscheidung_buchen("team", f"{story} fortsetzen", ["fortsetzen", "anders"], "fortsetzen", "Grund", "eine Runde",
                                                     "2026-12-31", ["lesen"], story))["id"]

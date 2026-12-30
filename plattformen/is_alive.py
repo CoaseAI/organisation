@@ -13,7 +13,12 @@ Begründung), steht (lebt nicht, keine gültige Begründung). Schwellen, Akteure
 in `uebergaenge_warten.json`. Das Modul liest nur, git ruft es nie in einer Transaktion (`hauptzweig_weiter`). Wecken und Neustart macht `is_alive_wecken` (S-404).
 
 Nicht erfasst: Ausgabe und CPU-Zeit eines laufenden Messlaufs speichert die Plattform nicht; ein offener Messlauf ist darum eine Begründung mit Frist.
+
+S-1720: Im Durchgang (`einmal_lesen`) liest Is-alive die laufenden Läufe und die auf Menschen wartenden Stories je einmal, vor seiner ersten
+Schreibtransaktion. Bevor es handelt, liest es nach (`nachlesen`): Auf dem alten Stand allein wird nichts beendet.
 """
+import contextlib
+import contextvars
 import json
 import subprocess
 from datetime import timedelta
@@ -25,6 +30,7 @@ import etappenlauf
 import fristuhr
 import integration
 import kern
+import konsequenzautomat
 import launcher
 import menschwarten
 import mergequeue
@@ -51,13 +57,60 @@ def _spaeteste(zeiten):
     return max(gelesen) if gelesen else None
 
 
+_STAND = contextvars.ContextVar("is_alive_stand", default=None)  # S-1720: {"laeufe", "mensch"} des Durchgangs, sonst None
+
+
+@contextlib.contextmanager
+def einmal_lesen(daten=None):
+    """S-1720: Ein Durchgang liest `aktive_laeufe` und `menschen_warten` je einmal, außerhalb jeder Schreibtransaktion. Liefert, ob hier gelesen wurde: nein,
+    wenn schon ein Stand gilt (verschachtelt) oder Is-alive keine Story zu prüfen hat."""
+    if _STAND.get() is not None:
+        yield False
+        return
+    geprueft = list((daten or laden())["erwartet"])
+    with kern.lesen() as db:
+        stories = db.execute(f"SELECT 1 FROM eintraege WHERE ebene = 'story' AND status IN ({', '.join('?' * len(geprueft))}) LIMIT 1", geprueft).fetchone()
+        stand = {"laeufe": launcher.aktive_laeufe(), "mensch": mergequeue.menschen_warten(db)} if stories else None
+    token = _STAND.set(stand)
+    try:
+        yield stand is not None
+    finally:
+        _STAND.reset(token)
+
+
+@contextlib.contextmanager
+def nachlesen():
+    """S-1720: Innerhalb gilt kein gemerkter Stand, jede Abfrage liest frisch. Für die Stellen, an denen Is-alive handelt."""
+    token = _STAND.set(None)
+    try:
+        yield
+    finally:
+        _STAND.reset(token)
+
+
+def gemerkt():
+    """S-1720: Gilt gerade ein gemerkter Stand? Ohne ihn ist jedes Urteil schon frisch gelesen."""
+    return _STAND.get() is not None
+
+
+def _aktive_laeufe():
+    stand = _STAND.get()
+    return launcher.aktive_laeufe() if stand is None else stand["laeufe"]
+
+
+def _menschen_warten(db):
+    stand = _STAND.get()
+    return mergequeue.menschen_warten(db) if stand is None else stand["mensch"]
+
+
 def lebende_laeufe(story):
     """Läufe der Story mit lebendem Kind oder Launcher, mit gleicher Startzeit und gleicher Boot-ID (U4a, über `_kind_lebt`/`_launcher_lebt`). Eine
     `prozess.json` ohne lebenden Prozess (verwaist) zählt nicht."""
-    return [lauf for lauf in launcher.aktive_laeufe() if lauf.get("story") == story and (
+    return [lauf for lauf in _aktive_laeufe() if lauf.get("story") == story and (
         (lauf.get("kind_pid") and launcher._kind_lebt(lauf)) or (lauf.get("launcher_pid") and launcher._launcher_lebt(lauf)))]
 
 
+KLAERUNG = "isalive:klaerung:"  # S-1647: Marke in `takt_versuche`, zustand {"bis": Ende oder ""}; geschrieben von `is_alive_wecken`
 HAUPTZWEIG = "hauptzweig_reserviert"  # S-1337: Wartegrund in is_alive.json, derselbe Code wie der Übersprung des Takts
 MESSLAUF_GEGENSTAND = "messlauf:"  # RS-17: Gegenstand der Arbeit messlauf im Takt (`takt.faellige_arbeit`): messlauf:<ML-n>
 
@@ -139,6 +192,10 @@ def _wartekandidaten(db, story, lebt, bewegung, weiter):
     kandidaten = []
     if kennung in rahmen.zurueckgestellt(db):  # S-1318 (OPL-331): dieselbe Antwort wie der Takt, vor allen anderen Gründen und auch bei lebendem Lauf
         kandidaten.append(("zurueckgestellt", "", bewegung, None))
+    # S-1647: An einer gesperrten Story rechtfertigt sonst nur die kurze Übergabe das Warten. Offener Termin, offene Adhoc-Aufgabe (Kante) und alles Weitere
+    # ohne lebenden Lauf sind Stillstand; lebende Läufe zur Klärung zählt `pruefen` als Bewegung.
+    if konsequenzautomat.sperrlage(db, story):
+        return kandidaten + ([] if lebt else [("uebergabe", "", bewegung, None)])
     for z in db.execute("SELECT * FROM aussenschritte WHERE bezug = ? AND status IN ('anfrage', 'in_arbeit') ORDER BY rowid", (kennung,)).fetchall():
         if aussen.ruht(db, z):  # S-527: kein Wartegrund während der Nacharbeit
             continue
@@ -166,7 +223,7 @@ def _wartekandidaten(db, story, lebt, bewegung, weiter):
             kandidaten.append((HAUPTZWEIG, ", ".join(sorted({h["story"] for h in halter})), bewegung, None))
     if not lebt:
         # Eine gültige Sperre ohne Lauf eines Agenten: Die Plattform selbst arbeitet an der Story (etwa Prüflauf). Verwaiste Läufe zählen nicht.
-        agentenlaeufe = {lauf.get("run") for lauf in launcher.aktive_laeufe()}
+        agentenlaeufe = {lauf.get("run") for lauf in _aktive_laeufe()}
         for z in db.execute("SELECT run FROM sperren WHERE gegenstand = ? AND ablauf > ? ORDER BY run", (kennung, kern.jetzt_iso())):
             if z["run"] not in agentenlaeufe:
                 kandidaten.append(("plattformarbeit", z["run"], bewegung, None))
@@ -213,7 +270,7 @@ def hauptzweig_halter(db, story, m=None):
     belegt = [reserviert[p] for p in sorted(produkte) if p in reserviert]
     if not belegt:
         return []
-    mensch = mergequeue.menschen_warten(db)
+    mensch = _menschen_warten(db)
     return [{"story": z["story"], "runde": z["runde"], "produkt": z["produkt"], "bis": z["bis"],
              **({"aussenschritte": mensch[z["story"]]} if z["story"] in mensch else {})} for z in belegt]
 
@@ -317,6 +374,49 @@ def begruendung(db, story, lebt, bewegung, jetzt, daten, weiter, halter_traegt=N
     return None, abgelaufen
 
 
+def klaerungslaeufe(db, story, m):
+    """S-1647: die Kennungen der lebenden Läufe, die an der Sperre der Story arbeiten, erkannt an Läufen und Zeilen der Datenbank, nie an Freitext: ein Lauf
+    an der Story, an einer ihrer Adhoc-Aufgaben, in einem Termin zur Story, oder ein von einer Nachricht ausgelöster Lauf ohne Story eines Agenten aus dem
+    Tandem der Einheit, dem der Auftrag des Automaten (`konsequenz_schritte`) zur Story beim Start offen vorlag."""
+    kennung = story["id"]
+    adhocs = {z["id"] for z in db.execute("SELECT id FROM adhoc WHERE blockiert = ?", (kennung,))}
+    einheit = m["units"].get(m["teams"].get(story["team"] or "", {}).get("unit") or story["einheit"] or "") or {}
+    tandem = set((einheit.get("tandem") or {}).values())
+    codes = sorted({s["code"] for s in konsequenzautomat.codes_pruefen()["schritte"].values() if s.get("an")})
+    gefunden = []
+    for lauf in _aktive_laeufe():
+        if not ((lauf.get("kind_pid") and launcher._kind_lebt(lauf)) or (lauf.get("launcher_pid") and launcher._launcher_lebt(lauf))):
+            continue
+        gegenstand, an = lauf.get("gegenstand") or "", lauf.get("agent")
+        if lauf.get("story") == kennung or lauf.get("story") in adhocs:
+            gefunden.append(lauf["run"])
+        elif gegenstand.startswith("sitzung:"):
+            if db.execute("SELECT 1 FROM termine WHERE id = ? AND story = ?", (gegenstand.partition(":")[2], kennung)).fetchone():
+                gefunden.append(lauf["run"])
+        elif not lauf.get("story") and an in tandem and not str(lauf.get("ausloeser_code") or "takt.").startswith(("takt.", "hand.")):
+            if db.execute(f"SELECT 1 FROM nachrichten WHERE vorgang = ? AND an = ? AND von = ? AND code IN ({', '.join('?' * len(codes))}) "
+                          "AND erstellt <= ? AND (status = 'offen' OR erledigt_ts >= ?) "
+                          "AND EXISTS (SELECT 1 FROM konsequenz_schritte WHERE story = ?)",
+                          (kennung, an, konsequenzautomat.ABSENDER, *codes, lauf.get("start") or "", lauf.get("start") or "", kennung)).fetchone():
+                gefunden.append(lauf["run"])
+    return sorted(gefunden)
+
+
+def _bewegung_gesperrt(db, story, bewegung, lage, klaerung, jetzt):
+    """S-1647: Ab wann zählt der Stillstand einer gesperrten Story? Lebt ein Lauf zur Klärung, jetzt. Sonst ab der spätesten von: letzte Bewegung, Beginn der
+    Sperre, Änderung an ihren Adhoc-Aufgaben, Ende des letzten gesehenen Klärungslaufs (Marke `KLAERUNG`, `is_alive_wecken`): Stirbt er, zählt die Zeit neu."""
+    if klaerung:
+        return jetzt
+    zeiten = [bewegung, lage[1]]
+    zeiten += [kern.zeit_lesen(z["geaendert"]) for z in db.execute(
+        "SELECT e.geaendert FROM adhoc a JOIN eintraege e ON e.id = a.id WHERE a.blockiert = ?", (story["id"],))]
+    marke = db.execute("SELECT zustand FROM takt_versuche WHERE schluessel = ?", (KLAERUNG + story["id"],)).fetchone()
+    if marke:
+        ende = json.loads(marke["zustand"]).get("bis")
+        zeiten.append(kern.zeit_lesen(ende) if ende else jetzt)  # ohne Ende: Der Lauf lebte beim letzten Durchgang und ist erst jetzt weg
+    return max(z for z in zeiten if z)
+
+
 def erwartet(story, daten):
     """Nächster Akteur und Ereignis. Das Ereignis muss in der Übergangstabelle aus dem Status der Story hinausführen."""
     regel = daten["erwartet"][story["status"]]
@@ -354,13 +454,18 @@ def pruefen(db, story, m=None, jetzt=None, daten=None, aufrufe=None, weiter=None
     bewegung = _letzte_bewegung(db, story, laeufe, aufrufe, m)
     if arbeit:
         bewegung = max(bewegung, jetzt)  # RS-17: die lebende Marke ist Bewegung jetzt, nur solange sie lebt
+    lage, klaerung = konsequenzautomat.sperrlage(db, story), []
+    if lage:  # S-1647
+        klaerung = klaerungslaeufe(db, story, m)
+        lebt = lebt or bool(klaerung)
+        bewegung = _bewegung_gesperrt(db, story, bewegung, lage, klaerung, jetzt)
     # S-599 (D-18): Der Stillstand ruht bei STOP wie jede Frist; ohne Pause unverändert. Nachbesserung, Befund 2: nicht bei Sperre der Zielmittel
     # (`STILLSTAND_RUHT`). `bewegt` zählt nur für einen lebenden Lauf, und den beendet die Sperre nicht: Er kann arbeiten, hängt er, wird er beendet.
     bewegt = jetzt - bewegung <= timedelta(minutes=daten["schwellen"]["stillstand_min"] + fristuhr.ruhe_min(db, bewegung, jetzt, story["id"], STILLSTAND_RUHT))
     wartegrund, abgelaufen = (None, []) if lebt and bewegt else begruendung(
         db, story, lebt, bewegung, jetzt, daten, weiter, lambda: _halter_traegt(db, story, m, jetzt, daten, aufrufe, weiter, marken, gesehen))
     return {"story": story["id"], "zustand": einordnen(lebt, bewegt, wartegrund),
-            "lebt": lebt, "laeufe": sorted(lauf["run"] for lauf in laeufe), "takt_arbeit": arbeit, "bewegt": bewegt,
+            "lebt": lebt, "gesperrt": bool(lage), "klaerung": klaerung, "laeufe": sorted(lauf["run"] for lauf in laeufe), "takt_arbeit": arbeit, "bewegt": bewegt,
             "letzte_bewegung": bewegung.isoformat(timespec="seconds"), "erwartet": erwartet(story, daten),
             "begruendung": wartegrund, "abgelaufen": abgelaufen}
 

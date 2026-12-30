@@ -87,6 +87,9 @@ E16 = (
     # Auf dem Weg des Architekten gelten weiter Dauerauftrag, Chat-Wort und `fortsetzen_k9` (`backlog.fortsetzen_mensch`), die Vollmacht wirkt nicht
     # (nur Zeilen mit Bindung nur Terminal, `vollmacht._wirksam`).
     _zeile("E16-16", ARCHITEKTENWEG, True, cli=("story.fortsetzen",), vollmacht=True),
+    # S-1745 (internes Dokument): Bündel übernehmen. Nur Terminal, Stab-Sitzung nein; die Vollmacht wirkt, der Architekt
+    # braucht zusätzlich den k9-Schalter `buendel_uebernehmen_architekt` (einspielen.buendel_uebernehmen_mensch), ausgeliefert aus.
+    _zeile("E16-21", NUR_TERMINAL, False, cli=("buendel.uebernehmen",), vollmacht=True),
 )
 
 ZEILEN = {z["id"]: z for z in E16}
@@ -120,6 +123,7 @@ AUFRUFSTELLEN = {
     "planpruefung:_nur_gruender": None,  # S-484: Auskunft zur Planfreigabe
     "planpruefung:einschalten_mensch": None, "planpruefung:ausschalten_mensch": None,  # S-486 (G-24): nur der Gründer im eigenen Terminal
     "planpruefung:_werkzeug_schalten": None,  # S-485 (Rechte-Teil): Werkzeuge und Weckweg des Planprüfers ein- und ausschalten, nur der Gründer im eigenen Terminal
+    "planpruefung:probelauf_widerrufen_mensch": None,  # S-1676: die Buchung des Probelaufs widerrufen, nur der Gründer im eigenen Terminal
     "planpruefung:option_b_einschalten_mensch": None, "planpruefung:option_b_ausschalten_mensch": None,  # S-487 (R-11b): nur der Gründer im eigenen Terminal
     "planpruefung:k6_einschalten_mensch": None, "planpruefung:k6_ausschalten_mensch": None,  # S-691 (R-35): nur der Gründer im eigenen Terminal
     "planpruefung:b_setzen_mensch": None,  # Nachbesserung S-483 (k7-Richtwert, KA-Ziel): B eines Ziels, nur der Gründer im eigenen Terminal
@@ -151,9 +155,10 @@ AUFRUFSTELLEN = {
     "austausch:verbinden": None, "backlog:kriterium_ergebnis_mensch": None, "backlog:epic_anlegen_mensch": None,
     "backlog:ziel_nachplanen_mensch": None, "bus:eingang_mensch": None, "bus:erledigen_mensch": None, "bus:auftrag_an_mensch": None,
     "handlung_weg:lesen_nur_terminal": None,  # S-615, S-616, S-477: Lesen geschützter Inhalte, auch nicht in der Stab-Sitzung
-    "einspielen:buendel_uebernehmen_mensch": None,  # BP2-S2.1 (S-1223): Bündel einer Vorarbeit übernehmen, nur im eigenen Terminal, nie die Stab-Sitzung
+    "einspielen:buendel_uebernehmen_mensch": "E16-21",  # BP2-S2.1 (S-1223), S-1745: Bündel übernehmen, nie die Stab-Sitzung (Zeile mit Stab-Sitzung nein)
     "cli:_freigabe_dialog": None, "hr:team_anlegen_mensch": None, "hr:team_anlegen_standard_mensch": None,"hr:team_ergaenzen_mensch": None, "integration:integrieren_mensch": None,
     "integration:uebernahme_mensch": None, "integration:produkt_anlegen_mensch": None, "integration:produkt_regeln_mensch": None,
+    "dienstleister:kontakte_setzen_mensch": None,  # S-1495: Adressen eines Dienstleisters, nur der Gründer im eigenen Terminal
     "integration:geruest_holen_mensch": None, "launcher:_architekt_weg": None, "launcher:oeffnen": None, "launcher:sandbox_messen": None,  # S-1461: nie die Stab-Sitzung
     "launcher:interaktiv": None,
     "planung:entfernen_mensch": None, "planung:impuls_mensch": None, "planung:go_vorab_widerrufen_mensch": None, "planung:zurueckstellen_mensch": None,
@@ -172,6 +177,8 @@ AUFRUFSTELLEN = {
     "controlling:zielmittel_architekt_ohne_weg": None,  # S-455 (Befund 4): zielmittel-architekt ohne Weg des Architekten, prüft den Menschen und verweigert nur_architekt
     "anfrage_schalter:_schalten": None,  # S-1554: Eingang und Versand ein- und ausschalten, nur der Gründer im eigenen Terminal
     "anfrage_eingang:_gruender": None,  # S-1497: zurückgehaltene Anfragen ansehen und verwerfen, nur der Gründer im eigenen Terminal
+    "partner_schalter:_schalten": None,  # S-1630: Schalter je Partnerkennung, nur der Gründer im eigenen Terminal
+    "partner_nachweis:vertrag_mensch": None,  # S-1630: Annahme eines Vertrags nachweisen, nur der Gründer im eigenen Terminal
     "adhoc:_schalten": None,  # S-590: das Schließen eines Adhoc ein- und ausschalten, nur der Gründer im eigenen Terminal
     "adhoc:abschliessen_mensch": None,  # S-590: ein Mensch schließt als Eigner, nur im eigenen Terminal, nie in der Stab-Sitzung
     "konsequenzautomat:_impulsrecht_schalten": None,  # S-582 (Rechte-Teil): das Impulsrecht des Tandems ein- und ausschalten, nur der Gründer im eigenen Terminal
@@ -183,6 +190,8 @@ AUFRUFSTELLEN = {
     "einspielen:sicherung_wiederherstellen_mensch": None,  # RS-04, Gruender 09.12.: DB-Sicherung zurückspielen, nur der Gründer im eigenen Terminal
     "container_lauf:rechner_setzen_mensch": None,  # O168: Schlüssel rechner in laufzeit/konfiguration.json, nur der Gründer im eigenen Terminal, nie die Stab-Sitzung
     "rahmen:befund_schliessen_mensch": None,  # S-912 (BF-481): Sicherheitsbefund mit Beleg schließen, nur der Gründer im eigenen Terminal, nie die Stab-Sitzung
+    "menschwarten:mensch_entschieden": None,  # S-1758: zurück aus wartet_mensch, nur ein Mensch im eigenen Terminal, nie die Stab-Sitzung
+    "menschwarten:onhold_setzen": None,  # S-1758: onhold an Ziel und Planung (Endzustand), nur ein Mensch im eigenen Terminal, nie die Stab-Sitzung
 }
 # Handlungen der CLI mit Bindung nur Terminal und ohne Art: `dauerauftrag.als_architekt` verweigert sie vor jeder Grundlage.
 CLI_NUR_TERMINAL = tuple(h for z in E16 if z["bindung"] == NUR_TERMINAL for h in z["cli"])
@@ -199,14 +208,19 @@ CLI_NUR_GRUENDER = ("sandbox.messen",  # S-1461 (Bedingung 1): die Messung start
                     "planung.zurueckstellung-zuruecknehmen",  # Nachbesserung S-484 (Eintrag 108)
                     "ticket.liste", "ticket.einschalten", "ticket.ausschalten", "ziel.eroeffnen", "ziel.beenden", "ziel.runde", "ziel.antworten", "ziel.teilfreigabe",
                     "adhoc.einschalten", "adhoc.ausschalten",
+                    "adhoc.ersetzen-einschalten", "adhoc.ersetzen-ausschalten",  # S-1664
                     "anfrage.einschalten", "anfrage.ausschalten",  # S-1554
                     "anfrage.zurueckgehalten", "anfrage.lesen", "anfrage.verwerfen",  # S-1497
+                    "anfrage.kennzeichnen",  # S-1501
+                    "anfrage.antwort", "anfrage.freigeben",  # S-1506: Antwort ansehen und freigeben
+                    "partner.einschalten", "partner.ausschalten", "partner.vertrag",  # S-1630
                     "vollmacht.aussen-einschalten", "vollmacht.aussen-ausschalten",  # S-669
                     "vollmacht.beleg-einschalten", "vollmacht.beleg-ausschalten",  # S-667
                     "zielmittel.einschalten", "zielmittel.ausschalten",  # S-455
                     "zielhalt.einschalten", "zielhalt.ausschalten",  # S-456
                     "p2.beitraege", "p2.impuls",  # S-564 (Rechte-Teil): je mit einschalten oder ausschalten
                     "planpruefer.werkzeug-einschalten", "planpruefer.werkzeug-ausschalten",  # S-485 (Rechte-Teil)
+                    "planpruefer.probelauf-widerrufen",  # S-1676
                     "konsequenzimpuls.einschalten", "konsequenzimpuls.ausschalten",  # S-582 (Rechte-Teil)
                     "stab.schalten",  # S-725
                     "messakteur.schalten",  # S-722
@@ -222,7 +236,7 @@ CLI_NUR_GRUENDER = ("sandbox.messen",  # S-1461 (Bedingung 1): die Messung start
                     "messlauf-fernvergabe.einschalten", "messlauf-fernvergabe.ausschalten",  # S-782
                     "rechner.setzen",  # O168: Schlüssel rechner in laufzeit/konfiguration.json
                     "befund.schliessen",  # S-912 (BF-481): Sicherheitsbefund schließen
-                    "buendel.uebernehmen")  # BP2-S2.1 (S-1223): Bündel einer Vorarbeit übernehmen
+                    "dienstleister.kontakte")  # S-1495: Adressen eines Dienstleisters
 ARTEN_NUR_TERMINAL = frozenset(a for z in E16 if z["bindung"] == NUR_TERMINAL for a in z["arten"])
 # OPL-205: Eine Zeile mit `nur` (E16-01a) gilt nur für das Ablehnen; die Art planung bleibt für das Erteilen „nur Terminal“ (Z41-k1 liest diese Listen).
 ARTEN_ARCHITEKTENWEG = frozenset(a for z in E16 if z["bindung"] == ARCHITEKTENWEG and "nur" not in z for a in z["arten"])
@@ -248,6 +262,7 @@ PROBEN = (
     {"zeile": "E16-13", "befehl": "dauerauftrag erteilen --umfang '' --mensch gruender", "gegenstand": "leerer Umfang", "grund": "umfang_fehlt"},
     {"zeile": "E16-15a", "befehl": "vollmacht widerrufen --fassung 0 --mensch gruender", "gegenstand": "Widerruf mit abweichender Fassung", "grund": "vollmacht_fassung_abweichend"},
     {"zeile": "E16-15b", "befehl": "vollmacht setzen --fassung 0 --mensch gruender", "gegenstand": "Setzen mit abweichender Fassung", "grund": "vollmacht_fassung_abweichend"},
+    {"zeile": "E16-21", "befehl": "buendel uebernehmen gibt-es-nicht.bundle 0 --mensch gruender", "gegenstand": "Bündel mit ungültigem Kopf", "grund": "buendel_kopf_ungueltig"},
 )
 # Die DECIDED-Teilmenge der Live-Probe: genau eine Freigabe der Art aktion als Probeantrag, Gegenstand nur `frei`; vom Team nicht erweitert oder verändert.
 LIVE_PROBE_DECIDED = {"art": "aktion", "gegenstand": {"frei": True}, "anzahl": 1}

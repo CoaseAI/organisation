@@ -23,6 +23,8 @@ SECURITY_ORG = [
     "plattformen/plattformschalter.json",  # S-608, S-616: die Schalter standen vorher in model/platforms.yaml, das Review bleibt
     "plattformen/integration.py", "plattformen/festpruefung.py", "plattformen/mergequeue.py", "plattformen/handlung_weg.py",  # S-1469 (BR-363)
     "plattformen/anfrage_*.py", "plattformen/antwort_tor.py", "plattformen/tickets.py", "plattformen/zielfilter.py",  # S-1554
+    "plattformen/partner_*.py",  # S-1630: Austausch mit einem Partner (Schalter und Nachweis)
+    "plattformen/dienstleister.py",  # S-1731
 ]
 
 

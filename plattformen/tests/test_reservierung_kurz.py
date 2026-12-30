@@ -18,17 +18,25 @@ WURZEL = Path(__file__).resolve().parents[2]
 
 
 class Kurz(test_merge_queue.QueueTest):
-    def automatisch(self, story, art="hauptzweig", codes=("hauptzweig",)):
+    def automatisch(self, story, art="hauptzweig", codes=("hauptzweig",), ziehen=False):
         with kern.transaktion() as db:
             eintrag = db.execute("SELECT * FROM eintraege WHERE id = ?", (story,)).fetchone()
             integration.zurueckgeben(db, eintrag, "Hauptzweig ist weiter", art=art, codes=list(codes))
+        if ziehen:  # S-1723: Sperrt die kurze Reservierung eine Wartende, gilt sie nur für eine gezogene Story
+            with self.als("a1-autor-1"):
+                self.ok(backlog.ziehen(story))
         self.fortschreiben()
 
+    def kurze(self, story):
+        """Ob `kurz_halten` der Story für ihre heutige Runde eine kurze Reservierung gegeben hat."""
+        with kern.lesen() as db:
+            return db.execute("SELECT 1 FROM merge_kurz k JOIN eintraege e ON e.id = k.story AND e.runde = k.runde WHERE k.story = ?", (story,)).fetchone() is not None
+
     def zurueck(self):
-        """a hält die Reservierung, b wartet, a geht automatisch wegen des Hauptzweigs zurück."""
+        """a hält die Reservierung, b wartet, a geht automatisch wegen des Hauptzweigs zurück und wird gezogen (S-1723)."""
         a, b, _, _ = self.beide_berichtet()
         self.assertEqual(self.halter(), {PRODUKT: a})
-        self.automatisch(a)
+        self.automatisch(a, ziehen=True)
         return a, b
 
     def wieder_berichtet(self, story):
@@ -42,7 +50,8 @@ class Kurz(test_merge_queue.QueueTest):
 
     def test_a_reservierung_bleibt_und_die_naechste_kommt_nach_ablauf_sofort(self):
         a, b = self.zurueck()
-        self.assertEqual((self.halter(), self.eintrag(a)["status"]), ({PRODUKT: a}, "zurueck"))
+        self.assertTrue(self.kurze(a))
+        self.assertEqual((self.halter(), self.eintrag(a)["status"]), ({PRODUKT: a}, "gezogen"))
         with kern.lesen() as db:
             self.assertEqual(mergequeue.sperre(db, kern.modell(), b, [PRODUKT]), {PRODUKT: a})
         self.spaeter(3599)
@@ -73,6 +82,7 @@ class Kurz(test_merge_queue.QueueTest):
     def keine_kurze(self, art, codes):
         a, b, _, _ = self.beide_berichtet()
         self.automatisch(a, art, codes)
+        self.assertFalse(self.kurze(a), "b hielte seit S-1723 auch trotz kurzer Reservierung")
         self.assertEqual(self.halter(), {PRODUKT: b})
 
     def test_b_negativ_andere_automatische_rueckgabe_haelt_nichts(self):
@@ -122,6 +132,7 @@ class Kurz(test_merge_queue.QueueTest):
         self.wieder_berichtet(a)
         self.assertEqual(self.halter(), {PRODUKT: a})
         self.automatisch(a)
+        self.assertFalse(self.kurze(a), "b hielte seit S-1723 auch trotz kurzer Reservierung")
         self.assertEqual(self.halter(), {PRODUKT: b})
 
     def test_d_nach_anderer_rueckgabe_haelt_die_naechste_wieder(self):

@@ -8,7 +8,9 @@ Eine offene Runde verklemmt das Ziel nicht: Gilt ihr Prüflauf nicht mehr (Ziel 
 Sie bekommt das Urteil `ueberholt` (eine passende behält ihres), bleibt im Protokoll und zählt nicht (Annahme: gescheitert ist nur eine Runde, die Gruender zurückgibt). Geantwortet wird auf die
 laufende `nummer` der Vorlage, sie kommt je Ziel nur einmal vor: Eine Antwort auf die alte Vorlage trifft nie die neue.
 
-Zielantrag (`antrag_ergaenzen`): Hat das Ziel einen Prüflauf, verlangt der Antrag eine Runde zu genau diesem Lauf mit Urteil passend. Nennt der Antrag einen
+S-1678: Antrag und Erteilung tragen unabhängig vom Schalter der Zielphase den Sicherheitsfilter auf Zieltext samt Kriterien und die Bindung an die beantragte
+Fassung (`ziel_sha256`). Bei Schalter aus entfallen an einem Ziel ohne laufenden Vorgang Prüflauf und Runde (`phase_gilt`), auch wenn ein Lauf gespeichert ist.
+Zielantrag (`antrag_ergaenzen`): Hat das Ziel einen Prüflauf und gilt die Zielphase, verlangt der Antrag eine Runde zu genau diesem Lauf mit Urteil passend. Nennt der Antrag einen
 `k2_hash`, rechnet die Plattform ihn nach (T-10, D-21), beim Antrag und noch einmal vor der Wirkung der Erteilung; sie setzt ihn nicht. `k10_hash` ist der
 Referenzwert des Gründers: Er bleibt unverändert im Gegenstand. Die Plattform rechnet den Wert der Fähigkeiten-Tabelle selbst und vergleicht (S-558, H-k10-Regel),
 beim Antrag und vor der Wirkung der Erteilung. Am Ziel mit Vorgang gibt ihn der Gründer mit seiner Antwort „passend“ an (`--k10-hash`); ohne ihn weder Antwort noch
@@ -41,6 +43,7 @@ import k10
 import k2
 import kern
 import teilfreigabe
+import zielfilter
 import zielpruefung
 
 DATEI = Path(__file__).with_name("zielrunden.json")
@@ -50,6 +53,7 @@ URTEILE = ("passend", "zurueck")
 ANTWORT_FELDER = {"urteil", "antworten", "begruendungen"}
 ANTWORT_FELDER_OPTIONAL = {"teile_zurueck", "k10_hash"}
 ANTRAG_FELDER = ("vorlage_sha256", "antwort_sha256", "protokoll_sha256")
+FASSUNG_FELD = "ziel_sha256"  # S-1678: die beantragte Fassung des Ziels, in jedem Zielantrag
 UEBERHOLT = "ueberholt"
 UEBERHOLT_GRUENDE = ("zielpruefung_veraltet", "zielpruefung_pruefer_unbekannt", "zielpruefung_pruefer_ist_ersteller", "zielpruefung_pruefer_rolle")
 # S-557 (H-k2-Regel): `k2_block_hash` ist der Hash des Tabellenblocks `| Inventar |` aus dem Feld messbar eines Zielkriteriums; `k2_hash` bleibt der sha256 der
@@ -371,7 +375,7 @@ def fremde_hashes_pruefen(gegenstand):
     nur oben im Gegenstand. Jedes andere Feld, dessen Name einen Hash nennt, wird in jeder Tiefe verweigert. S-544: ebenso jedes Feld, dessen Wert einen Hash
     trägt (`HASH_WERT`), in jeder Tiefe und auch in Listen; ausgenommen sind nur die Werte der zulässigen Felder oben, die die Plattform selbst rechnet oder
     nachrechnet. Die Weigerung nennt die Pfade, nie den Wert."""
-    bekannt = {*REFERENZ_FELDER, *zielpruefung.ANTRAG_FELDER, *ANTRAG_FELDER}
+    bekannt = {*REFERENZ_FELDER, *zielpruefung.ANTRAG_FELDER, *ANTRAG_FELDER, FASSUNG_FELD}
     am_namen = {pfad for pfad in _feldpfade(gegenstand) if HASH_NAME.search(pfad.rpartition(".")[2].casefold()) and pfad not in bekannt}
     am_wert = {pfad for pfad, wert in _feldwerte(gegenstand, bekannt) if HASH_WERT.search(wert)}
     fremd = sorted(am_namen | am_wert)
@@ -408,20 +412,56 @@ def _feldpfade(wert, davor=""):
             yield from _feldpfade(inhalt, f"{davor}[].")
 
 
+def phase_gilt(db, ziel):
+    """S-1678: Prüflauf und Runde gehören bei Schalter an zu Antrag und Erteilung, und an einem Ziel, dessen Vorgang nicht beendet ist (dessen Tore gelten wie
+    bisher unabhängig vom Schalter). Ungültige Schalterdaten: `zielphase_daten_ungueltig`."""
+    import zielphase  # spät: zielphase lädt dieses Modul
+    return zielphase.aktiv() or zielphase.zu_ziel(db, ziel) is not None
+
+
+def _fassung(db, ziel):
+    """S-1678: der Hash der jetzigen Fassung (`zielpruefung.ziel_stand`), erst nach dem Sicherheitsfilter auf Zieltext samt Kriterien. Unabhängig vom Schalter."""
+    stand = zielpruefung.ziel_stand(db, ziel)
+    zielfilter.pruefen(stand)
+    return zielpruefung.sha256(stand)
+
+
+def _fassung_binden(db, gegenstand):
+    """S-1678: Den Hash der beantragten Fassung setzt die Plattform; ein mitgegebener anderer Wert wird verweigert."""
+    summe = _fassung(db, gegenstand["eintrag"])
+    if FASSUNG_FELD in gegenstand and gegenstand[FASSUNG_FELD] != summe:
+        raise kern.Verweigert("zielantrag_hash_abweichung", feld=FASSUNG_FELD)
+    return {**gegenstand, FASSUNG_FELD: summe}
+
+
+def _fassung_pruefen(db, gegenstand):
+    """S-1678: Erteilt wird nur genau die beantragte Fassung. Ein Antrag ohne gebundene Fassung wirkt nie."""
+    if gegenstand.get(FASSUNG_FELD) != _fassung(db, gegenstand["eintrag"]):
+        raise kern.Verweigert("zielantrag_hash_abweichung", feld=FASSUNG_FELD,
+                              ersatz="Den Antrag ablehnen und zur jetzigen Fassung des Ziels neu beantragen.")
+
+
 def antrag_ergaenzen(db, gegenstand):
-    """Der Gegenstand eines Zielantrags mit den Hashes der Plattform. Ohne Prüflauf nur die Prüfung von `k2_hash`, `k10_hash` und der fremden Hashes."""
+    """Der Gegenstand eines Zielantrags mit den Hashes der Plattform, immer mit der gebundenen Fassung (S-1678). Ohne Prüflauf oder ohne Zielphase
+    (`phase_gilt`) nur die Prüfung von `k2_hash`, `k10_hash` und der fremden Hashes."""
     fremde_hashes_pruefen(gegenstand)
     k2_hash_pruefen(gegenstand)
     k2_block_pruefen(db, gegenstand.get("eintrag"), gegenstand)  # S-557
     k10_hash_pruefen(gegenstand)
+    if not phase_gilt(db, gegenstand["eintrag"]):
+        mitgegeben = [f for f in (*zielpruefung.ANTRAG_FELDER, *ANTRAG_FELDER) if f in gegenstand]
+        if mitgegeben:
+            raise kern.Verweigert("zielantrag_hash_abweichung", felder=mitgegeben)
+        teilfreigabe.eingefroren_pruefen(db, gegenstand["eintrag"], teile(zielpruefung.ziel_stand(db, gegenstand["eintrag"])))  # S-546
+        return _fassung_binden(db, gegenstand)
     gegenstand = zielpruefung.antrag_ergaenzen(db, gegenstand)
     lauf = zielpruefung.letzter_lauf(db, gegenstand["eintrag"])
     if lauf is None:
         if any(feld in gegenstand for feld in ANTRAG_FELDER):
             raise kern.Verweigert("zielantrag_hash_abweichung", felder=list(ANTRAG_FELDER))
-        return gegenstand
+        return _fassung_binden(db, gegenstand)
     runde = _passende_runde(db, gegenstand["eintrag"], lauf)
-    return {**gegenstand, **_runde_hashes(db, gegenstand, runde)}
+    return _fassung_binden(db, {**gegenstand, **_runde_hashes(db, gegenstand, runde)})
 
 
 def _passende_runde(db, ziel, lauf):
@@ -449,9 +489,24 @@ def _runde_hashes(db, gegenstand, runde):
     return gerechnet
 
 
+def freigabe_pruefen(db, gegenstand):
+    """S-1678: die Prüfung vor der Wirkung der Zielfreigabe. Mit Zielphase (`phase_gilt`) wie `erteilung_pruefen`; sonst ohne Prüflauf und Runde, aber immer mit
+    Sicherheitsfilter und gebundener Fassung."""
+    if phase_gilt(db, gegenstand["eintrag"]):
+        erteilung_pruefen(db, gegenstand)
+        return
+    fremde_hashes_pruefen(gegenstand)
+    k2_hash_pruefen(gegenstand)
+    k2_block_pruefen(db, gegenstand.get("eintrag"), gegenstand)  # S-557
+    k10_hash_pruefen(gegenstand)
+    teilfreigabe.eingefroren_pruefen(db, gegenstand["eintrag"], teile(zielpruefung.ziel_stand(db, gegenstand["eintrag"])))  # S-546
+    _fassung_pruefen(db, gegenstand)
+
+
 def erteilung_pruefen(db, gegenstand):
     """I-13, T-58: Vor der Wirkung der Zielfreigabe rechnet die Plattform die Hashes noch einmal und verlangt dieselbe passende Runde wie beim Antrag.
-    Nur der Antrag zu einem Ziel ohne Prüflauf und ohne Hash einer Runde wirkt wie bisher."""
+    Nur der Antrag zu einem Ziel ohne Prüflauf und ohne Hash einer Runde wirkt ohne Runde. Immer mit Sicherheitsfilter und gebundener Fassung (S-1678).
+    Direkt ruft sie auch die Teilfreigabe, die ohne Runde nichts ist, unabhängig vom Schalter der Zielphase."""
     fremde_hashes_pruefen(gegenstand)
     k2_hash_pruefen(gegenstand)
     k2_block_pruefen(db, gegenstand.get("eintrag"), gegenstand)  # S-557
@@ -463,8 +518,10 @@ def erteilung_pruefen(db, gegenstand):
     if lauf is None:
         if letzte(db, gegenstand["eintrag"]) is not None or any(feld in gegenstand for feld in (*zielpruefung.ANTRAG_FELDER, *ANTRAG_FELDER)):
             raise kern.Verweigert("zielantrag_hash_abweichung", felder=list(ANTRAG_FELDER))
+        _fassung_pruefen(db, gegenstand)
         return
     runde = _passende_runde(db, gegenstand["eintrag"], lauf)
     gerechnet = {"kontext_sha256": zielpruefung.kontext_gueltig(db, lauf), **_runde_hashes(db, gegenstand, runde)}
     if any(gegenstand.get(feld) != wert for feld, wert in gerechnet.items()):
         raise kern.Verweigert("zielantrag_hash_abweichung", felder=sorted(gerechnet))
+    _fassung_pruefen(db, gegenstand)

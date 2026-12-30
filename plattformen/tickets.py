@@ -37,6 +37,7 @@ import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
+import detail
 import eskalation
 import fristuhr
 import handlung_weg
@@ -49,6 +50,9 @@ ABSCHNITTE = {"version", "hinweis", "fristen", "bearbeiter", "betriebsteam", "ei
 ANFRAGE_STATUS_ENDE = ("geschlossen", "archiviert")  # S-1494: so endet jede Kette der Anfragetickets
 # Bezug: die Kennung der Anfrage im Kanal, nie Text von außen und keine Adresse (kein @, kein Leerraum).
 ANFRAGE_BEZUG = re.compile(r"[A-Za-z0-9._#-]{1,80}")
+# S-1652: Produkt eines Anfragetickets, geschlossene Liste. `unklar` ist Vorgabe und Ergebnis jeder unbekannten Angabe.
+ANFRAGE_PRODUKTE = ("organisation", "a2a", "website", "mdoffice", "unklar")
+ANFRAGE_PRODUKT_UNKLAR = "unklar"
 VERSION = 1
 KLASSEN = ("standard", "normal", "groesser")  # aufsteigend; eine Klasse steigt, sie sinkt nie
 OFFEN = ("offen", "in_arbeit", "geloest")
@@ -922,8 +926,14 @@ def anfrage_lesen(db, kennung):
     return {**dict(zeile), "verlauf": verlauf}
 
 
-def anfrage_anlegen(db, kanal, bezug):
-    """Legt das Ticket zu einer Anfrage an, idempotent je (Kanal, Bezug). Verweigert `anfrage_schalter_aus`, `kanal_unbekannt` und `bezug_ungueltig`."""
+def anfrage_produkt(wert):
+    """S-1652: `wert`, wenn er in der geschlossenen Liste steht, sonst `unklar`."""
+    return wert if isinstance(wert, str) and wert in ANFRAGE_PRODUKTE else ANFRAGE_PRODUKT_UNKLAR
+
+
+def anfrage_anlegen(db, kanal, bezug, produkt=ANFRAGE_PRODUKT_UNKLAR, produkt_fest=False):
+    """Legt das Ticket zu einer Anfrage an, idempotent je (Kanal, Bezug). Verweigert `anfrage_schalter_aus`, `kanal_unbekannt` und `bezug_ungueltig`.
+    S-1652: `produkt` und `produkt_fest` gelten nur beim Anlegen, ein vorhandenes Ticket behält seine."""
     _anfrage_an(db)
     daten = laden()["anfrage"]
     if kanal not in daten["kanaele"]:
@@ -934,10 +944,25 @@ def anfrage_anlegen(db, kanal, bezug):
     if vorhanden:
         return vorhanden["id"]
     kennung, status, ts = kern.neue_id(db, "TK"), daten["kette"][0], kern.jetzt_iso()
-    db.execute("INSERT INTO anfrage_tickets (id, kanal, bezug, status, erstellt) VALUES (?, ?, ?, ?, ?)", (kennung, kanal, bezug, status, ts))
+    db.execute("INSERT INTO anfrage_tickets (id, kanal, bezug, status, erstellt, produkt, produkt_fest) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (kennung, kanal, bezug, status, ts, anfrage_produkt(produkt), int(bool(produkt_fest))))
     db.execute("INSERT INTO ticket_verlauf (ticket, nach, durch, von, text, ts) VALUES (?, ?, 'anfrage_anlegen', 'planung', ?, ?)", (kennung, status, kanal, ts))
     kern.nachweis("tickets.anfrage_anlegen", {"id": kennung, "kanal": kanal, "status": status}, db=db)  # ohne Bezug: die Kette trägt nichts von außen
     return kennung
+
+
+def anfrage_produkt_waehlen(db, kennung, wert):
+    """S-1652: Die Wahl der Triage. Liefert das Produkt, das danach am Ticket steht. Ein GitHub-Ticket und ein von der Plattform gesetzter Wert ändern sich nicht:
+    Jede andere Angabe als der gespeicherte Wert verweigert `anfrage_produkt_fest`, eine leere ist keine Angabe. Sonst gilt `anfrage_produkt(wert)`."""
+    ticket = anfrage_lesen(db, kennung)
+    wert = str(wert or "").strip()
+    if ticket["kanal"] == "github_issues" or ticket["produkt_fest"]:
+        if wert and wert != ticket["produkt"]:
+            raise kern.Verweigert("anfrage_produkt_fest", ticket=ticket["id"], produkt=ticket["produkt"])
+        return ticket["produkt"]
+    produkt = anfrage_produkt(wert)
+    db.execute("UPDATE anfrage_tickets SET produkt = ? WHERE id = ?", (produkt, ticket["id"]))
+    return produkt
 
 
 def anfrage_weiter(db, kennung, nach):
@@ -962,6 +987,9 @@ def anfrage_weiter(db, kennung, nach):
                "archiviert = CASE WHEN ? = 'archiviert' THEN ? ELSE archiviert END WHERE id = ?", (nach, nach, ts, nach, ts, ticket["id"]))
     db.execute("INSERT INTO ticket_verlauf (ticket, nach, durch, von, text, ts) VALUES (?, ?, 'anfrage_weiter', 'planung', '', ?)", (ticket["id"], nach, ts))
     kern.nachweis("tickets.anfrage_schritt", {"id": ticket["id"], "von": ticket["status"], "nach": nach}, db=db)
+    if nach == "triagiert":
+        import anfrage_vertraulich  # spät: anfrage_vertraulich lädt tickets erst beim Weitergeben
+        anfrage_vertraulich.nach_triage(db, ticket["id"])  # S-1501: bei der Klasse sicherheit beginnt der vertrauliche Weg
     return anfrage_lesen(db, ticket["id"])
 
 
@@ -1094,6 +1122,7 @@ def _werkzeug(recht, verb, kennung, *argumente):
 @kern.werkzeug("Ticket beginnen (P3.3): nur der Bearbeiter nach den Daten, an einem offenen Ticket. Ein Ticket aus der Erkennung (S-576) nur mit kosten in EUR "
                "bis zur Schwelle B (kosten_ungueltig, schwelle_b_fehlt, kosten_ueber_b). Verweigert ticket_recht_aus, solange der Gründer das Recht "
                "beginnen nicht eingeschaltet hat.")
+@detail.ohne_zitat
 def ticket_beginnen(ticket_id: str, kosten: str = ""):
     # S-576 Nachbesserung (Befund 1): Der Weg über das Werkzeug reicht die Kosten an `beginnen` durch (E2); ohne Angabe prüft `_kosten_pruefen` wie bisher.
     return _werkzeug("beginnen", lambda db, kennung, m: beginnen(db, kennung, m, kosten=kosten), ticket_id)
@@ -1101,18 +1130,21 @@ def ticket_beginnen(ticket_id: str, kosten: str = ""):
 
 @kern.werkzeug("Lösung eines begonnenen Tickets melden (P3.3): nur der Bearbeiter, mit dem Weg der Lösung, erst wenn die Change-Klasse sie zulässt. Geschlossen ist "
                "damit nichts. Verweigert ticket_recht_aus, solange das Recht loesen aus ist.")
+@detail.ohne_zitat
 def ticket_loesen(ticket_id: str, loesung: str):
     return _werkzeug("loesen", loesen, ticket_id, loesung)
 
 
 @kern.werkzeug("Ticket ablehnen mit Grund: der Bearbeiter an einem ungelösten, ein gehaltenes der, den die Plattform nennt, nach Runde 4 nur der E-PO (P3.12). "
                "Der Weg führt zurück in die Planung. Verweigert ticket_recht_aus, solange das Recht ablehnen aus ist.")
+@detail.ohne_zitat
 def ticket_ablehnen(ticket_id: str, grund: str):
     return _werkzeug("ablehnen", ablehnen, ticket_id, grund)
 
 
 @kern.werkzeug("Gelöstes Ticket wieder öffnen (P3.10): nur der T-PO des anfragenden Teams, mit dem konkret verfehlten Kriterium des Tickets und Text. Verweigert "
                "ticket_recht_aus, solange das Recht wieder_oeffnen aus ist.")
+@detail.ohne_zitat
 def ticket_wieder_oeffnen(ticket_id: str, kriterium: str, text: str):
     return _werkzeug("wieder_oeffnen", wieder_oeffnen, ticket_id, kriterium, text)
 
@@ -1125,6 +1157,7 @@ def ticket_schliessen(ticket_id: str):
 
 @kern.werkzeug("Ungelöstes Ticket beenden, dessen Lücke der neue Abgleich nicht mehr findet: wer schließen darf, mit Grund. Verweigert ticket_recht_aus, solange "
                "das Recht entfallen aus ist.")
+@detail.ohne_zitat
 def ticket_entfallen(ticket_id: str, grund: str):
     return _werkzeug("entfallen", entfallen, ticket_id, grund)
 

@@ -5,11 +5,9 @@ This file says what the first public version cannot do and where its protection 
 ## What is not included
 
 - The full record of the foundational decisions of the organisation. Only a short set of principle decisions is published.
-- A trial on a fresh computer has not been run yet.
+- A trial on a fresh Linux machine on 26 December 2026, with an earlier version of the package, ran through to the acceptance of the example goal. The Mac has not yet been tried on a fresh computer.
 - A trial pull request has not been run yet.
 - A Scorecard value of the published repository: it has not been measured. There is only a preliminary local value of 5.2 (scorecard v5.7.0, 24 December 2026, an older state of the repository, without network access).
-
-A trademark check is still pending and is to be completed before publication.
 
 ## The "human at the terminal" check
 

@@ -43,6 +43,7 @@ einen Messlauf an. Bei pytest sammelt die Plattform danach die neuen Testfälle 
 der Pflichtsuite gesammelt werden und laufen (`neu`, `neu_aufgenommen`, `neu_befund`). Aufnehmen heißt: Ab dem Merge der Story gehört ein solcher Fall zur
 Pflichtsuite und damit zum Prüflauf jeder späteren Story; zu registrieren ist nichts. Ein Befund ist ein Hinweis, kein Tor.
 """
+import collections
 import contextlib
 import fnmatch
 import functools
@@ -52,14 +53,17 @@ import os
 import re
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import bus
 import container_lauf
+import detail
 import entscheidungspflicht
 import fern_lauf
 import handlung_weg
@@ -97,6 +101,7 @@ NUR_GEGENMESSUNG, GEGEN_BEFUND = "nur_gegenmessung", "gegenmessung"
 # U13be (Festlegung 2): Antwort von `ausfuehren`, wenn die Gegenmessung auf einen Platz wartet (ein schwererer Lauf wartet, alle Plätze belegt); die Zeile
 # bleibt angefordert. Nie der Grund einer beendeten Zeile.
 GEGENMESSUNG_WARTET = "gegenmessung_wartet"
+WARTET_AUF_PLATZ = "wartet_auf_platz"  # S-1709: kein Messrechner frei und Main kann nicht sofort: bleibt angefordert, kein Ergebnis
 FERNVERGABE_AUS = "fernvergabe_aus"  # S-782: Rückmeldung nach dem Ausschalten
 MAC_REST_NICHT_HIER = "mac_rest_nur_auf_dem_mac"  # U13a (Umzug WSL): der Mac-Rest läuft nur unter macos (Gruender 10.12., Frage 1)
 # U13bb (F3, Eintrag 115) bis O170: Grund, mit dem ein Lauf der Partner unter linux und wsl lokal endete. O170: stillgelegt, kein Lauf endet mehr so; der
@@ -1385,6 +1390,16 @@ def _partner_linux(produkt):
     return LINUX_PARTNER if produkt == zustimmung.ORG_PRODUKT and kopplung() == LINUX_PARTNER else ()
 
 
+def pflicht_am_buendel(m, produkt):
+    """S-1728 (k1): die Suiten, die am abgenommenen Commit eines Bündels grün sein müssen: `vor_zustimmung`, im Produkt organisation immer auch org-linux und
+    org-linux-voll, auf jedem Rechner (fail-closed)."""
+    import zustimmung  # spät, wie in `ausfuehren`
+    suiten = list(prueflauf.vor_zustimmung(m).get(produkt) or [])
+    if produkt == zustimmung.ORG_PRODUKT:
+        suiten += [p for p in LINUX_PARTNER if p not in suiten]
+    return suiten
+
+
 def nach_einarbeiten(db, m, eintrag, staende):
     """S-471 (A-k23 Teil 3, T-92): Die Plattform hat den Hauptzweig eingearbeitet (`integration.einarbeiten`) und misst neu: je Produkt mit Pflicht-Suiten
     (`vor_zustimmung`) jede Suite voll am Merge-Commit, in derselben Transaktion. Angefordert für den T-PO des Teams, er nimmt ab; der Umsetzer hat nichts zu
@@ -1628,48 +1643,49 @@ def bericht_nach_vollmessung(story):
     abgleich = eingriff.vor_bericht(story, baeume)  # S-506 (H-6): wie in `bericht_abgeben`
     import einspielsperre  # spät, wie eingriff
     sperre_vorab = einspielsperre.vor_bericht(story, baeume)  # S-719 (E7-h): wie in `bericht_abgeben`, git außerhalb der Transaktion
-    with kern.transaktion() as db:
-        merk = vormerkung(db, story)
-        if merk is None or offen_an(db, story):
-            return None
-        eintrag = _eintrag(db, story)
-        plan, auswahl = _vormerkung_plan(merk)
-        lage = vollmessung_stand(db, plan)
-        if not _vormerkung_passt(merk, eintrag):
-            grund = VERWORFEN_CLAIM
-        elif kaputt or any(ist.get(produkt) != commit for produkt, commit, _, _ in plan):
-            grund = VERWORFEN_COMMIT
-        elif zu_messen != {(produkt, commit) for produkt, commit, _, _ in plan}:
-            grund = VERWORFEN_COMMIT  # ein Arbeitsbaum mit Pflicht-Suiten, den der Plan nicht kennt: Sein Commit wäre ungemessen berichtet
-        elif merk["schritt"] and json.loads(merk["schritt"])["stand"] != ist:
-            grund = VERWORFEN_COMMIT  # S-445 (H2): Gebunden wird nur, wenn der festgehaltene Stand exakt der der Abgabe ist, auch ohne Pflicht-Suiten
-        elif bericht_rot(lage, plan, auswahl):  # S-824
-            grund = VERWORFEN_ROT
-        elif lage["fehlt"]:
-            grund = VERWORFEN_OHNE_ERGEBNIS
-        else:
-            grund = ""
-        if grund:
-            vormerkung_loeschen(db, story, grund)
-            return {"verworfen": grund}
-        kennung, jetzt = kern.neue_id(db, "R"), kern.jetzt_iso()
-        db.execute("INSERT INTO berichte VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                   (kennung, story, eintrag["runde"], merk["agent"], merk["instanz"], merk["fence"], merk["zusammenfassung"], merk["belege"], 1, jetzt))
-        db.execute("UPDATE eintraege SET status = 'in_arbeit', bericht_fertig = 1, geaendert = ? WHERE id = ?", (jetzt, story))
-        weckregeln.bremse_loesen(db, story)  # S-461: der angenommene Bericht erlaubt das Wecken wieder
-        integration.festhalten(db, eintrag, kennung, baeume)
-        if merk["schritt"]:  # S-445: Bindung an die neue R-n mit den Daten der Abgabe; eine Vormerkung aus dem Bestand trägt keine und bekommt keine
-            import backlog  # spät: `backlog` importiert dieses Modul
-            backlog.schritt_binden(db, eintrag, "T-UT", merk["agent"], kennung, json.loads(merk["schritt"]))
-        mergequeue.einreihen(db, story, eintrag["runde"])
-        mergequeue.fortschreiben(db, m)
-        db.execute("DELETE FROM bericht_vormerkungen WHERE story = ?", (story,))
-        eingriff.festhalten(db, story, eintrag["runde"], kennung, abgleich, akteur="takt")
-        einspielsperre.festhalten(db, story, sperre_vorab)  # S-719
-        kern.nachweis("backlog.bericht_abgeben", {"id": story, "bericht": kennung, "fertig": True, "agent": merk["agent"], "vollmessung": lage["gruen"],
-                                                  **({"entscheidung": merk["entscheidung"]} if merk["entscheidung"] else {}),
-                                                  "stand": {b["produkt"]: b["commit"] for b in baeume if b["commit"]}}, akteur="takt", db=db)
-        spur.uebergang(db, story, eintrag["status"], "in_arbeit", "bericht_abgeben")  # RS-12 (S-736): einziges Ereignis von gezogen/in_arbeit nach in_arbeit
+    with kern.modell_einmal(m):  # S-1789: auch das Verwerfen nach Rot liest das Modell nicht in der Transaktion
+        with kern.transaktion() as db:
+            merk = vormerkung(db, story)
+            if merk is None or offen_an(db, story):
+                return None
+            eintrag = _eintrag(db, story)
+            plan, auswahl = _vormerkung_plan(merk)
+            lage = vollmessung_stand(db, plan)
+            if not _vormerkung_passt(merk, eintrag):
+                grund = VERWORFEN_CLAIM
+            elif kaputt or any(ist.get(produkt) != commit for produkt, commit, _, _ in plan):
+                grund = VERWORFEN_COMMIT
+            elif zu_messen != {(produkt, commit) for produkt, commit, _, _ in plan}:
+                grund = VERWORFEN_COMMIT  # ein Arbeitsbaum mit Pflicht-Suiten, den der Plan nicht kennt: Sein Commit wäre ungemessen berichtet
+            elif merk["schritt"] and json.loads(merk["schritt"])["stand"] != ist:
+                grund = VERWORFEN_COMMIT  # S-445 (H2): Gebunden wird nur, wenn der festgehaltene Stand exakt der der Abgabe ist, auch ohne Pflicht-Suiten
+            elif bericht_rot(lage, plan, auswahl):  # S-824
+                grund = VERWORFEN_ROT
+            elif lage["fehlt"]:
+                grund = VERWORFEN_OHNE_ERGEBNIS
+            else:
+                grund = ""
+            if grund:
+                vormerkung_loeschen(db, story, grund)
+                return {"verworfen": grund}
+            kennung, jetzt = kern.neue_id(db, "R"), kern.jetzt_iso()
+            db.execute("INSERT INTO berichte VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (kennung, story, eintrag["runde"], merk["agent"], merk["instanz"], merk["fence"], merk["zusammenfassung"], merk["belege"], 1, jetzt))
+            db.execute("UPDATE eintraege SET status = 'in_arbeit', bericht_fertig = 1, geaendert = ? WHERE id = ?", (jetzt, story))
+            weckregeln.bremse_loesen(db, story)  # S-461: der angenommene Bericht erlaubt das Wecken wieder
+            integration.festhalten(db, eintrag, kennung, baeume)
+            if merk["schritt"]:  # S-445: Bindung an die neue R-n mit den Daten der Abgabe; eine Vormerkung aus dem Bestand trägt keine und bekommt keine
+                import backlog  # spät: `backlog` importiert dieses Modul
+                backlog.schritt_binden(db, eintrag, "T-UT", merk["agent"], kennung, json.loads(merk["schritt"]))
+            mergequeue.einreihen(db, story, eintrag["runde"])
+            mergequeue.fortschreiben(db, m)
+            db.execute("DELETE FROM bericht_vormerkungen WHERE story = ?", (story,))
+            eingriff.festhalten(db, story, eintrag["runde"], kennung, abgleich, akteur="takt")
+            einspielsperre.festhalten(db, story, sperre_vorab)  # S-719
+            kern.nachweis("backlog.bericht_abgeben", {"id": story, "bericht": kennung, "fertig": True, "agent": merk["agent"], "vollmessung": lage["gruen"],
+                                                      **({"entscheidung": merk["entscheidung"]} if merk["entscheidung"] else {}),
+                                                      "stand": {b["produkt"]: b["commit"] for b in baeume if b["commit"]}}, akteur="takt", db=db)
+            spur.uebergang(db, story, eintrag["status"], "in_arbeit", "bericht_abgeben")  # RS-12 (S-736): einziges Ereignis von gezogen/in_arbeit nach in_arbeit
     return {"bericht": kennung}
 
 
@@ -1743,6 +1759,7 @@ def bericht_nach_vollmessung(story):
     "Nur mit Schalter geruest_pflicht (ausgeliefert aus): In einem Produkt aus dem Gerüst verweigert der normale Weg einen Kopf, der den Stand von geruest/ "
     "nicht enthält, mit zweig_ohne_geruest (erst einarbeiten_anfordern mit quelle geruest, dann erneut), geruest_nicht_abgeglichen (Gruender holt den Stand: "
     "./firma produkt abgleichen) oder geruest_unbestimmt; der Vergleichsweg bleibt frei.")
+@detail.ohne_zitat
 def messlauf_anfordern(story: str, pruefung: str = "", auswahl: list = None, vergleich: str = "", commit: str = "", wunsch_rechner: str = "", frist_s: int = 0):
     m = kern.modell()
     wer = kern.ich(m)
@@ -2033,22 +2050,115 @@ def slots(konfig=None):
     return max(1, os.cpu_count() or 1)
 
 
-def freie_slots(db, konfig=None):
-    """Slots minus die Messläufe, die in dieser Datenbank laufen oder dieser Prozess schon belegt hat (Vereinigung: `LAUFEND` wird vor dem
-    Thread-Start gesetzt, die Zeile erst in `ausfuehren` auf 'laeuft')."""
-    laeuft = {z[0] for z in db.execute("SELECT id FROM messlaeufe WHERE zustand = 'laeuft'")}
+def _main_laeufe(db, ohne=()):
+    """S-1709: die Messläufe, die einen Platz auf Main belegen: in dieser Datenbank `laeuft` oder von diesem Prozess schon belegt (`LAUFEND` wird vor dem
+    Thread-Start gesetzt, die Zeile erst in `ausfuehren` auf 'laeuft', BF-109), ohne die Läufe auf einem Messrechner; der zählt dessen Plätze (`laeufe`)."""
+    laeuft = {z["id"]: z["rechner"] for z in db.execute("SELECT id, rechner FROM messlaeufe WHERE zustand = 'laeuft'")}
+    fern = {k for k, rechner in laeuft.items() if rechner not in (None, "", container_lauf.RECHNER)}
     with LAUFEND_SCHLOSS:
-        laeuft |= set(LAUFEND)
-    return max(0, slots(konfig) - len(laeuft))
+        eigene = set(LAUFEND)
+    return (set(laeuft) | eigene) - fern - set(ohne)
+
+
+def freie_slots(db, konfig=None):
+    """Freie Plätze auf Main: Slots minus `_main_laeufe`. S-1709: Ein Lauf auf einem Messrechner belegt keinen davon."""
+    return max(0, slots(konfig) - len(_main_laeufe(db)))
+
+
+# --- S-1714 (D-8044): Vorrang der Hauptzweig-Halterin ------------------------
+# An jeder Wartestelle zuerst: Platzvergabe (`naechste`), Sperre `main_schwer`, Kern-Budget. Nur die Reihenfolge ändert sich; Budget, Reserve, Spurregeln,
+# Slots und laufende Läufe bleiben. Zustimmungsläufe stehen im Takt weiter vor den Messläufen.
+
+
+def _kopf(db, eintrag, produkt):
+    """Der aktuelle Commit der Story im Produkt: mit fertigem Bericht der berichtete (auch der Merge-Commit der Schlussmessung), davor der Kopf des
+    Arbeitsbaums. None, wenn er nicht sicher zu lesen ist."""
+    if eintrag["bericht_fertig"]:
+        return mergequeue._berichtet(db, eintrag["id"], eintrag["runde"]).get(produkt)
+    return {b["produkt"]: b.get("commit") for b in prueflauf.koepfe(eintrag["id"])}.get(produkt)
+
+
+def vorrang(db, zeile, m):
+    """Hat der Messlauf `zeile` den Vorrang der Halterin? Nur ein voller Pflichtlauf (samt Partnern aus `_partner_lage`) am aktuellen Kopf der Story in der
+    Runde, in der ihre Reservierung für dieses Produkt gilt; je Produkt gibt es höchstens eine. Teilmessung, Vergleich und alter Commit nie. Im Zweifel False.
+    Liest nur."""
+    try:
+        if not _voll_lauf(zeile) or not mergequeue.haelt_hauptzweig(db, zeile["story"], zeile["runde"], zeile["produkt"]):
+            return False
+        eintrag = _eintrag(db, zeile["story"])
+        if eintrag["runde"] != zeile["runde"]:
+            return False
+        if zeile["pruefung"] not in _messpruefungen(eintrag, "", m).get(zeile["produkt"], []) \
+                and zeile["pruefung"] not in dict(_partner_lage(db, zeile["produkt"], zeile["commit_hash"])):
+            return False
+        return zeile["commit_hash"] == _kopf(db, eintrag, zeile["produkt"])
+    except (kern.Verweigert, OSError, sqlite3.Error):
+        return False
+
+
+def vorrang_jetzt(zeile, m):
+    """`vorrang` in eigener Verbindung, für die Arbeiter des Takts während des Wartens."""
+    with kern.lesen() as db:
+        return vorrang(db, zeile, m)
+
+
+def vorrang_prueflauf(story):
+    """Für den Takt: Hält die Story in ihrer Runde gerade einen Hauptzweig? Dann hat auch ihr Prüflauf im Kern-Budget den Vorrang. Im Zweifel False. Liest nur."""
+    try:
+        with kern.lesen() as db:
+            runde = _eintrag(db, story)["runde"]
+            produkte = [z["produkt"] for z in db.execute("SELECT produkt FROM merge_reservierungen WHERE story = ? AND runde = ?", (story, runde))]
+            return any(mergequeue.haelt_hauptzweig(db, story, runde, produkt) for produkt in produkte)
+    except (kern.Verweigert, OSError, sqlite3.Error):
+        return False
 
 
 def naechste(db, anzahl):
-    """Für den Takt (abgekoppelt): die ältesten `anzahl` Anforderungen. Liest nur. S-1312: Bei eingeschalteter Verteilung (`verteilung_ein`) stehen volle
-    Prüfungen vor Teilmessungen, damit sie die Plätze der Messrechner zuerst bekommen; innerhalb jeder Art bleibt die Reihenfolge der Anforderung."""
-    if anzahl < 1:
-        return []
+    """Für den Takt: die Anforderungen, die jetzt starten sollen, bei `anzahl` freien Plätzen auf Main. Liest nur (`kernbudget.sofort` belegt nichts).
+    S-1312: Bei eingeschalteter Verteilung (`verteilung_ein`) stehen volle Prüfungen vor Teilmessungen, damit sie die Plätze der Messrechner zuerst
+    bekommen; innerhalb jeder Art bleibt die Reihenfolge der Anforderung. Ohne Fernvergabe: die ältesten `anzahl`.
+    S-1709 (OPL-511), mit Fernvergabe: Ein fernfähiger Lauf (`fern_faehig`) nimmt zuerst einen freien Platz eines Messrechners, auch wenn auf Main keiner
+    frei ist. Gibt es dort keinen, weil jeder nutzbare Rechner voll ist, nimmt er einen Platz auf Main nur, wenn Main ihn sofort rechnen kann, sonst bleibt
+    er angefordert. Ist kein Rechner nutzbar (keiner eingetragen, gesperrt, eben abgewiesen) und keiner voll, gilt er wie jeder andere Lauf: nach Alter auf
+    Main, damit er nicht verhungert.
+    S-1714: Die vollen Pflichtläufe einer Hauptzweig-Halterin (`vorrang`) stehen davor, auch vor `kernbudget.sofort`; die anderen behalten ihre Reihenfolge."""
     rang = "(auswahl != '' OR vergleich != ''), " if verteilung_ein() else ""
-    return [dict(z) for z in db.execute(f"SELECT * FROM messlaeufe WHERE zustand = 'angefordert' ORDER BY {rang}rowid LIMIT ?", (anzahl,))]
+    abfrage = f"SELECT * FROM messlaeufe WHERE zustand = 'angefordert' ORDER BY {rang}rowid"
+    fern = fernvergabe_aktiv()
+    if not fern and anzahl <= 0:
+        return []
+    m = kern.modell()
+    zeilen = [dict(z) for z in db.execute(abfrage)]
+    vorne = {z["id"] for z in zeilen if vorrang(db, z, m)}
+    zeilen.sort(key=lambda z: z["id"] not in vorne)  # stabil: Halterinnen zuerst, sonst wie bisher
+    if not fern:
+        return zeilen[:anzahl]
+    fern_frei, voll = _fern_plaetze(db, m)
+    if anzahl < 1 and fern_frei < 1:
+        return []
+    with LAUFEND_SCHLOSS:
+        eigene = set(LAUFEND)
+    with ZUSAGE_SCHLOSS:
+        zugesagt = list(ZUGESAGT.values())
+    liste = []
+    for zeile in zeilen:
+        if anzahl < 1 and fern_frei < 1:
+            break
+        if zeile["id"] in eigene:
+            continue
+        faehig = fern_faehig(db, m, zeile)
+        if faehig and fern_frei > 0:
+            fern_frei -= 1
+        elif anzahl < 1:
+            continue
+        else:
+            prozesse = _prozesse(m, zeile)
+            if faehig and voll and not kernbudget.sofort(prozesse, zeile["angefordert"], zugesagt, vorrang=zeile["id"] in vorne):
+                continue
+            anzahl -= 1
+            zugesagt.append(prozesse)
+        liste.append(zeile)
+    return liste
 
 
 # --- S-1312 (F-304, OPL-209 bis 211): Verteilung der schweren Prüfläufe -------
@@ -2063,6 +2173,8 @@ VOLL_VORRANG = "vorrang_volle_pruefung"
 RELEASE_PFLICHT = "gegenmessung_release_pflicht"
 MAIN_WARTET = "main_schwerlauf_wartet"
 MAIN_SCHWER_SCHLOSS = threading.Lock()
+VORRANG_SCHLOSS = threading.Lock()
+VORRANG_WARTEN = set()  # S-1714: Läufe von Halterinnen, die auf die Sperre warten; solange einer da ist, nimmt sie kein anderer
 
 
 def verteilung_ein():
@@ -2133,19 +2245,64 @@ def release_gegenmessung_nachholen(db, story, staende):
     return offen
 
 
+def release_gegenmessung_am_commit(db, staende):
+    """S-1741: die Gegenmessung (S-1312) an den Commits `staende` {produkt: commit} eines Bündels, gleich an welcher Story gemessen wurde. Liest nur: fordert
+    nichts an und wertet keine Ziehung aus (eine beendete, noch nicht ausgewertete gilt als offen). Liefert [{story, messlauf, gegen, stand}]; leer heißt
+    nichts offen. Offen ist je Prüfung und Auswahl ein Fernlauf, der grün war oder dessen Ziehung (auch rot) offen, abweichend oder ohne Gegenmessung ist,
+    ohne gleiche Gegenmessung und ohne eigenen grünen Lauf ohne Ziehung; einen roten Fernlauf klärt nur ein späterer Lauf;
+    die Gegenmessung einer offenen oder abweichenden Ziehung belegt nichts."""
+    if not verteilung_ein():
+        return []
+    offen = []
+    for produkt, commit in sorted(staende.items()):
+        zeilen = db.execute(
+            "SELECT l.id, l.story, l.pruefung, l.auswahl, l.zustand, l.ursprung, p.ergebnis AS fern_ergebnis, p.stand AS stand, p.gegen AS gegen "
+            "FROM messlaeufe l LEFT JOIN messlauf_stichproben p ON p.messlauf = l.id WHERE l.produkt = ? AND l.commit_hash = ? AND l.vergleich = '' "
+            "ORDER BY l.rowid", (produkt, commit)).fetchall()
+        ungeklaert = {z["gegen"] for z in zeilen if z["stand"] in ("offen", "abweichend")}
+        belegt = {(z["pruefung"], z["auswahl"]): nr for nr, z in enumerate(zeilen)  # je Schlüssel die Stelle des jüngsten Belegs
+                  if z["zustand"] == "gruen" and not z["ursprung"] and z["stand"] in (None, "gleich") and z["id"] not in ungeklaert}
+        fern = {(z["pruefung"], z["auswahl"], z["fern_ergebnis"] == "gruen"): (nr, z) for nr, z in enumerate(zeilen) if z["fern_ergebnis"] == "gruen"
+                or z["stand"] in ("offen", "abweichend", "ohne_gegenmessung")}
+        offen += [{"story": z["story"], "messlauf": z["id"], "gegen": z["gegen"], "stand": z["stand"]} for (*schluessel, gruen), (nr, z) in fern.items()
+                  if tuple(schluessel) not in belegt or (not gruen and belegt[tuple(schluessel)] < nr)]
+    return offen
+
+
+def _main_nehmen(kennung, halterin):
+    """S-1714: Die Sperre ohne Warten nehmen. Wartet eine Halterin, nimmt sie nur eine Halterin. Prüfen, Anmelden und Nehmen in einem Schritt."""
+    with VORRANG_SCHLOSS:
+        (VORRANG_WARTEN.add if halterin else VORRANG_WARTEN.discard)(kennung)
+        if VORRANG_WARTEN and not halterin:
+            return False
+        if not MAIN_SCHWER_SCHLOSS.acquire(blocking=False):
+            return False
+        VORRANG_WARTEN.discard(kennung)
+        return True
+
+
 @contextlib.contextmanager
 def main_schwer(kennung, zeile):
     """Regel 3: hält, solange eine volle Prüfung auf Main läuft. Eine zweite wartet; STOP beendet das Warten wie im Lauf selbst (`ausfuehren` setzt die
-    Anforderung zurück). Teilmessungen und ausgeschaltete Verteilung: ohne Sperre."""
+    Anforderung zurück). Teilmessungen und ausgeschaltete Verteilung: ohne Sperre. S-1714: Wartet die Halterin (`vorrang`, während des Wartens neu
+    bestimmt), bekommt sie die Sperre als nächste; der laufende Lauf bleibt."""
     if not _voll_lauf(zeile) or not verteilung_ein():
         yield
         return
-    if not MAIN_SCHWER_SCHLOSS.acquire(blocking=False):
-        with kern.transaktion() as db:
-            kern.nachweis(VERTEILUNG, {"id": kennung, "story": zeile["story"], "grund": MAIN_WARTET}, akteur="takt", db=db)
-        while not MAIN_SCHWER_SCHLOSS.acquire(timeout=WARTEN_TAKT_S):
-            if kern.stop_aktiv():
-                raise kern.Verweigert("stop")
+    m = kern.modell()
+    try:
+        if not _main_nehmen(kennung, vorrang_jetzt(zeile, m)):
+            with kern.transaktion() as db:
+                kern.nachweis(VERTEILUNG, {"id": kennung, "story": zeile["story"], "grund": MAIN_WARTET}, akteur="takt", db=db)
+            while True:
+                if kern.stop_aktiv():
+                    raise kern.Verweigert("stop")
+                time.sleep(WARTEN_TAKT_S)
+                if _main_nehmen(kennung, vorrang_jetzt(zeile, m)):
+                    break
+    finally:
+        with VORRANG_SCHLOSS:
+            VORRANG_WARTEN.discard(kennung)
     try:
         yield
     finally:
@@ -2154,6 +2311,42 @@ def main_schwer(kennung, zeile):
 
 LAUFEND_SCHLOSS = threading.Lock()
 LAUFEND = set()  # Messläufe, die dieser Prozess gerade ausführt; `abgebrochene_schliessen` lässt sie in Ruhe
+
+
+GESPERRT_PAUSE_S = 5
+
+
+def datenbank_gesperrt(fehler):
+    """S-1788: Nur eine Sperre (SQLITE_BUSY, SQLITE_LOCKED). `OperationalError` meldet auch anderes; der Klassenname allein reicht nicht."""
+    if not isinstance(fehler, sqlite3.OperationalError):
+        return False
+    code = getattr(fehler, "sqlite_errorcode", None)
+    if code is not None:
+        return code & 0xFF in (5, 6)
+    return str(fehler).startswith(("database is locked", "database table is locked"))
+
+
+@contextlib.contextmanager
+def transaktion_wartend(kennung):
+    """S-1788: wie `kern.transaktion`, wartet aber bei gesperrter Datenbank, bis die Transaktion beginnen kann. Wiederholt wird nur das Beginnen, nie der Block:
+    So steht ein Ergebnis genau einmal am Lauf."""
+    while True:
+        transaktion = kern.transaktion()
+        try:
+            db = transaktion.__enter__()
+            break
+        except sqlite3.OperationalError as fehler:
+            if not datenbank_gesperrt(fehler):
+                raise
+            print(f"{kern.jetzt_iso()} messlauf {kennung}: Datenbank gesperrt, wartet", file=sys.stderr, flush=True)
+            threading.Event().wait(GESPERRT_PAUSE_S)  # Event statt time.sleep: Tests ersetzen time.sleep
+    try:
+        yield db
+    except BaseException:
+        if not transaktion.__exit__(*sys.exc_info()):
+            raise
+    else:
+        transaktion.__exit__(None, None, None)
 
 
 def arbeiter_beginnt(kennung):
@@ -2252,9 +2445,21 @@ def _beenden(db, zeile, ergebnis, grund, ausgabe="", befund=None, dauer_ms=0, nu
                                     "angefordert": zeile["angefordert"], "beendet": beendet, "dauer_ms": dauer_ms, "ausgabe_sha256": _sha(ausgabe), **zahlen,
                                     **auswahl, **({"junit_sha256": befund["junit"]["sha256"]} if "sha256" in (befund.get("junit") or {}) else {}),
                                     "nachricht": nachricht}, akteur="takt", db=db)
-    if ergebnis == "rot":
-        mergequeue.fortschreiben(db, kern.modell())  # S-705: ein roter Pflicht-Messlauf am Kopf beendet die Reservierung, bevor ein neuer Commit kommt
     return beendet
+
+
+def _queue_nach_rot(kennung, story, m):
+    """S-705: Ein roter Pflicht-Messlauf am Kopf beendet die Reservierung, bevor ein neuer Commit kommt. S-1789: nach der Transaktion des Laufs, denn die
+    Rechnung ruft git. Das Ergebnis des Laufs steht dann schon; scheitert das Fortschreiben, holt es der nächste Durchgang des Takts nach."""
+    try:
+        if mergequeue.fortschreiben_ohne_sperre(story, m):
+            return
+        grund = "story_geaendert"
+    except kern.Verweigert as fehler:
+        grund = fehler.grund
+    except (OSError, subprocess.SubprocessError, sqlite3.OperationalError) as fehler:
+        grund = type(fehler).__name__
+    print(f"{kern.jetzt_iso()} messlauf {kennung}: Merge-Queue nicht fortgeschrieben ({grund}), der Takt holt es nach", file=sys.stderr, flush=True)
 
 
 def _dauer_abgebrochen(zeile, m):
@@ -2270,10 +2475,31 @@ def _dauer_abgebrochen(zeile, m):
     return max(1, min(verstrichen_ms, limit_ms))
 
 
+def _definition_vom_commit(zeile, m):
+    """S-1733: für einen Lauf, den die Plattform abbricht: die Prüfsumme der Definition, die der gemessene Commit führt, sonst "" (unlesbar, Zeitablauf; der
+    Konsequenzautomat zählt dann). git und YAML-Leser hängen bis zu ihren Zeitlimits: nie in einer Schreibtransaktion rufen. Der Abbruch scheitert daran nie."""
+    if zeile["auswahl"] or zeile["vergleich"]:  # belegen im Automaten nichts
+        return ""
+    try:
+        return prueflauf.definition_sha(prueflauf.pruefungen(modell_des_commits(zeile["produkt"], zeile["commit_hash"], m)).get(zeile["pruefung"]))
+    except Exception:
+        return ""
+
+
+def _definition_festhalten(db, kennung, definition):
+    db.execute("UPDATE messlaeufe SET definition = ? WHERE id = ? AND zustand IN ('angefordert', 'laeuft')", (definition, kennung))
+
+
 def abgebrochene_schliessen(m=None):
     """Für den Takt, unter seiner Sperre: Ein Messlauf in `laeuft` stammt dann aus einem abgebrochenen Takt und endet als `fehler`/`lauf_abgebrochen`, mit
     der Dauer aus `_dauer_abgebrochen` (seit der blinden Prüfung zu 0.16.4)."""
     m = m or kern.modell()
+    with LAUFEND_SCHLOSS:
+        eigene = set(LAUFEND)
+    with kern.lesen() as db:  # S-1733: die Definitionen vor der Schreibtransaktion
+        verwaist = [dict(z) for z in db.execute("SELECT * FROM messlaeufe WHERE zustand = 'laeuft' ORDER BY rowid")
+                    if z["id"] not in eigene and not _ist_fern(db, z["id"])]
+    definitionen = {z["id"]: _definition_vom_commit(z, m) for z in verwaist}
     with kern.transaktion() as db:
         with LAUFEND_SCHLOSS:
             eigene = set(LAUFEND)  # S-225: Läufe dieses Prozesses (abgekoppelte Arbeiter) sind nicht abgebrochen
@@ -2283,6 +2509,7 @@ def abgebrochene_schliessen(m=None):
             if _ist_fern(db, zeile["id"]):  # S-743: ohne diesen Prozess hört niemand mehr den Herzschlag; die Anforderung läuft neu
                 grund = fern_lauf.WEG
                 _neu_auf_main(db, zeile)
+            _definition_festhalten(db, zeile["id"], definitionen.get(zeile["id"], ""))
             _beenden(db, zeile, "fehler", grund, dauer_ms=_dauer_abgebrochen(zeile, m))
     for story in sorted({z["story"] for z in offen}):  # S-652: eine Vollmessung ohne Ergebnis hält keinen vorgemerkten Bericht fest
         bericht_nach_vollmessung(story)
@@ -2292,9 +2519,13 @@ def abgebrochene_schliessen(m=None):
 def aufgeben(kennung):
     """Für den Takt: Konnte er eine Anforderung MAX_VERSUCHE-mal nicht ausführen, endet sie als `fehler`/`lauf_ohne_wirkung`. Sonst hielte die älteste jede
     spätere an."""
+    with kern.lesen() as db:
+        vorab = db.execute("SELECT * FROM messlaeufe WHERE id = ? AND zustand = 'angefordert'", (kennung,)).fetchone()
+    definition = "" if vorab is None else _definition_vom_commit(vorab, kern.modell())  # S-1733: vor der Schreibtransaktion
     with kern.transaktion() as db:
         zeile = db.execute("SELECT * FROM messlaeufe WHERE id = ? AND zustand = 'angefordert'", (kennung,)).fetchone()
         if zeile is not None:
+            _definition_festhalten(db, kennung, definition)
             _beenden(db, dict(zeile), "fehler", "lauf_ohne_wirkung")
     if zeile is not None:
         bericht_nach_vollmessung(zeile["story"])  # S-652, wie in `abgebrochene_schliessen`
@@ -2335,10 +2566,16 @@ def abbruch_pruefen(kennung, zeile):
         return _story_verworfen(db, zeile)
 
 
+def nachgewartet_festhalten(kennung, gewartet_ms):
+    """S-1718: Wartezeit auf Plätze mitten im Lauf, zur Wartezeit vor dem Start; nur solange die Zeile `laeuft`."""
+    with transaktion_wartend(kennung) as db:
+        db.execute("UPDATE messlaeufe SET gewartet_ms = gewartet_ms + ? WHERE id = ? AND zustand = 'laeuft'", (int(gewartet_ms), kennung))
+
+
 def gestartet_festhalten(kennung, gewartet_ms, gestartet=None):
     """S-740: Der Lauf hat sein Kern-Budget und beginnt jetzt. `gestartet` und `gewartet_ms` werden nur gesetzt, solange die Zeile `laeuft` (nach einer Ablösung
     oder einem Abschluss bleiben sie leer). False, wenn nichts gesetzt wurde: Der Lauf startet dann nicht."""
-    with kern.transaktion() as db:
+    with transaktion_wartend(kennung) as db:
         return db.execute("UPDATE messlaeufe SET gestartet = ?, gewartet_ms = ? WHERE id = ? AND zustand = 'laeuft'",
                           (gestartet or kern.jetzt_iso(), int(gewartet_ms), kennung)).rowcount == 1
 
@@ -2387,14 +2624,79 @@ def _referenzort_dateien(m):
 _RAN_SUMME = re.compile(r"Ran (\d+) tests? in ")
 
 
-def junit_gegen_summe(junit, ausgabe):
+# S-1669: Abbrüche außerhalb eines Tests. Die aus setUp/tearDown zählt unittest nicht in `Ran N` mit. Beim Modulimport (und bei `load_tests`) läuft ein Ersatztest,
+# der in N zählt; er ist kein gelaufener Test, sondern ein Abbruch.
+_ABBRUCH_NAME = re.compile(r"(?:setUp|tearDown)(?:Class|Module) \([^()\s]+\)")
+_IMPORT_NAME = re.compile(r"unittest\.loader\.(?:_FailedTest|LoadTestsFailure)\.[^()\s]+")
+_IMPORT_ZEILE = re.compile(r"^ERROR: (?P<modul>[^()\s]+) \(unittest\.loader\.(?P<klasse>_FailedTest|LoadTestsFailure)(?:\.(?P=modul))?\)[ \t\r]*$", re.MULTILINE)
+_ABBRUCH_ZEILE = re.compile(rf"^(?:(ERROR): ({_ABBRUCH_NAME.pattern})|(?:übersprungen|uebersprungen): ({_ABBRUCH_NAME.pattern}):.*)$", re.MULTILINE)
+_NAMENSTEIL = re.compile(r"^== zusammengef(?:ü|ue)hrt aus den JUnit-Berichten$", re.MULTILINE)
+_ENDE_SUMME = re.compile(r"^(?:OK|FAILED)(?: \(([^)\n]*)\))?[ \t\r]*$", re.MULTILINE)
+
+
+def _abbrueche_ausgabe(ausgabe):
+    """{(art, name): Zahl} der Abbrüche, die die Ausgabe nennt. Gibt es den Namensteil der Plattform (verteilter Lauf, Messrechner), gilt nur er: Davor stehen die
+    Ausgaben der Prozesse noch einmal."""
+    teil = _NAMENSTEIL.split(ausgabe)[-1]
+    genannt = collections.Counter(("error", t[2]) if t[1] else ("skipped", t[3]) for t in _ABBRUCH_ZEILE.finditer(teil))
+    genannt.update(("error", f"unittest.loader.{t['klasse']}.{t['modul']}") for t in _IMPORT_ZEILE.finditer(teil))
+    return genannt
+
+
+def _abbrueche_junit(daten):
+    """{(art, name): Zahl} der testcases der JUnit, die ein Abbruch sind; art 'ok' ohne error und skipped. Der Name ist die Kennung: im Feld `id`
+    (serieller Sammler des Containers) oder von `parallel_suite.junit_zusammenfuehren` am letzten Punkt in classname und name geteilt."""
+    gefunden = collections.Counter()
+    if not daten:
+        return gefunden
+    for fall in ET.fromstring(daten).iter("testcase"):
+        geteilt = re.sub(r" \[Lauf \d+\]$", "", ".".join(t for t in (fall.get("classname"), fall.get("name")) if t))
+        name = next((n for n in (fall.get("id") or "", geteilt) if _ABBRUCH_NAME.fullmatch(n) or _IMPORT_NAME.fullmatch(n)), None)
+        if name:
+            gefunden[(next((kind.tag for kind in fall), "ok"), name)] += 1
+    return gefunden
+
+
+def _junit_traegt_rot(junit, daten):
+    """Trägt die XML einen Abbruch, failure oder error, auch wenn `zaehlung.junit_zahlen` ihr keine Zahlen gibt (etwa `junit_doppelt`)? Eine unlesbare wird hier
+    nicht gelesen."""
+    if not daten or junit.get("grund") == "junit_unlesbar":
+        return False
+    return bool(_abbrueche_junit(daten)) or any(teil.tag in ("failure", "error") for teil in ET.fromstring(daten).iter())
+
+
+def junit_gegen_summe(junit, ausgabe, daten=b"", gruen=False, voll=None):
     """S-929 (h): Nennt die Ausgabe eine Summe `Ran N tests in` (unittest, die letzte gilt) und weicht die Zahl der testcases der JUnit davon ab, ist das Ergebnis
     `{"grund": "junit_abweichung"}`: Der Lauf endet als `fehler`, ist kein Urteil über den Commit und wird nie gezählt. Ohne Summe (pytest) oder ohne Zahlen bleibt
-    `junit` wie es ist."""
+    `junit` wie es ist.
+    S-1669: `daten` ist die XML zu den Zahlen. Ein Abbruch in setUpClass, setUpModule, tearDownClass oder tearDownModule steht als testcase mehr darin, der
+    Ersatztest eines Importabbruchs zählt in N. Dann müssen die testcases ohne die Abbrüche aus setUp/tearDown genau N sein, alle Abbrüche nach Art und Name
+    genau die der Ausgabe und errors, failures und skipped genau die der Summe. Die Zahlen nennen dann auch `abbrueche` (alle, auch die Importabbrüche):
+    gelaufen sind tests minus abbrueche. `gruen`: Eine grüne Rückmeldung mit failure, error oder Abbruch in der JUnit zählt nie, auch
+    nicht ohne Zahlen. `voll`: die ungekürzte Ausgabe eines roten lokalen Laufs; `ausgabe` ist nur ihr Ende, daraus fehlen bei vielen Namen die ersten Abbrüche.
+    Die Summe steht immer in `ausgabe`."""
+    abweichung = {"grund": "junit_abweichung"}
+    if gruen and isinstance(junit, dict) and (junit.get("fehler") or junit.get("fehlschlaege") or _junit_traegt_rot(junit, daten)):
+        return abweichung
     if not isinstance(junit, dict) or "tests" not in junit or not isinstance(ausgabe, str):
         return junit
-    summen = _RAN_SUMME.findall(ausgabe)
-    return {"grund": "junit_abweichung"} if summen and int(summen[-1]) != junit["tests"] else junit
+    in_junit = _abbrueche_junit(daten)
+    summen = list(_RAN_SUMME.finditer(ausgabe))
+    if not summen:
+        return junit
+    n = int(summen[-1].group(1))
+    genannt = _abbrueche_ausgabe(ausgabe if gruen else voll or ausgabe)
+    if not in_junit and not genannt:
+        return junit if junit["tests"] == n else abweichung
+    ende = _ENDE_SUMME.search(ausgabe, summen[-1].end())
+    zusaetzlich = sum(zahl for (_, name), zahl in in_junit.items() if not _IMPORT_NAME.fullmatch(name))  # nur sie stehen neben N
+    if ende is None or in_junit != genannt or junit["tests"] - zusaetzlich != n:
+        return abweichung
+    zahlen = dict(t.split("=", 1) for t in (ende.group(1) or "").split(", ") if "=" in t)
+    for art, feld in (("errors", "fehler"), ("failures", "fehlschlaege"), ("skipped", "uebersprungen")):
+        if zahlen.get(art, "0") != str(junit.get(feld)):
+            return abweichung
+    return {**junit, "abbrueche": sum(in_junit.values())}
 
 
 def befehl_im_container(platforms, definition, teil, rechner=None):
@@ -2418,6 +2720,14 @@ def teil_befund(teil, lauf):
     if teil["umsetzung"]:
         befund.update({"neu_in_umsetzung": len(teil["umsetzung"]), "neu_in_umsetzung_dateien": teil["umsetzung"]})
     return {**lauf, "befund": befund}
+
+
+def uebersprungen_belegt(res):
+    """S-1728: {uebersprungen: 0} für den Befund eines grünen Container- oder Fernlaufs, sonst {}. Belegt ist es nur, wenn die geprüfte Meldung 0 nennt und die
+    Ausgabe eine Summe mit `OK` ohne Klammer trägt: Der Messausführer meldet 0 auch, wenn er keine Summe findet."""
+    zahl = res.get("uebersprungen")
+    belegt = res.get("ergebnis") == "gruen" and type(zahl) is int and zahl == 0 and not prueflauf.unittest_summe(res.get("ausgabe") or "")
+    return {"uebersprungen": 0} if belegt else {}
 
 
 def container_messen(kennung, zeile, definition, modell):
@@ -2447,6 +2757,8 @@ def container_messen(kennung, zeile, definition, modell):
     befund = {"uebersprungene": res["uebersprungene"]} if res.get("uebersprungene") else {}
     if res.get("prozesse") is not None and not grund:  # S-789 k4: die Meldung des Laufs nennt die genutzte Prozesszahl
         befund["prozesse"] = res["prozesse"]
+    if not grund:
+        befund.update(uebersprungen_belegt(res))
     gewartet =(res.get("rueckmeldung") or {}).get("gewartet_ms")
     gewartet = gewartet if isinstance(gewartet, int) and not grund else 0
     return {**ergebnis, "dauer_ms": int((time.monotonic() - beginn) * 1000) - gewartet, "befund": befund,
@@ -2492,6 +2804,7 @@ def fern_messen(kennung, zeile, definition, modell, rechner, adresse, schluessel
     for schluessel in ("uebersprungene", "uebersprungene_gruende"):  # S-912 (k2): Testnamen und Skip-Gründe einer Abweisung bleiben am Lauf
         if res.get(schluessel):
             befund[schluessel] = res[schluessel]
+    befund.update(uebersprungen_belegt(res))
     # S-888: die echte JUnit-XML des Messrechners geht mit zurück; `ausfuehren` nimmt sie wie bei einem lokalen Lauf (ohne sie bleibt es bei der Ersatzdatei)
     return {**{k: res[k] for k in ("ergebnis", "grund", "ausgabe", "image_digest")}, "dauer_ms": int((time.monotonic() - beginn) * 1000), "befund": befund,
             **({"junit": res["junit"]} if res.get("junit") else {})}
@@ -2553,6 +2866,107 @@ def nachweis_am_rechner(modell, eintrag, runner=subprocess.run, abbruch=None, **
     return None if stand["einrichtung"] == "gruen" else "einrichtung_rot"
 
 
+# --- S-1709 (OPL-511): Ein Lauf, der nur auf Main wartet, hält keinen Messrechner leer ----------------------------------------------------------------
+# Zustand nur in diesem Prozess (Takt und seine Arbeiter), wie `WARTEND`. Nach einem Neustart ist er leer; das kostet höchstens einen erneuten Versuch.
+ABGEWIESEN_PAUSE_S = 60  # so lange gilt ein Rechner nach einem roten Nachweis in der Auswahl als nicht frei; die Vergabe selbst fragt ihn wie bisher
+ABGEWIESEN = {}  # Rechner → UHR, bis zu der er nicht als frei zählt
+ENTSCHIEDEN = set()  # laufende Messläufe, deren Ort feststeht: Sie beanspruchen keinen Platz eines Messrechners mehr
+NICHT_FERN = set()  # nach dem Modell ihres Commits doch nicht fernfähig
+GEWICHEN = set()  # einmal zurückgestellt: Sie weichen keinem schwereren Lauf mehr, sonst könnten sie verhungern
+ZUSAGE_SCHLOSS = threading.Lock()
+ZUGESAGT = {}  # fernfähige Läufe auf dem Weg nach Main, die ihr Kern-Budget noch nicht halten: Messlauf → Prozesse
+
+
+def _prozesse(m, zeile):
+    definition = prueflauf.pruefungen(m).get(zeile["pruefung"]) or {}
+    wert = definition.get("prozesse")
+    return wert if _ganz(wert, 1, 1024) else 1
+
+
+def fern_faehig(db, m, zeile):
+    """Kann diese Anforderung auf einen Messrechner gehen? Für die Auswahl im Takt, nach dem laufenden Modell; `ausfuehren` prüft genau (Modell des
+    Commits, Mac-Liste der Teilmessung). Im Zweifel nein: Dann gilt sie wie bisher als Lauf auf Main."""
+    import zustimmung  # spät, wie in `modell_des_commits`
+    if (not fernvergabe_aktiv() or zeile["id"] in NICHT_FERN or zeile.get("vergleich") or zeile["produkt"] != zustimmung.ORG_PRODUKT
+            or zeile["pruefung"] in (MAC_REST, *LINUX_PARTNER) or MAC_REST not in prueflauf.pruefungen(m)
+            or (zeile["angefordert_von"] == "takt" and not im_etappenlauf(db, zeile["id"])) or zwecke(db, zeile["id"]) or _ist_gegenmessung(db, zeile["id"])):
+        return False
+    definition = prueflauf.pruefungen(m).get(zeile["pruefung"])
+    unittest_lauf = prueflauf.unittest_teile(definition) is not None
+    if not (unittest_lauf or (_auswahl_lesen(zeile) and prueflauf.ist_pytest(definition))):
+        return False
+    wunsch = wunsch_stand(db, zeile["id"])
+    if wunsch and wunsch["ort"] in ("Main", "Container"):
+        return False
+    # wie `pacht_vergeben`: nach einem Fernlauf ohne Ergebnis an diesem Commit nur noch Main
+    return db.execute("SELECT 1 FROM messlaeufe WHERE produkt = ? AND commit_hash = ? AND pruefung = ? AND zustand = 'fehler' AND rechner NOT IN ('', ?) "
+                      "AND id != ?", (zeile["produkt"], zeile["commit_hash"], zeile["pruefung"], container_lauf.RECHNER, zeile["id"])).fetchone() is None
+
+
+def _fern_offen(db, m):
+    """Belegte Läufe dieses Prozesses, die noch einen Messrechner bekommen können, ihn aber noch nicht haben (BF-109 für die Plätze der Messrechner)."""
+    with LAUFEND_SCHLOSS:
+        eigene = set(LAUFEND)
+    offen = set()
+    for kennung in eigene - ENTSCHIEDEN:
+        zeile = db.execute("SELECT * FROM messlaeufe WHERE id = ?", (kennung,)).fetchone()
+        if (zeile and zeile["zustand"] in OFFEN and zeile["rechner"] in (None, "", container_lauf.RECHNER) and fern_faehig(db, m, dict(zeile))):
+            offen.add(kennung)
+    return offen
+
+
+def _fern_plaetze(db, m):
+    """(freie Plätze aller nutzbaren Messrechner, ob mindestens einer voll ist). Nutzbar: nicht gesperrt und nicht eben abgewiesen."""
+    rechner = [e for e in fern_rechner(m) if not gesperrt(db, e["kennung"]) and ABGEWIESEN.get(e["kennung"], 0) <= UHR()]
+    frei = sum(max(0, laeufe_je_rechner(e) - db.execute("SELECT COUNT(*) FROM messlaeufe WHERE zustand = 'laeuft' AND rechner = ?",
+                                                          (e["kennung"],)).fetchone()[0]) for e in rechner)
+    return max(0, frei - len(_fern_offen(db, m))), bool(_voll(db, rechner))
+
+
+def _main_sofort(kennung, zeile, prozesse, zusagen=False):
+    """S-1709: Kann Main diesen Lauf sofort rechnen: freier Platz, freies Kern-Budget und, für eine volle Prüfung bei eingeschalteter Verteilung, keine
+    andere volle Prüfung auf Main? `zusagen`: dann gilt das Budget für ihn als vergeben, bis er es hält."""
+    with kern.lesen() as db:
+        if len(_main_laeufe(db, ohne={kennung} | _fern_offen(db, kern.modell()))) >= slots():
+            return False
+    if _voll_lauf(zeile) and verteilung_ein() and MAIN_SCHWER_SCHLOSS.locked():
+        return False
+    with ZUSAGE_SCHLOSS:
+        darf = kernbudget.sofort(prozesse, zeile["angefordert"], [n for k, n in ZUGESAGT.items() if k != kennung],
+                                 vorrang=vorrang_jetzt(zeile, kern.modell()))
+        if darf and zusagen:
+            ZUGESAGT[kennung] = prozesse
+    return darf
+
+
+def _zusage_ende(kennung):
+    with ZUSAGE_SCHLOSS:
+        ZUGESAGT.pop(kennung, None)
+
+
+def _main_ort(kennung, zeile, prozesse):
+    """S-1709 (k2): Ein fernfähiger Lauf ohne Messrechner. True: Er geht jetzt nach Main. False: Er bleibt angefordert. Main, wenn Main ihn sofort rechnet;
+    auch dann, wenn ein Platz auf Main frei und kein Messrechner voll ist (keiner nutzbar: Er reiht sich wie bisher in das Kern-Budget ein)."""
+    if _main_sofort(kennung, zeile, prozesse, zusagen=True):
+        return True
+    m = kern.modell()
+    with kern.lesen() as db:
+        if len(_main_laeufe(db, ohne={kennung} | _fern_offen(db, m))) >= slots():
+            return False
+        return not _voll(db, [e for e in fern_rechner(m) if not gesperrt(db, e["kennung"])])
+
+
+def _zuruecksetzen(kennung, zeile):
+    """S-1709 (k2): wie nach STOP wieder `angefordert`, mit derselben Anforderungszeit und damit demselben Platz in der Reihenfolge."""
+    GEWICHEN.add(kennung)
+    with transaktion_wartend(kennung) as db:
+        db.execute("UPDATE messlaeufe SET zustand = 'angefordert', begonnen = NULL, gestartet = NULL, gewartet_ms = 0, rechner = ?, image_digest = '', architektur = ? "
+                   "WHERE id = ? AND zustand = 'laeuft' AND begonnen = ?",
+                   (container_lauf.RECHNER, container_lauf.RECHNER_ARCHITEKTUR, kennung, zeile["begonnen"]))
+    return {"id": kennung, "story": zeile["story"], "pruefung": zeile["pruefung"], "commit": zeile["commit_hash"], "zustand": "angefordert",
+            "grund": WARTET_AUF_PLATZ, "dauer_ms": 0}
+
+
 def pacht_vergeben(m, kennung, zeile, pruefen=None, ausser="", gezogen=""):
     """Vergibt der laufenden Anforderung `kennung` einen freien Rechner und liefert dessen Eintrag, sonst None (dann misst Main). Nicht an einen Rechner,
     der schon eine Pacht hält, und gar nicht, wenn an diesem Commit schon ein Fernlauf dieser Prüfung ohne Ergebnis blieb. `begonnen` steht in `zeile`.
@@ -2590,6 +3004,7 @@ def pacht_vergeben(m, kennung, zeile, pruefen=None, ausser="", gezogen=""):
                     kern.nachweis(PACHT_ABGEWIESEN, {"id": kennung, "story": zeile["story"], "rechner": eintrag["kennung"], "grund": grund}, akteur="takt", db=db)
             if grund == "stop":  # wie im Fernlauf: `ausfuehren` setzt die Anforderung zurück
                 raise kern.Verweigert("stop")
+            ABGEWIESEN[eintrag["kennung"]] = UHR() + ABGEWIESEN_PAUSE_S  # S-1709: nur für die Auswahl im Takt
             continue
         return eintrag
     return None
@@ -2658,7 +3073,7 @@ def pacht_mit_warten(m, kennung, zeile, pruefen=None, ausser="", gezogen="", lag
     modell = m
     try:
         while True:
-            if _schwerer_wartet(kennung, dauer):
+            if kennung not in GEWICHEN and _schwerer_wartet(kennung, dauer):
                 if lage is not None:
                     with kern.lesen() as db:
                         lage["wartet"] = any(not gesperrt(db, e["kennung"]) for e in rechner)
@@ -2677,6 +3092,8 @@ def pacht_mit_warten(m, kennung, zeile, pruefen=None, ausser="", gezogen="", lag
                 return None
             if kern.stop_aktiv():
                 raise kern.Verweigert("stop")
+            if zeile.get("main_sofort") and not zeile["main_sofort"]():
+                return None  # S-1709: Nicht hier warten; `ausfuehren` stellt den Lauf zurück, er belegt dann keinen Platz
             with WARTEN_SCHLOSS:
                 WARTEND[kennung] = dauer
             plattformen = {**(modell.get("platforms") or {}), "messrechner": voll}
@@ -3025,6 +3442,14 @@ def _ist_fern(db, kennung):
     return zeile is not None and zeile["rechner"] not in (None, "", container_lauf.RECHNER)
 
 
+def _wieder_anfordern(kennung):
+    """Die laufende Anforderung geht zurück auf `angefordert` (STOP, S-1788: gesperrte Datenbank). S-740: auch `gestartet` und die Wartezeit sind leer;
+    S-743: die Pacht ist damit zu Ende."""
+    with transaktion_wartend(kennung) as db:
+        db.execute("UPDATE messlaeufe SET zustand = 'angefordert', begonnen = NULL, gestartet = NULL, gewartet_ms = 0, rechner = ?, image_digest = '', architektur = ? "
+                   "WHERE id = ? AND zustand = 'laeuft'", (container_lauf.RECHNER, container_lauf.RECHNER_ARCHITEKTUR, kennung))
+
+
 @kern.antwortet
 def ausfuehren(kennung):
     """Takt-Schritt `messlauf`: eine Anforderung auf genau ihrem Commit in der Sandbox des Prüflaufs (`prueflauf.commit_pruefen`), mit ihrer Auswahl, wenn sie
@@ -3058,8 +3483,9 @@ def ausfuehren(kennung):
         zeile["begonnen"] = kern.jetzt_iso()  # für `_dauer_abgebrochen`
         db.execute("UPDATE messlaeufe SET zustand = 'laeuft', begonnen = ?, rechner = ?, architektur = ?, gestartet = NULL, gewartet_ms = 0 WHERE id = ?",
                    (zeile["begonnen"], container_lauf.RECHNER, container_lauf.RECHNER_ARCHITEKTUR, kennung))
-    definition, umfeld, pacht, gegen_wartet = None, "", None, False
+    definition, umfeld, pacht, gegen_wartet, zurueck = None, "", None, False, False
     with kern.lesen() as db:
+        faehig = fern_faehig(db, m, zeile)  # S-1709: nach dem laufenden Modell, wie in der Auswahl des Takts
         mit_junit = bool(zwecke(db, kennung))
         gegenmessung = fernvergabe_aktiv() and _ist_gegenmessung(db, kennung)  # S-748; S-782: aus heißt ein gewöhnlicher Lauf
         gezogen = _gezogen_zu(db, kennung) if gegenmessung else None  # U13bc: Lauf und Rechner des Erstmessenden
@@ -3070,7 +3496,9 @@ def ausfuehren(kennung):
     naht_vorher = prueflauf.naht_stand()
     try:
         prueflauf.ABBRUCH.pruefen = lambda: abbruch_pruefen(kennung, zeile)  # S-702 (d); RS-03: auch Story verworfen
-        prueflauf.ABBRUCH.beginn = lambda gewartet_ms, gestartet=None: gestartet_festhalten(kennung, gewartet_ms, gestartet)  # S-740
+        prueflauf.ABBRUCH.beginn = lambda gewartet_ms, gestartet=None: (_zusage_ende(kennung),  # S-1709: er hält sein Kern-Budget
+                                                                        gestartet_festhalten(kennung, gewartet_ms, gestartet))[1]  # S-740
+        prueflauf.ABBRUCH.nachgewartet = lambda gewartet_ms: nachgewartet_festhalten(kennung, gewartet_ms)  # S-1718
         auswahl = _auswahl_lesen(zeile)  # Patch 0.16.3, Teil 2: nur bei einer Teilmessung; `commit_pruefen` prüft sie noch einmal
         try:  # Z-38 A-k24 Teil 4: die Prüfungen des gemessenen Commits
             eigenes, unlesbar = modell_des_commits(zeile["produkt"], zeile["commit_hash"], m), ""
@@ -3116,7 +3544,14 @@ def ausfuehren(kennung):
             if gegenmessung:  # S-748: wie der Fernlauf im Container, hier auf Main, auch bei ausgeschaltetem Schalter
                 im_container = tauglich
             vergleich_unmoeglich = zeile["vergleich"] == "container" and not im_container  # nie ein stiller Main-Lauf unter dem Namen Container
+            if faehig and not tauglich:  # S-1709: die Auswahl soll ihn nicht weiter für einen Messrechner halten
+                NICHT_FERN.add(kennung)
+            prozesse = 1 if im_container else _prozesse(eigenes, zeile)
             if tauglich and not zeile["vergleich"] and not gegenmessung:  # S-743: dieselbe Art Lauf wie im Container darf auf einen entfernten Rechner
+                with kern.lesen() as db_w:
+                    ohne_wunsch = wunsch_stand(db_w, kennung) is None
+                if faehig and ohne_wunsch:  # S-1709: ein Wunsch behält seine Frist und seinen Rückfall (S-1072)
+                    zeile["main_sofort"] = lambda: _main_sofort(kennung, zeile, prozesse)
                 pacht = wunsch_pacht(m, kennung, zeile)  # OPL-250 (S-1072): erst der Wunsch mit Frist, ohne Wunsch wie bisher `pacht_mit_warten`
                 with kern.lesen() as db_w:
                     wunsch_jetzt = wunsch_stand(db_w, kennung)
@@ -3130,15 +3565,25 @@ def ausfuehren(kennung):
                     pacht = pacht_mit_warten(m, kennung, zeile, ausser=gezogen["rechner"], gezogen=gezogen["messlauf"], lage=lage)
                 gegen_wartet = not pacht and bool(lage.get("wartet"))  # U13be (Festlegung 2): nur das Warten verhinderte die Pacht
                 gegen_ohne_rechner = not pacht and not gegen_wartet
-            anderswo = bool(pacht) or vergleich_unmoeglich or im_container or gegen_ohne_rechner or gegen_wartet  # nicht der lokale Lauf
+            # S-1709 (k2): ohne Messrechner nach Main nur, wenn Main ihn sofort rechnen kann; sonst bleibt er angefordert und belegt keinen Platz
+            if not pacht and faehig and not gegenmessung and fernvergabe_aktiv():
+                with kern.lesen() as db_w:
+                    wunsch_jetzt = wunsch_stand(db_w, kennung)
+                zurueck = wunsch_jetzt is None and not _main_ort(kennung, zeile, prozesse)
+                im_container = im_container and not zurueck
+            ENTSCHIEDEN.add(kennung)
+            anderswo = bool(pacht) or vergleich_unmoeglich or im_container or gegen_ohne_rechner or gegen_wartet or zurueck  # nicht der lokale Lauf
             image = image_stand(m, vergleich="container" if gegenmessung else zeile["vergleich"]) if im_container else ""
             if pacht:
                 image = f"{_pin(m, pacht.get('architektur') or '')}:{container_lauf.ausfuehrer_sha256()}"
             umfeld = _umfeld(definition, image)
             # S-1312 Regel 3: auf Main sind nur der lokale Lauf und der Container; Fernläufe und Läufe ohne Ergebnis warten nie
             auf_main = not pacht and (im_container or not anderswo)
-            with main_schwer(kennung, zeile) if auf_main else contextlib.nullcontext(), kernbudget.rang(zeile["angefordert"]):  # S-642: Wartende starten in der Reihenfolge ihrer Anforderung
-                if pacht:
+            auf_main = auf_main and not zurueck
+            with main_schwer(kennung, zeile) if auf_main else contextlib.nullcontext(), kernbudget.rang(zeile["angefordert"], lambda: vorrang_jetzt(zeile, m)):  # S-642: Reihenfolge der Anforderung; S-1714: Halterin zuerst
+                if zurueck:  # S-1709: kein Lauf; `ausfuehren` setzt die Anforderung nach dem Block zurück
+                    lauf = {"ergebnis": "fehler", "grund": WARTET_AUF_PLATZ, "ausgabe": "", "dauer_ms": 0, "befund": {}}
+                elif pacht:
                     lauf = pacht_messen(kennung, zeile, definition, m, pacht)
                 elif gegen_ohne_rechner:
                     lauf = {"ergebnis": "fehler", "grund": GEGENMESSUNG_OHNE_RECHNER, "ausgabe": "", "dauer_ms": 0, "befund": {}}
@@ -3157,14 +3602,18 @@ def ausfuehren(kennung):
                 elif not anderswo:  # O170: auch org-linux und org-linux-voll, nativ in der Firma
                     lauf = prueflauf.commit_pruefen(zeile["pruefung"], zeile["produkt"], zeile["commit_hash"], eigenes, **({"auswahl": auswahl} if auswahl else {}),
                                                     **({"neue_faelle": True} if neue else {}), **({"junit": True} if mit_junit or voll_junit or ut_junit else {}))
-            if voll_junit or ut_junit:  # ändert Ergebnis und Grund nie; ohne gültige und abgelegte XML steht keine am Lauf
-                junit = junit_gegen_summe(zaehlung.junit_zahlen(lauf.get("junit") or b""), lauf.get("ausgabe"))
+            if (voll_junit or ut_junit) and not zurueck:  # ändert Ergebnis und Grund nie; ohne gültige und abgelegte XML steht keine am Lauf
+                junit = junit_gegen_summe(zaehlung.junit_zahlen(lauf.get("junit") or b""), lauf.get("ausgabe"), lauf.get("junit"), lauf["ergebnis"] == "gruen",
+                                          lauf.get("ausgabe_voll"))
                 if junit.get("grund") == "junit_abweichung" and (lauf["ergebnis"] == "gruen" or lauf["grund"] == "exit 1"):  # S-929 (h): nie gezählt
                     lauf = {**lauf, "ergebnis": "fehler", "grund": "junit_abweichung"}
+                elif junit.get("grund") == "junit_unlesbar" and lauf["ergebnis"] == "gruen":  # S-1669: ob sie einen error trägt, ist nicht belegt
+                    lauf = {**lauf, "ergebnis": "fehler", "grund": "junit_unlesbar"}
                 elif "sha256" in junit and junit_ablegen(kennung, lauf["junit"]):
                     lauf = {**lauf, "befund": {**(lauf.get("befund") or {}), "junit": junit}}
             if mit_junit:  # S-535: Zahlen aus der JUnit-XML, nie aus einer Eingabe
-                junit = junit_gegen_summe(zaehlung.junit_zahlen(lauf.get("junit") or b""), lauf.get("ausgabe"))
+                junit = junit_gegen_summe(zaehlung.junit_zahlen(lauf.get("junit") or b""), lauf.get("ausgabe"), lauf.get("junit"), lauf["ergebnis"] == "gruen",
+                                          lauf.get("ausgabe_voll"))
                 if "sha256" in junit and not junit_ablegen(kennung, lauf["junit"]):  # S-532: ohne abgelegte Datei keine Zahlen, sie wären nicht nachprüfbar
                     junit = {"grund": "junit_nicht_abgelegt"}
                 lauf = {**lauf, "befund": {**(lauf.get("befund") or {}), "junit": junit}}
@@ -3177,24 +3626,32 @@ def ausfuehren(kennung):
                 if planung.befehl_felder(definition) != planung.befehl_felder(prueflauf.pruefungen(m).get(zeile["pruefung"])):  # S-531: nicht nur das Zeitlimit
                     lauf["befund"]["befehl_abweichend"] = True
     except kern.Verweigert:
-        with kern.transaktion() as db:
-            db.execute("UPDATE messlaeufe SET zustand = 'angefordert', begonnen = NULL, gestartet = NULL, gewartet_ms = 0, rechner = ?, image_digest = '', architektur = ? "
-                       "WHERE id = ? AND zustand = 'laeuft'",  # S-740: STOP leert auch `gestartet` und die Wartezeit; der Lauf beginnt nach `firma start` neu
-                       (container_lauf.RECHNER, container_lauf.RECHNER_ARCHITEKTUR, kennung))  # S-743: die Pacht ist damit zu Ende
+        _wieder_anfordern(kennung)
         raise
-    except BaseException:  # Ein Absturz der Plattform ist kein Urteil über den Commit: Infrastruktur, eine neue Anforderung ist erlaubt.
-        with kern.transaktion() as db:
+    except BaseException as fehler:  # Ein Absturz der Plattform ist kein Urteil über den Commit: Infrastruktur, eine neue Anforderung ist erlaubt.
+        if datenbank_gesperrt(fehler):  # S-1788: eine Sperre kostet Wartezeit, keine Messung
+            _wieder_anfordern(kennung)
+            raise
+        definition_commit = _definition_vom_commit(zeile, m)  # S-1733: vor der Schreibtransaktion
+        with transaktion_wartend(kennung) as db:
             if db.execute("SELECT 1 FROM messlaeufe WHERE id = ? AND zustand = 'laeuft'", (kennung,)).fetchone():
                 if _ist_fern(db, kennung):  # S-743: auch ein Absturz unter der Pacht hält die Anforderung nicht fest
                     _neu_auf_main(db, zeile)
+                _definition_festhalten(db, kennung, definition_commit)
                 _beenden(db, zeile, "fehler", "lauf_abgebrochen", dauer_ms=_dauer_abgebrochen(zeile, m))
         raise
     finally:
         prueflauf.naht_herstellen(naht_vorher)  # RS-03n2: nicht None, sondern der Stand vor dem Lauf
+        _zusage_ende(kennung)
+        ENTSCHIEDEN.discard(kennung)
+    if zurueck:
+        return _zuruecksetzen(kennung, zeile)
+    GEWICHEN.discard(kennung)
     if gegen_wartet:
         return _gegenmessung_zurueck(kennung, zeile, gezogen)
     befund = lauf.get("befund") or {}
-    with kern.transaktion() as db:
+    m_ende = kern.modell()  # S-1789: vor der Schreibtransaktion gelesen; darin liest niemand das Modell
+    with kern.modell_einmal(m_ende), transaktion_wartend(kennung) as db:  # S-1788: Der Lauf ist gerechnet; das Ergebnis geht in einer Sperre nicht verloren
         if pacht and not pacht_gueltig(db, kennung, pacht["kennung"], zeile["begonnen"]):  # S-743: abgelöster Pächter, nichts wird geschrieben
             kern.nachweis(PACHT_ABGEWIESEN, {"id": kennung, "story": zeile["story"], "rechner": pacht["kennung"], "grund": ABGELOEST,
                                              "ergebnis": lauf["ergebnis"]}, akteur="takt", db=db)
@@ -3236,6 +3693,8 @@ def ausfuehren(kennung):
         voll = lauf.get("ausgabe_voll") if lauf["ausgabe"] else None  # S-845: ohne Ausgabe (abgewiesen, ohne Ergebnis) gibt es keine volle
         beendet = _beenden(db, zeile, lauf["ergebnis"], lauf["grund"], lauf["ausgabe"], befund, lauf["dauer_ms"], nur_laufend=True, voll=voll)
         stichproben_abgleichen(db)  # S-748: War dies eine Gegenmessung, ist die Ziehung jetzt entschieden
+    if beendet and lauf["ergebnis"] == "rot":
+        _queue_nach_rot(kennung, zeile["story"], m_ende)
     try:
         bericht = bericht_nach_vollmessung(zeile["story"])  # S-652: bei grüner Vollmessung nimmt die Plattform den vorgemerkten Bericht an
     except kern.Verweigert as fehler:  # Der Messlauf ist beendet und bleibt es; die Vormerkung bleibt stehen und wird beim nächsten Ende oder Bericht geprüft.

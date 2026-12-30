@@ -18,6 +18,7 @@ import json
 import re
 
 import controlling
+import detail
 import entscheidungspflicht
 import handlung_weg
 import kern
@@ -125,12 +126,13 @@ def teilnehmer(team, m):
 
 def anlegen(m):
     """Je Durchgang des Takts, vor `faellige_arbeit`, damit die Sitzung im selben Durchgang läuft. Liefert die neuen Termine.
-    Ein Team, das im Modell fehlt oder weniger als zwei aktive Teilnehmer hat, bekommt keine Retro und keine Marke: Kommt es zurück, folgt sie."""
-    if retro_kaskade.ein(m):  # S-608 (G-58): je Ziel statt je Planung; ohne den Schalter bleibt alles, wie es ist
-        return retro_kaskade.anlegen(m)
+    Ein Team, das im Modell fehlt oder weniger als zwei aktive Teilnehmer hat, bekommt keine Retro und keine Marke: Kommt es zurück, folgt sie.
+    S-1640: Die Retros je Etappe und je Planung entstehen bei jeder Stellung des Schalters; mit `retro_kaskade.ein` kommt die Retro je Ziel dazu."""
+    ziel_ein = retro_kaskade.ein(m)
     neu = []
     with kern.transaktion() as db:
-        retro_kaskade.abgeschaltet(db)
+        if not ziel_ein:
+            retro_kaskade.abgeschaltet(db)
         beginn = db.execute("SELECT 1 FROM takt_versuche WHERE schluessel = ?", (BEGINN,)).fetchone() is not None
         marken = {z["schluessel"] for z in db.execute("SELECT schluessel FROM takt_versuche WHERE substr(schluessel, 1, ?) = ?", (len(MARKE), MARKE))}
         vorher = []
@@ -163,6 +165,8 @@ def anlegen(m):
             db.execute("INSERT INTO takt_versuche (schluessel, zustand, anzahl, gemeldet) VALUES (?, ?, ?, 0)", (BEGINN, kern.jetzt_iso(), len(vorher)))
             if vorher:  # Ohne unterdrückte Retro keine Zeile in der Kette, sonst stünde sie in jeder frischen Firma im ersten Durchgang.
                 kern.nachweis("retro.beginn", {"id": BEGINN, "ohne_retro": vorher}, akteur="takt", db=db)
+    if ziel_ein:  # S-608 (G-58): eigene Transaktion, eigene Marken `retro_termin:<Z-n>:…`; Doppel zur Planung sind gewollt
+        neu += retro_kaskade.anlegen(m)
     return neu
 
 
@@ -199,6 +203,7 @@ def _ebene_pruefen(team, planung, ziel, ebene, m):
                "artefakt ist Pflicht: wo die Lehre wirkt (Pfad im Produkt oder Gerüst, Linter-Regel, Test, Kriterium, Playbook). akteur setzt sie bis frist um; frist liegt in der Zukunft, höchstens 30 Tage ab heute. "
                "Retro-Kaskade (S-608): Eine Retro zu einem Ziel nennt `ziel` (dann bleibt planung leer) und `ebene` team oder einheit (team ist dann die Einheit) "
                "und als `bezug` genau eine Kennung aus dem Paket der Retro (S-609).")
+@detail.ohne_zitat
 def lehre_buchen(team: str, planung: str, lehre: str, artefakt: str, akteur: str, frist: str, ziel: str = "", ebene: str = "team", bezug: str = ""):
     m = kern.modell()
     wer = kern.ich(m)

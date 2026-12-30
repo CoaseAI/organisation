@@ -64,13 +64,23 @@ class S485Test(basis.MitAntrag):
             paket = planung.eingabepaket(db, self.p)
         return paket["plan_hash"], planpruefer.eingabe_sha256(paket)
 
-    def lesen(self, agent=PRUEFER, planung_id=None):
-        with self.als(agent):
-            return backlog.planpruefung_lesen(planung_id or self.p)
+    def im_lauf(self, lauf="L-s485"):
+        """S-1673: Der Lesestand hängt am Lauf, den sonst der Launcher setzt."""
+        return mock.patch.dict(os.environ, {"COASE_RUN": lauf})
 
-    def abgeben(self, agent=PRUEFER, urteil="bestanden", befunde=(), eingabe=None, planung_id=None):
+    def lesen(self, agent=PRUEFER, planung_id=None, seite=0, lauf="L-s485"):
+        with self.als(agent), self.im_lauf(lauf):
+            return backlog.planpruefung_lesen(planung_id or self.p, seite)
+
+    def lesen_alles(self, lauf="L-s485"):
+        """S-1673: jede Seite lesen, wie es `pruefung_abgeben` verlangt."""
+        erste = self.ok(self.lesen(lauf=lauf))
+        for nr in range(2, erste.get("seiten", 1) + 1):
+            self.ok(self.lesen(seite=nr, lauf=lauf))
+
+    def abgeben(self, agent=PRUEFER, urteil="bestanden", befunde=(), eingabe=None, planung_id=None, lauf="L-s485"):
         plan_hash, richtig = self.eingabe()
-        with self.als(agent):
+        with self.als(agent), self.im_lauf(lauf):
             return backlog.pruefung_abgeben(planung_id or self.p, richtig if eingabe is None else eingabe,
                                             {"planung": self.p, "plan_hash": plan_hash, "urteil": urteil, "befunde": list(befunde)})
 
@@ -210,7 +220,7 @@ class S485Werkzeuge(S485Test):
         werkzeuge = {f.werkzeug["name"]: f for f in backlog.WERKZEUGE}
         self.assertLessEqual(set(NAMEN), set(werkzeuge))
         self.assertLessEqual(set(NAMEN), set(profile.werkzeug_positivliste()["backlog"]))
-        self.assertEqual((werkzeuge["planpruefung_lesen"].werkzeug["liest"], werkzeuge["pruefung_abgeben"].werkzeug["liest"]), (True, False))
+        self.assertEqual((werkzeuge["planpruefung_lesen"].werkzeug["liest"], werkzeuge["pruefung_abgeben"].werkzeug["liest"]), (False, False))  # S-1673: Lesestand wird geschrieben
         self.assertEqual([werkzeuge[n].werkzeug["inputSchema"]["required"] for n in NAMEN], [["planung_id"], ["planung_id", "eingabe_sha256", "ergebnis"]])
         self.assertEqual(werkzeuge["pruefung_abgeben"].werkzeug["inputSchema"]["properties"]["ergebnis"]["type"], "object")
         self.assertEqual(self.angeboten(), set(NAMEN), "der Server bietet beide an; ausgeliefert verweigern sie")
@@ -250,7 +260,7 @@ class S485Werkzeuge(S485Test):
             self.ok(freigabe.ablehnen(self.antrag, "gruender", "zu groß", "schnitt"))
         with kern.lesen() as db:
             grund = planung.impulse_mit_antworten(db, self.p)[-1]["grund"]
-        self.assertEqual(grund, f"zu groß (Planprüfung {antwort['id']}, nicht_bestanden: R-20)")
+        self.assertEqual(grund, f"zu groß (Planprüfung {antwort['id']}, nicht_bestanden: PF-2)")
 
     def test_s485_werkzeug_haelt_die_pruefungen_des_verbs(self):
         self.ein()
@@ -267,6 +277,7 @@ class S485Werkzeuge(S485Test):
             self.nein(self.abgeben(), "planpruefer_ausgeschaltet")
             self.nein(self.lesen(), "planpruefer_ausgeschaltet")
         self.assertEqual(self.berichte(), 0)
+        self.lesen_alles()
         self.ok(self.abgeben())
         self.nein(self.abgeben(), "pruefung_bereits_da")
         self.sql("UPDATE planungen SET status = 'vorlage' WHERE id = ?", self.p)
@@ -318,6 +329,7 @@ class S485Wecken(S485Test):
         self.assertEqual((art, agent, gegenstand, zustand), (planpruefung.ART, PRUEFER, f"{self.p}:{PRUEFER}", f"{plan_hash}|{eingabe}"))
         for text in ("`planpruefung_lesen`", "`pruefung_abgeben`", plan_hash, self.p):
             self.assertIn(text, auftrag)
+        self.lesen_alles()
         self.ok(self.abgeben())
         self.assertEqual(self.geweckt(), {}, "mit gültigem Bericht weckt der Auftrag nicht mehr")
 
@@ -414,7 +426,7 @@ class S485BefundVerb(S485Test):
         werkzeug = kern.werkzeug("Probe: ein zweites Werkzeug auf dem Verb pruefung_abgeben")(planpruefung_bericht_probe)
         name = werkzeug.werkzeug["name"]
         argumente = self.argumente()
-        with self.als(PRUEFER):
+        with self.als(PRUEFER), self.im_lauf():
             anfrage = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                        "params": {"name": name, "arguments": argumente, "_meta": aufruf_anmelden("backlog", name)}}
             antwort = mcp_stdio.verarbeiten("backlog", {name: werkzeug}, anfrage)
@@ -428,6 +440,9 @@ class S485BefundVerb(S485Test):
 
     def test_s485_befund_zweites_werkzeug_bucht_erst_bei_schalter_an(self):
         self.ein()
+        text = self.zweites_werkzeug()
+        self.assertTrue(text.startswith("REFUSED seiten_ungelesen"), text)  # S-1673: auch das zweite Werkzeug braucht das Lesen
+        self.lesen_alles()
         text = self.zweites_werkzeug()
         self.assertTrue(text.startswith("DECIDED"), text)
         self.assertEqual(self.berichte(), 1)
@@ -447,7 +462,12 @@ class S485BefundVerb(S485Test):
             self.nein(im_server(lambda: planpruefung.pruefung_abgeben("PL-999", "a" * 64, {})), planpruefung.WERKZEUG_AUS)
         self.assertEqual(self.berichte(), 0)
         self.ein()
-        self.assertEqual(self.ok(im_server(self.verb))["urteil"], "bestanden")
+        self.lesen_alles()
+
+        def verb_im_lauf():
+            with self.im_lauf():
+                return self.verb()
+        self.assertEqual(self.ok(im_server(verb_im_lauf))["urteil"], "bestanden")
         self.assertEqual(self.berichte(), 1)
 
     def test_s485_befund_regulaerer_weg_bleibt_bei_schalter_aus(self):

@@ -17,6 +17,7 @@ Checked by: `verlangen`, `paket_schreiben`; tests/test_entscheidungspflicht.py."
 import json
 import re
 
+import detail
 import kern
 
 SCHRITTE = ("weg", "commit", "messlauf_rot", "bericht")
@@ -115,6 +116,7 @@ def roter_messlauf(db, story, wer_id):
     "Claim und Fence. Pflicht: entscheidung (was du tust), begruendung, optionen (Alternativen), quellen (Liste), bezug (worum es geht); leer, gleichlautend "
     "wird verweigert, ein Platzhalter (tbd, todo, n/a, …) zählt am Schritt nicht. Ein Eintrag trägt genau einen Schritt."
 )
+@detail.ohne_zitat
 def schritt_entscheidung_buchen(eintrag_id: str, fence: int, schritt: str, entscheidung: str, begruendung: str, optionen: list, quellen: list, bezug: str):
     """S-643: der Buchungsweg der Claim-Inhaber, eng geschnitten: ebene fest agent, Stelle (`<Story>:<Schritt>`) setzt die Plattform, kein Titel, kein
     Stichtag (also nie ein Wecklauf, den ein T-UT ohne `entscheidung_pruefen` nicht abschließen könnte). Kein Lesen der Nachweiskette."""

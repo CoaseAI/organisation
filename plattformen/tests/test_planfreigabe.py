@@ -14,6 +14,7 @@ from hilfe import FirmaTest
 from test_handlung_weg import architekt
 
 import backlog
+import bus
 import cli
 import freigabe
 import kern
@@ -34,7 +35,9 @@ def befehl(*argumente):
     return ausgabe.getvalue()
 
 
-def befund(regel="R-20", schwere="hoch", **mehr):
+def befund(regel=None, schwere="hoch", **mehr):
+    """Ohne Regel die Frage, deren Schwere passt: PF-2 ist hoch, PF-7 mittel."""
+    regel = regel or ("PF-2" if schwere == "hoch" else "PF-7")
     return {"regel": regel, "kennung": "M-1", "text": "zu groß", "schwere": schwere, **mehr}
 
 
@@ -104,14 +107,14 @@ class Bedingungen(MitAntrag):
         """Gültige Daten des Plan-Linters mit einer Zeile der Checkliste; alle Werte sind Testwerte."""
         daten = copy.deepcopy(planlinter.laden())
         daten.update(tor=tor, schweren=["hoch", "mittel"], regeln=[{**z, "schwere": "hoch"} for z in daten["regeln"]],
-                     checkliste=[{"regel": "R-20", "version": 1, "schwere": "mittel", "sperrt": sperrt, "impuls_art": "schnitt", "adressat": "Test", "quelle": "Test"}])
+                     checkliste=[{"regel": "PF-7", "version": 1, "schwere": "mittel", "sperrt": sperrt, "impuls_art": "schnitt", "adressat": "Test", "quelle": "Test"}])
         return mock.patch.object(planlinter, "laden", side_effect=lambda: copy.deepcopy(daten))
 
     def zitierter(self, **mehr):
         """Ein Befund mit Kennung und Zitat aus dem Eingabepaket (H-5), Schwere unter hoch."""
         with kern.lesen() as db:
             was = db.execute("SELECT was FROM eintraege WHERE id = ?", (self.story,)).fetchone()[0]
-        return befund(**{"schwere": "mittel", "kennung": self.story, "zitat": was, **mehr})
+        return befund(**{"regel": "PF-7", "schwere": "mittel", "kennung": self.story, "zitat": was, **mehr})
 
     def test_sperre_der_checkliste_macht_nicht_bestanden(self):
         """S-522: `sperrt` aus der Checkliste des Plan-Linters verschärft das Urteil; ausgeschaltet, ohne Sperre und ohne H-5 bleibt es. Ersetzt sind nur die
@@ -123,7 +126,7 @@ class Bedingungen(MitAntrag):
                 self.sql("UPDATE planungen SET planlinter = ? WHERE id = ?", spalte, self.p)
                 with self.linter(sperrt, tor):
                     antwort = self.ok(self.bericht("bestanden", [self.zitierter()]))
-                gesperrt = {"gesperrt": ["R-20"]} if soll == "nicht_bestanden" else {}
+                gesperrt = {"gesperrt": ["PF-7"]} if soll == "nicht_bestanden" else {}
                 self.assertEqual(antwort, {"id": antwort["id"], "urteil": soll, **gesperrt})
                 with kern.lesen() as db:
                     zeile, vorlage = planpruefung.letzte_pruefung(db, self.p), planpruefung.bericht(db, self.p)["pruefung"]
@@ -147,8 +150,8 @@ class Bedingungen(MitAntrag):
             self.nicht("pruefung_nicht_bestanden")
             with kern.lesen() as db:
                 vorlage = planpruefung.bericht(db, self.p)["pruefung"]
-                self.assertEqual((vorlage["ergebnis"], vorlage["gesperrt_seither"]), ("bestanden", ["R-20"]))
-                self.assertIn("seit dem Bericht gesperrt: R-20", planpruefung.impuls_grund(db, self.p, "Grund"))
+                self.assertEqual((vorlage["ergebnis"], vorlage["gesperrt_seither"]), ("bestanden", ["PF-7"]))
+                self.assertIn("seit dem Bericht gesperrt: PF-7", planpruefung.impuls_grund(db, self.p, "Grund"))
 
     def test_negativ_alter_bericht_ohne_zitat_nennt_den_bericht(self):
         """S-522: Ein Bericht aus der Zeit vor dem Plan-Linter trägt kein Zitat. Der Grund ist der Bericht, nicht der Plan; bestanden ist er damit nicht."""
@@ -163,7 +166,7 @@ class Bedingungen(MitAntrag):
     def test_negativ_sperre_ohne_gueltigen_befund_verweigert(self):
         """H-5 und die Checkliste gelten auf dem echten Weg: Ein Zitat, das nicht im Paket steht, und eine andere Schwere als die der Zeile kommen nicht durch."""
         self.sql("UPDATE planungen SET planlinter = 'pflicht' WHERE id = ?", self.p)
-        for mehr in ({"zitat": "steht nirgends im Plan"}, {"schwere": "hoch"}, {"regel": "R-21"}):
+        for mehr in ({"zitat": "steht nirgends im Plan"}, {"schwere": "hoch"}, {"regel": "PF-10"}):
             with self.subTest(mehr=mehr), self.linter(True):
                 self.nein(self.bericht("nicht_bestanden" if "schwere" in mehr else "bestanden", [self.zitierter(**mehr)]), "planlinter_verstoss")
 
@@ -238,15 +241,142 @@ class Urteil(MitAntrag):
         ohne = befund()
         del ohne["schwere"]
         for falsch, code in ((ohne, "schwere_fehlt"), (befund(schwere=""), "schwere_fehlt"), (befund(schwere="egal"), "schwere_unbekannt"),
-                             (befund("R-99"), "regel_id_unbekannt"), (befund(zusatz=1), "planpruefer_ergebnis_ungueltig")):
+                             (befund("R-99"), "regel_id_unbekannt"), (befund("R-20"), "regel_id_unbekannt"),
+                             (befund(zusatz=1), "planpruefer_ergebnis_ungueltig")):
             with self.subTest(code=code):
                 self.nein(self.bericht("nicht_bestanden", [falsch]), code)
 
     def test_schwere_der_checkliste_gilt(self):
         daten = planpruefer.checkliste()
-        next(r for r in daten["regeln"] if r["id"] == "R-20")["schwere"] = "hoch"
+        next(r for r in daten["regeln"] if r["id"] == "PF-7")["schwere"] = "hoch"
         with mock.patch.object(planpruefer, "checkliste", lambda d=None: daten):
             self.nein(self.bericht("bestanden", [befund(schwere="mittel")]), "schwere_abweichend")
+
+
+class S1675Fragen(MitAntrag):
+    """S-1675: die Zusätze zu den 16 Fragen auf dem echten Weg des Berichts."""
+
+    linter, zitierter = Bedingungen.linter, Bedingungen.zitierter
+
+    def befunde_der_vorlage(self):
+        with self.als("a1-po"):
+            return self.ok(planung.planung_lesen(self.p))["pruefung"]["befunde"]
+
+    def hinweise(self):
+        with kern.lesen() as db:
+            return [dict(z) for z in db.execute("SELECT id, an, status, inhalt FROM nachrichten WHERE von = 'planung' AND inhalt LIKE 'Bündelvorschlag%' ORDER BY an")]
+
+    def stand(self):
+        with kern.lesen() as db:
+            return (planung.plan_hash(db, self.p)["sha256"], planung.impulse_mit_antworten(db, self.p), self.planung_von(self.story)["status"],
+                    db.execute("SELECT COUNT(*) FROM freigaben").fetchone()[0])
+
+    def test_zitat_aus_zwei_getrennten_stellen_wird_verweigert(self):
+        self.sql("UPDATE planungen SET planlinter = 'pflicht' WHERE id = ?", self.p)
+        with self.linter(False):
+            eine = self.zitierter()
+            zwei = {**eine, "zitat": f"{eine['zitat']} und eine zweite Stelle"}
+            self.nein(self.bericht("bestanden", [zwei]), "planlinter_verstoss")
+            self.ok(self.bericht("bestanden", [eine]))
+
+    def test_s1739_zitat_aus_zwei_echten_stellen_wird_verweigert(self):
+        """S-1739 (c): Beide Stellen stehen im Paket (zwei Felder, dann zwei Stellen eines Felds), zusammengesetzt ist es kein Zitat. Gegenfall: jede allein."""
+        self.sql("UPDATE planungen SET planlinter = 'pflicht' WHERE id = ?", self.p)
+        self.sql("UPDATE eintraege SET was = 'Bericht sammeln und dann Zahlen pruefen', braucht = 'Zugang zum Rechenwerk' WHERE id = ?", self.story)
+        erste, zweite, dritte = "Bericht sammeln", "Zugang zum Rechenwerk", "Zahlen pruefen"
+        with self.linter(False):
+            for paar in ((erste, zweite), (erste, dritte)):
+                for trenner in (" ", " … ", "\n"):
+                    with self.subTest(paar=paar, trenner=trenner):
+                        self.nein(self.bericht("bestanden", [self.zitierter(zitat=trenner.join(paar))]), "planlinter_verstoss")
+            for stelle in (erste, zweite, dritte):
+                with self.subTest(stelle=stelle):
+                    self.sql("DELETE FROM planpruefungen")
+                    self.ok(self.bericht("bestanden", [self.zitierter(zitat=stelle)]))
+
+    def test_s1739_zitat_auch_bei_ausgeschaltetem_tor_nur_zusammenhaengend(self):
+        """S-1739 (c) im Auslieferungsstand, Tor aus: aus zwei echten Stellen zusammengesetzt oder erfunden verweigert, jede Stelle allein und leer geht durch."""
+        self.sql("UPDATE eintraege SET was = 'Bericht sammeln und dann\nZahlen pruefen', braucht = 'Zugang zum Rechenwerk' WHERE id = ?", self.story)
+        self.assertEqual(planlinter.schalter(), "aus")
+        for falsch in ("Bericht sammeln Zugang zum Rechenwerk", "Bericht sammeln … Zahlen pruefen", "Bericht sammeln Zahlen pruefen", "ericht sammeln",
+                       "steht nirgends im Plan"):
+            with self.subTest(falsch=falsch):
+                antwort = self.bericht("bestanden", [self.zitierter(zitat=falsch)])
+                self.nein(antwort, "planpruefer_ergebnis_ungueltig")
+                self.assertIn("befund 0: zitat_nicht_im_paket", str(antwort))
+        for richtig in ("Bericht sammeln", "Zugang zum Rechenwerk", "und dann Zahlen pruefen", ""):
+            with self.subTest(richtig=richtig):
+                self.sql("DELETE FROM planpruefungen")
+                self.ok(self.bericht("bestanden", [self.zitierter(zitat=richtig)]))
+
+    def test_s1739_buendelhinweis_wird_sichtbar_gekuerzt(self):
+        """S-1739 (b): 500 Zeichen je Vorschlag, 2.000 für die Nachricht, der Verweis auf PP-n bleibt ganz."""
+        lang = [befund("PF-16", "mittel", text=f"{n}" + "x" * 3000) for n in range(6)]
+        kennung = self.ok(self.bericht("bestanden", lang))["id"]
+        inhalt = self.hinweise()[0]["inhalt"]
+        self.assertEqual(len(inhalt), planpruefung.HINWEIS_GESAMT)
+        self.assertEqual(planpruefung.HINWEIS_GESAMT, 2000)
+        self.assertIn(f"(Bericht {kennung})", inhalt)
+        self.assertTrue(inhalt.endswith("[gekürzt]"), inhalt[-40:])
+        erster = inhalt.partition("(Zitat): ")[2].partition(" | ")[0]
+        self.assertEqual((len(erster), planpruefung.HINWEIS_JE_VORSCHLAG), (500, 500))
+        self.assertTrue(erster.endswith("[gekürzt]“"), erster[-40:])
+
+    def test_s1739_kurzer_buendelhinweis_bleibt_ungekuerzt(self):
+        self.ok(self.bericht("bestanden", [befund("PF-16", "mittel", text="S-1 und S-2 gemeinsam testen")]))
+        inhalt = self.hinweise()[0]["inhalt"]
+        self.assertTrue(inhalt.endswith("M-1: „S-1 und S-2 gemeinsam testen“"), inhalt)
+        self.assertNotIn("gekürzt", inhalt)
+
+    def test_nicht_pruefbar_zaehlt_nie_als_bestanden(self):
+        offen = befund(schwere="mittel", nicht_pruefbar=True)
+        self.nein(self.bericht("bestanden", [offen]), "urteil_abweichend")
+        self.assertEqual(self.ok(self.bericht("nicht_bestanden", [offen]))["urteil"], "nicht_bestanden")
+        self.assertEqual(self.befunde_der_vorlage(), [offen])
+        self.nicht("pruefung_nicht_bestanden")
+
+    def test_nicht_pruefbar_braucht_eine_frage_und_einen_wahrheitswert(self):
+        self.nein(self.bericht("nicht_bestanden", [befund("urteil", "mittel", nicht_pruefbar=True)]), "nicht_pruefbar_ohne_frage")
+        self.nein(self.bericht("nicht_bestanden", [befund(nicht_pruefbar="ja")]), "planpruefer_ergebnis_ungueltig")
+        self.assertEqual(self.ok(self.bericht("bestanden", [befund(schwere="mittel", nicht_pruefbar=False)]))["urteil"], "bestanden")
+
+    def test_frage_16_haelt_die_planfreigabe_nicht_auf(self):
+        self.nein(self.bericht("nicht_bestanden", [befund("PF-16")]), "schwere_abweichend")
+        self.assertEqual(self.ok(self.bericht("bestanden", [befund("PF-16", "mittel")]))["urteil"], "bestanden")
+        self.bedingungen()
+        self.ok(self.erteilen(self.antrag))
+
+    def test_frage_16_nicht_pruefbar_sperrt_ohne_hinweis(self):
+        antwort = self.ok(self.bericht("nicht_bestanden", [befund("PF-16", "mittel", nicht_pruefbar=True)]))
+        self.assertEqual(antwort["urteil"], "nicht_bestanden")
+        self.assertEqual(self.hinweise(), [])
+
+    def test_buendelvorschlag_geht_ohne_wecken_an_stab_und_architekt(self):
+        stand = self.stand()
+        vorschlag = befund("PF-16", "mittel", text="S-1 und S-2 gemeinsam testen")
+        self.ok(self.bericht("bestanden", [vorschlag]))
+        hinweise = self.hinweise()
+        self.assertEqual([(h["an"], h["status"]) for h in hinweise], [("stabs-agent", "offen"), ("unternehmensarchitekt", "offen")])
+        self.assertIn("S-1 und S-2 gemeinsam testen", hinweise[0]["inhalt"])
+        with kern.lesen() as db:
+            self.assertEqual(bus.weckende(db, [h["id"] for h in hinweise]), [])
+        self.assertEqual(self.stand(), stand, "kein Impuls, keine Freigabe, keine Änderung am Plan")
+
+    def test_ohne_vorschlag_und_bei_verweigertem_bericht_kein_hinweis(self):
+        self.nein(self.bericht("nicht_bestanden", [befund("PF-16", "mittel")]), "urteil_abweichend")
+        self.ok(self.bericht("bestanden", [befund(schwere="mittel")]))
+        self.assertEqual(self.hinweise(), [])
+
+    def test_frage_12_bleibt_neben_dem_buendelvorschlag(self):
+        befunde = [befund("PF-12", "mittel"), befund("PF-16", "mittel")]
+        self.ok(self.bericht("bestanden", befunde))
+        self.assertEqual(self.befunde_der_vorlage(), befunde)
+
+    def test_bericht_mit_alter_regel_id_bleibt_lesbar(self):
+        self.ok(self.bericht("bestanden", [befund(schwere="mittel")]))
+        alt = [{"regel": "R-20", "kennung": "M-1", "text": "zu groß", "schwere": "hoch"}]
+        self.sql("UPDATE planpruefungen SET bericht = ?, urteil = 'nicht_bestanden', eingabe_sha256 = ?", json.dumps({"befunde": alt}), "b" * 64)
+        self.assertEqual(self.befunde_der_vorlage(), alt)
 
 
 class Antrag(Aufbau):

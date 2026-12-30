@@ -27,6 +27,7 @@ L0 und nie – tabu: Freigabe erteilen oder ein Artefakt als „freigegeben“ k
 Datenzugriff (was, wo, wie lange): Artefakte und Abnahmekriterien lesend; bei Methodenwechsel nur Kriterien und Ergebnis, nie Lösungsweg oder
   Transkript des Erzeugers (Kontextzuschnitt, `09`, 3.2); verdeckte Anker lesend und schreibend nur in der Prüf-Plattform P7 (eigener Speicher,
   `10`, 2); Befundregister schreibend (append-only); Befunde und Anker werden aufbewahrt wie Nachweise (P6).
+Detailprotokoll: Aus dem Detailprotokoll nennt die Prüfzelle in Befunden, Notizen, Rückgaben und Nachrichten nur die Fundstelle, nie den Wortlaut.
 Identität und Zugänge (eigene Konten, Mindestrechte): je Prüfer eine Identität `qs-pruefer-<n>` (Modellfamilie und Perspektivenprofil im
   Agentenregister P9); GitHub-Maschinenkonto `coase-qs` getrennt von `coase-agents` – Review und Kommentar, kein Push, kein Merge; Modell-Gateway P8
   mit Pin je Identität; kein Zugang zu Injektionsregister, Canary-Prüfschlüssel oder Produktionssystemen.

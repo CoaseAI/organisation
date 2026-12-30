@@ -777,15 +777,44 @@ CREATE TABLE IF NOT EXISTS ticket_normbefunde (
 CREATE TABLE IF NOT EXISTS ticket_rechte (id TEXT PRIMARY KEY, recht TEXT NOT NULL, stand TEXT NOT NULL, grund TEXT NOT NULL, mensch TEXT NOT NULL, ts TEXT NOT NULL);
 -- S-1494 (F-328): Tickets der Art Anfrage (`tickets.anfrage_anlegen`), getrennt von den Lücken-Tickets, damit Takt und Ticketverben sie nicht sehen. Verlauf in
 -- `ticket_verlauf`, Kennung TK-n wie dort. Ohne Text von außen: `bezug` ist nur die Kennung im Kanal.
+-- S-1652: `produkt` aus `tickets.ANFRAGE_PRODUKTE`. `produkt_fest` = 1, wenn die Plattform den Wert gesetzt hat und die Triage ihn nicht ändert.
 CREATE TABLE IF NOT EXISTS anfrage_tickets (
   id TEXT PRIMARY KEY, kanal TEXT NOT NULL, bezug TEXT NOT NULL, status TEXT NOT NULL, erstellt TEXT NOT NULL,
-  geschlossen TEXT NOT NULL DEFAULT '', archiviert TEXT NOT NULL DEFAULT '', UNIQUE (kanal, bezug));
+  geschlossen TEXT NOT NULL DEFAULT '', archiviert TEXT NOT NULL DEFAULT '',
+  produkt TEXT NOT NULL DEFAULT 'unklar', produkt_fest INTEGER NOT NULL DEFAULT 0, UNIQUE (kanal, bezug));
 -- S-1498 (F-328): Klasse der Triage je Anfrageticket, genau eine Zeile. `zusammenfassung` steht nur bei `beratung` und ist Text der Triage, nicht der Anfrage.
 CREATE TABLE IF NOT EXISTS anfrage_klassen (
   ticket TEXT PRIMARY KEY, klasse TEXT NOT NULL, zusammenfassung TEXT NOT NULL DEFAULT '', zugewiesen TEXT NOT NULL DEFAULT '', von TEXT NOT NULL, ts TEXT NOT NULL);
+-- S-1501 (F-328): vertrauliche Anfragetickets mit Bestätigungsfrist. Solange `weitergegeben` leer ist, sehen Q3 und Architekt nichts. Entwürfe nur von Q3, nie
+-- gesendet. Ihr Text steht nur unter laufzeit/anfrage_texte/ (Guard und Sandbox sperren ihn), hier nur die Prüfsumme.
+CREATE TABLE IF NOT EXISTS anfrage_vertraulich (
+  ticket TEXT PRIMARY KEY, frist TEXT NOT NULL, anlass TEXT NOT NULL, weitergegeben TEXT NOT NULL DEFAULT '', frist_gemeldet TEXT NOT NULL DEFAULT '', ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS anfrage_entwuerfe (
+  ticket TEXT NOT NULL, nr INTEGER NOT NULL, sha256 TEXT NOT NULL, von TEXT NOT NULL, ts TEXT NOT NULL, PRIMARY KEY (ticket, nr));
+-- S-1506 (F-329): Freigaben des Gründers je Entwurf (`antwort_tor.freigeben_mensch`, nur in seinem Terminal). Nur Prüfsummen, nie Text oder Adresse.
+-- `gesendet` leer: noch nicht verbraucht.
+CREATE TABLE IF NOT EXISTS anfrage_freigaben (
+  ticket TEXT NOT NULL, nr INTEGER NOT NULL, pruefsumme TEXT NOT NULL, text_sha256 TEXT NOT NULL, empfaenger_sha256 TEXT NOT NULL, mensch TEXT NOT NULL,
+  ts TEXT NOT NULL, gesendet TEXT NOT NULL DEFAULT '', PRIMARY KEY (ticket, nr));
+-- S-1495 (Z-52, Vorlage v0.4 k1): Sperrzustand je Dienstleister. Allein diese Tabelle führt ihn, sie schlägt model/dienstleister.yaml. Keine Zeile heißt nicht
+-- gesperrt. Die Verben zum Sperren und Entsperren kommen mit k10.
+CREATE TABLE IF NOT EXISTS dienstleister_sperren (dienstleister TEXT PRIMARY KEY, grund TEXT NOT NULL, von TEXT NOT NULL, ts TEXT NOT NULL);
+-- S-1495: Adressen und Konten, unter denen ein Dienstleister schreibt, nie im Repo. Nur `dienstleister.kontakte_setzen_mensch` (Gründer) schreibt sie.
+CREATE TABLE IF NOT EXISTS dienstleister_kontakte (dienstleister TEXT NOT NULL, adresse TEXT NOT NULL, mensch TEXT NOT NULL, ts TEXT NOT NULL,
+  PRIMARY KEY (dienstleister, adresse));
+-- S-1500 (Z-52, Vorlage v0.4 k2): Teilaufträge einer Story an einen Dienstleister. Nur `dienstleister.teilauftrag_anlegen` schreibt sie. `paket` (Positivliste)
+-- und `kriterien` sind JSON-Listen. Offene Zeilen binden ihr Teilbudget am Zielbudget des Topfs und zählen je Dienstleister.
+CREATE TABLE IF NOT EXISTS dienstleister_teilauftraege (
+  id TEXT PRIMARY KEY, story TEXT NOT NULL, dienstleister TEXT NOT NULL, einheit TEXT NOT NULL, ziel TEXT NOT NULL, planung TEXT NOT NULL, topf TEXT NOT NULL,
+  teilbudget_eur REAL NOT NULL, frist TEXT NOT NULL, paket TEXT NOT NULL, kriterien TEXT NOT NULL, status TEXT NOT NULL, von TEXT NOT NULL, ts TEXT NOT NULL);
 -- S-590 (ON-k8, Rechte-Teil): Entscheidungen des Gründers über das Schließen eines Adhoc über Werkzeug und Befehl. Es gilt die letzte Zeile, ohne eine ist es
 -- aus. Nur `adhoc._schalten` schreibt sie.
 CREATE TABLE IF NOT EXISTS adhoc_schalter (id TEXT PRIMARY KEY, stand TEXT NOT NULL, grund TEXT NOT NULL, mensch TEXT NOT NULL, ts TEXT NOT NULL);
+-- S-1664: eigener Schalter für das Ersetzen (es gilt die letzte Zeile, ohne eine ist es aus. Nur `adhoc._schalten` schreibt), je ersetzte Adhoc ihr Ersatz mit
+-- Grund, und je Adhoc der erste Weckversuch des Takts, bei dem der Eigner hätte geweckt werden können (`adhoc.Gelegenheiten`).
+CREATE TABLE IF NOT EXISTS adhoc_ersetzen_schalter (id TEXT PRIMARY KEY, stand TEXT NOT NULL, grund TEXT NOT NULL, mensch TEXT NOT NULL, ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS adhoc_ersetzungen (alt TEXT PRIMARY KEY, neu TEXT NOT NULL, grund TEXT NOT NULL, feststellung TEXT NOT NULL, akteur TEXT NOT NULL, ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS adhoc_gelegenheiten (adhoc TEXT PRIMARY KEY, empfaenger TEXT NOT NULL, ts TEXT NOT NULL);
 -- S-506 (H-6): Abgleich von aendert, braucht und erzeugt gegen den Story-Zweig beim fertigen Bericht, je Runde eine Zeile. befunde: JSON (`eingriff`).
 CREATE TABLE IF NOT EXISTS eingriff_abgleich (
   story TEXT NOT NULL, runde INTEGER NOT NULL, bericht TEXT NOT NULL, befunde TEXT NOT NULL, ts TEXT NOT NULL, PRIMARY KEY (story, runde));
@@ -881,6 +910,22 @@ CREATE TABLE IF NOT EXISTS infra_vormerkungen (
 -- S-485 (Rechte-Teil): Entscheidungen des Gründers über die Werkzeuge des Planprüfers (`planpruefung.werkzeug_an`: planpruefung_lesen, pruefung_abgeben und der
 -- Weckweg). Es gilt die jüngste Zeile, ohne Zeile oder mit einem anderen Stand als an ist es aus. Ausgeliefert leer. Nur `planpruefung._werkzeug_schalten` schreibt sie.
 CREATE TABLE IF NOT EXISTS planpruefer_werkzeug_schalter (id TEXT PRIMARY KEY, stand TEXT NOT NULL, grund TEXT NOT NULL, mensch TEXT NOT NULL, ts TEXT NOT NULL);
+-- S-1673: Welche Seiten aus `planpruefung_lesen` ein Lauf gelesen hat (`planpruefung.gelesen_merken`). Ohne jede Seite kein Bericht über MCP.
+CREATE TABLE IF NOT EXISTS planpruefung_gelesen (
+  agent TEXT NOT NULL, lauf TEXT NOT NULL, planung TEXT NOT NULL, inhalt_sha256 TEXT NOT NULL, seite INTEGER NOT NULL, ts TEXT NOT NULL,
+  PRIMARY KEY (agent, lauf, planung, inhalt_sha256, seite));
+-- S-1676 (V1): der Probelauf des Planprüfers, die Einschaltbedingung. Probe und Pakete schreibt die Prüfzelle (`planpruefung.probelauf_material_buchen`),
+-- Rohberichte der geprüfte Planprüfer (`planpruefung._probe_bericht`), die Buchung der Architekt (`planpruefung.probelauf_buchen_db`). Widerrufen kann nur der
+-- Gründer. Ausgeliefert leer: ohne Buchung ist der Planprüfer aus.
+CREATE TABLE IF NOT EXISTS planproben (
+  id TEXT PRIMARY KEY, paket_fehler TEXT NOT NULL, paket_sauber TEXT NOT NULL, loesung_sha256 TEXT NOT NULL, waehler TEXT NOT NULL, ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS planprobe_pakete (id TEXT PRIMARY KEY, probe TEXT NOT NULL, planinhalt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS planprobe_berichte (
+  id TEXT PRIMARY KEY, paket TEXT NOT NULL, agent TEXT NOT NULL, lauf TEXT NOT NULL, bericht TEXT NOT NULL, fingerabdruck TEXT NOT NULL, ts TEXT NOT NULL,
+  UNIQUE (paket, lauf));
+CREATE TABLE IF NOT EXISTS planprobe_buchungen (
+  probe TEXT PRIMARY KEY, einreicher TEXT NOT NULL, agent TEXT NOT NULL, ergebnis TEXT NOT NULL, fingerabdruck TEXT NOT NULL, auswertung TEXT NOT NULL,
+  schalter_vorher INTEGER NOT NULL, ts TEXT NOT NULL, widerrufen TEXT NOT NULL DEFAULT '', widerruf_grund TEXT NOT NULL DEFAULT '');
 -- S-693 (Z-38 A-k6, k6-Epic): Entscheidungen des Gründers über die Schalter der Kriterienänderung 4 (`prozesse.K6_SCHALTER`). Es gilt die jüngste Zeile je
 -- Schalter, ohne eine oder mit einem anderen Stand als genau `an` ist er aus. Ausgeliefert leer. Nur `prozesse._k6_schalten` schreibt sie, nur der Gründer
 -- im eigenen Terminal.
@@ -1447,6 +1492,15 @@ def _schritt_go_regeln(db, neu):
         neu.add(("go_pruefungen", "regeln"))
 
 
+def _schritt_anfrage_produkt(db, neu):
+    """Schritt 283_anfrage_produkt (S-1652): `anfrage_tickets.produkt` und `produkt_fest`; der Bestand wird `unklar`. Idempotent: nur, wenn die Spalte fehlt."""
+    spalten = {z["name"] for z in db.execute("PRAGMA table_info(anfrage_tickets)")}
+    for spalte, art in (("produkt", "TEXT NOT NULL DEFAULT 'unklar'"), ("produkt_fest", "INTEGER NOT NULL DEFAULT 0")):
+        if spalte not in spalten:
+            db.execute(f"ALTER TABLE anfrage_tickets ADD COLUMN {spalte} {art}")
+            neu.add(("anfrage_tickets", spalte))
+
+
 # S-1477 (ADR 171): Der Schleifenzähler des Busses beginnt nach Fortschritt an einem Eintrag neu. `bus_fortschritt.lfd` ist die letzte laufende Nummer des
 # Nachrichtenjournals zur Zeit des Fortschritts; gezählt wird nur, was danach einging. Die Marke setzt nur die Plattform: die Trigger unten (Statuswechsel,
 # fertiger Bericht, neue oder geänderte Fassung eines Kriteriums, Einarbeitung) und `_nachweis_schreiben` (Commit eines Agenten). Die Trigger nennen nur
@@ -1468,6 +1522,23 @@ def _schritt_bus_fortschritt(db, neu):
     db.execute("CREATE TABLE IF NOT EXISTS bus_fortschritt (sache TEXT PRIMARY KEY, lfd INTEGER NOT NULL)")
     for name, wann, sache in BUS_FORTSCHRITT_TRIGGER:
         db.execute(f"CREATE TRIGGER IF NOT EXISTS bus_fortschritt_{name} {wann} BEGIN {BUS_FORTSCHRITT_SQL.format(sache=sache)}; END")
+
+
+# S-1740 (OPL-508): Arbeit an den Stories zählt auch als Fortschritt an ihrem Feature: eine neu angelegte und eine abgenommene Story setzen die Marke des
+# Features, sonst nichts. Die Tagesobergrenze des Busses liest die Marke nicht und bleibt.
+BUS_FORTSCHRITT_AM_FEATURE = "NEW.ebene = 'story' AND EXISTS (SELECT 1 FROM eintraege f WHERE f.id = NEW.parent AND f.ebene = 'feature')"
+BUS_FORTSCHRITT_FEATURE_TRIGGER = (
+    ("feature_neu", f"AFTER INSERT ON eintraege WHEN {BUS_FORTSCHRITT_AM_FEATURE}"),
+    ("feature_abgenommen", "AFTER UPDATE OF status ON eintraege WHEN OLD.status IS NOT NEW.status AND NEW.status = 'abgenommen' "
+                           f"AND {BUS_FORTSCHRITT_AM_FEATURE}"),
+)
+
+
+def _schritt_bus_fortschritt_feature(db, neu):
+    """Schritt 286_bus_fortschritt_feature (S-1740): zwei Trigger neben denen aus 280, die die Marke am Feature der Story setzen. Idempotent. Der Bestand
+    bekommt keine Marke."""
+    for name, wann in BUS_FORTSCHRITT_FEATURE_TRIGGER:
+        db.execute(f"CREATE TRIGGER IF NOT EXISTS bus_fortschritt_{name} {wann} BEGIN {BUS_FORTSCHRITT_SQL.format(sache='NEW.parent')}; END")
 
 
 # Benannte Schritte in fester Reihenfolge. Neue Schemaänderung: neuer Schritt am Ende mit neuem Namen, idempotent geschrieben (zweimal ausgeführt dasselbe Schema).
@@ -1576,6 +1647,7 @@ MIGRATIONEN = (
     ("144_stufenplanung_impuls_bestaetigung", _schritt_tabellen),  # S-564 (E2): Tabelle `p2_impuls_vorschlaege`, leer: der Impuls an ein Team gilt erst mit dem E-AM
     ("180_vollmacht_beleg", _schritt_tabellen),  # S-667: Tabellen `vollmacht_beleg_schalter` und `vollmacht_belege`, leer: Die zweite Stimme bleibt aus
     ("200_planpruefer_werkzeug", _schritt_tabellen),  # S-485 (Rechte-Teil): Tabelle `planpruefer_werkzeug_schalter`, leer: Werkzeuge und Weckweg des Planprüfers sind aus
+    ("201_planprobelauf", _schritt_tabellen),  # S-1676: Tabellen `planproben`, `planprobe_pakete`, `planprobe_berichte`, `planprobe_buchungen`, leer
     ("210_planfreigabe_ruecknahme", _schritt_tabellen),  # E1-c2 (k11-33 Nr. 3): Tabelle `planfreigabe_ruecknahme_schalter`, leer: die Rücknahme des Architekten ist aus
     ("220_messlauf_herkunft", _schritt_messlauf_herkunft),  # S-740: `messlaeufe.rechner`, `image_digest`, `gestartet`, `gewartet_ms`; der Bestand bleibt leer
     ("230_messlauf_vergleich", _schritt_messlauf_vergleich),  # S-741: `messlaeufe.vergleich`, leer im Bestand: nur ein Vergleichslauf trägt `mac` oder `container`
@@ -1588,6 +1660,14 @@ MIGRATIONEN = (
     ("280_bus_fortschritt", _schritt_bus_fortschritt),  # S-1477: Tabelle `bus_fortschritt` und Trigger
     ("281_anfrage_tickets", _schritt_tabellen),  # S-1494: Tabelle `anfrage_tickets`, leer; der Schalter `anfrage` in `ticket_rechte` ist aus
     ("282_anfrage_klassen", _schritt_tabellen),  # S-1498: Tabelle `anfrage_klassen`, leer
+    ("283_anfrage_produkt", _schritt_anfrage_produkt),  # S-1652: Produkt am Anfrageticket, im Bestand `unklar`
+    ("283_dienstleister", _schritt_tabellen),  # S-1495: Tabellen `dienstleister_sperren` und `dienstleister_kontakte`, leer
+    ("284_dienstleister_teilauftraege", _schritt_tabellen),  # S-1500: Tabelle `dienstleister_teilauftraege`, leer
+    ("284_planpruefung_gelesen", _schritt_tabellen),  # S-1673: Tabelle `planpruefung_gelesen`, leer
+    ("285_anfrage_vertraulich", _schritt_tabellen),  # S-1501: Tabellen `anfrage_vertraulich` und `anfrage_entwuerfe`, leer
+    ("286_adhoc_ersetzen", _schritt_tabellen),  # S-1664: `adhoc_ersetzen_schalter` (leer: aus), `adhoc_ersetzungen`, `adhoc_gelegenheiten`, leer
+    ("286_anfrage_freigaben", _schritt_tabellen),  # S-1506: Tabelle `anfrage_freigaben`, leer: nichts ist freigegeben
+    ("286_bus_fortschritt_feature", _schritt_bus_fortschritt_feature),  # S-1740: Fortschrittsmarke am Feature bei neuer und abgenommener Story
 )
 
 
@@ -1906,17 +1986,50 @@ def _wal(db, sekunden=30):
             time.sleep(0.05)
 
 
+def _code_fremd():
+    """S-1680: True, wenn die Firma ein installiertes Gerüst hat (`geruest/plattformen/kern.py`) und dieser Code nicht diese Datei ist. Verglichen wird die
+    Datei selbst (`samefile`, auch über Verknüpfungen); ist sie nicht vergleichbar, gilt der Code als fremd (fail closed). Ohne installiertes Gerüst (Tests,
+    Probefirma ohne Gerüst, Kopie nur der Datenbank) gibt es nichts, wovon der Code abweichen könnte."""
+    installiert = geruest() / "plattformen" / "kern.py"
+    if not installiert.is_file():
+        return False
+    try:
+        return not os.path.samefile(__file__, installiert)
+    except OSError:
+        return True
+
+
+def _herkunft_pruefen(db):
+    """S-1680: Eine Datenbank mit Bestand stellt nur der Code aus dem installierten Gerüst um. Fremder Code verweigert `umstellen_fremder_code`, bevor er
+    schreibt, auch den Journalmodus nicht. Eine leere Datenbank (keine Tabelle) hat keinen Bestand; sie darf auch anderer Code anlegen (etwa die Tests des
+    Bootstraps). Checked by: tests/test_umstellen_herkunft.py."""
+    if not _code_fremd():
+        return
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").fetchone() is None:
+        return
+    if _migrationen_offen(db):
+        raise Verweigert("umstellen_fremder_code",
+                         ersatz="Die Datenbank ist nicht umgestellt; das tut nur der Code aus dem installierten Gerüst der Firma (./firma).")
+
+
 def verbinden():
-    """Öffnet die Datenbank im WAL-Modus. isolation_level=None: Transaktionen laufen explizit. In einer Probe (S-501) wird weder angelegt noch umgestellt."""
+    """Öffnet die Datenbank im WAL-Modus. isolation_level=None: Transaktionen laufen explizit. In einer Probe (S-501) wird weder angelegt noch umgestellt.
+    Fremder Code stellt eine Datenbank nicht um (S-1680, `_herkunft_pruefen`)."""
     if probe_aktiv():
         return _verbinden_probe()
     laufzeit().mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(db_pfad(), timeout=30, isolation_level=None)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA busy_timeout=30000")
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=30000")
+        _herkunft_pruefen(db)
+    except BaseException:
+        db.close()
+        raise
     _wal(db)
     if _migrationen_offen(db):
         db.execute("BEGIN IMMEDIATE")
+        beginn = _sperruhr()
         try:
             if _migrationen_offen(db):  # Ein anderer Prozess war schneller.
                 _migrieren(db)
@@ -1925,6 +2038,8 @@ def verbinden():
         except BaseException:
             db.execute("ROLLBACK")
             raise
+        finally:
+            _lange_transaktion_merken(_sperruhr() - beginn)  # S-1784: nach COMMIT oder ROLLBACK, die Sperre ist frei
     return db
 
 
@@ -1989,13 +2104,16 @@ def _schreiben():
     db = verbinden()
     _SCHREIBEND[id(db)] = None
     _TRANSAKTION[id(db)] = _neue_transaktion()  # O175r (k2): Kennung des Schreibvorgangs in `wie.transaktion` jeder Zeile dieser Transaktion
+    beginn = ende = None
     try:
         db.execute("BEGIN IMMEDIATE")
+        beginn = _sperruhr()  # S-1784: ab hier hält diese Verbindung die Schreibsperre
         try:
             yield db
         except BaseException:
             try:
                 db.execute("ROLLBACK")
+                ende = _sperruhr()  # S-1784: Der Ausgleich danach ist eine eigene Transaktion und zählt nicht zu dieser
             finally:
                 _nach_ruecknahme(db)
             raise
@@ -2006,12 +2124,54 @@ def _schreiben():
                 db.execute("ROLLBACK")
             except sqlite3.Error:
                 pass
+            ende = _sperruhr()
             _nach_ruecknahme(db)
             raise
+        ende = _sperruhr()
     finally:
         _SCHREIBEND.pop(id(db), None)
         _TRANSAKTION.pop(id(db), None)
-        db.close()
+        db.close()  # die Sperre ist frei, erst danach wird protokolliert
+        if beginn is not None:
+            _lange_transaktion_merken((_sperruhr() if ende is None else ende) - beginn)
+
+
+# S-1784: Schreibtransaktionen über dieser Dauer stehen mit Zeitpunkt, Dauer und Aufrufstelle in `laufzeit/lange_transaktionen.jsonl`.
+# Alle vier Stellen, die die Schreibsperre der Firmendatenbank nehmen, messen: `_schreiben`, `_ausgleich_nachholen`, die Umstellung in `verbinden`, `_luecke_offen`.
+_sperruhr = time.monotonic  # eigener Name, damit ein Test nur diese Uhr stellt
+LANGE_TRANSAKTION_S = 10
+LANGE_TRANSAKTIONEN = "lange_transaktionen.jsonl"
+
+
+def _lange_transaktion_merken(dauer):
+    """Nur Modul und Funktion der Aufrufstelle, nie Argumente, Werte oder Texte. Ein Fehler beim Schreiben verdeckt nichts."""
+    if dauer <= LANGE_TRANSAKTION_S:
+        return
+    rahmen, aufruf = sys._getframe(1), []
+    while rahmen is not None and len(aufruf) < 3:
+        datei = Path(rahmen.f_code.co_filename)
+        if datei.stem != "contextlib" and rahmen.f_code.co_name not in ("_lange_transaktion_merken", "_schreiben", "transaktion"):
+            aufruf.append(f"{datei.stem}.{rahmen.f_code.co_name}")
+        rahmen = rahmen.f_back
+    try:
+        with open(laufzeit() / LANGE_TRANSAKTIONEN, "a", encoding="utf-8") as datei:
+            datei.write(json.dumps({"zeit": jetzt_iso(), "dauer_s": round(dauer, 1), "aufruf": " < ".join(aufruf)}) + "\n")
+    except OSError:
+        traceback.print_exc(file=sys.stderr)
+
+
+# S-1784: Ein Vorlauf auf einer Kopie der Datenbank schreibt nichts an die Nachweiskette.
+_OHNE_KETTE = contextvars.ContextVar("ohne_kette", default=False)
+
+
+@contextmanager
+def ohne_kette():
+    """Nur für das Vorrechnen auf einer Kopie im Speicher (`integration.ohne_git_buchen`): `nachweis` liefert eine leere Zeile und schreibt nichts."""
+    marke = _OHNE_KETTE.set(True)
+    try:
+        yield
+    finally:
+        _OHNE_KETTE.reset(marke)
 
 
 # O175 (OPL-175): Je offener Schreibtransaktion aus `_schreiben` die kleinste seq, die sie an die Kette gehängt hat, None ohne Zeile (Schlüssel `id` der
@@ -2380,8 +2540,10 @@ def _ausgleich_nachholen(ab=None):
     try:
         db = verbinden()
         _TRANSAKTION[id(db)] = _neue_transaktion()
+        beginn = None
         try:
             db.execute("BEGIN IMMEDIATE")
+            beginn = _sperruhr()
             try:
                 _luecke_ausgleichen(db, ab)
             except BaseException:
@@ -2391,6 +2553,8 @@ def _ausgleich_nachholen(ab=None):
         finally:
             _TRANSAKTION.pop(id(db), None)
             db.close()
+            if beginn is not None:
+                _lange_transaktion_merken(_sperruhr() - beginn)  # S-1784
     except Exception:
         traceback.print_exc(file=sys.stderr)
 
@@ -2424,11 +2588,13 @@ def _luecke_offen():
         db = sqlite3.connect(db_pfad(), timeout=0, isolation_level=None)
     except sqlite3.Error:
         return None
+    beginn = None
     try:
         try:
             db.execute("BEGIN IMMEDIATE")
         except sqlite3.Error:
             return None
+        beginn = _sperruhr()
         try:
             kopf = db.execute("SELECT seq FROM nachweis_kopf WHERE id = 1").fetchone()
             letzter = _letzter_eintrag()
@@ -2439,6 +2605,8 @@ def _luecke_offen():
         return None
     finally:
         db.close()
+        if beginn is not None:
+            _lange_transaktion_merken(_sperruhr() - beginn)  # S-1784: liest nur, hält aber die Schreibsperre
 
 
 _GRENZE_BEKANNT = set()
@@ -2478,6 +2646,8 @@ def nachweis(art, daten=None, ergebnis="DECIDED", akteur=None, db=None, grenze_s
     """Hängt einen Eintrag der Fassung 2 an die Hash-Kette. Innerhalb einer Transaktion `db` mitgeben und als Letztes aufrufen.
     Wer, für wen und wie kommen aus `kontext()`. Ohne Kontext gibt es keinen Eintrag (`identitaet_fehlt`); nur eine Weigerung steht dann unter dem Prozess, der
     verweigert, mit `beleg: keiner`. `grenze_schreiben=False` nur für das Erzeugen beim Update: Der alte Prozess schreibt danach noch eine Zeile der Fassung 1."""
+    if _OHNE_KETTE.get():  # S-1784: Vorrechnen; die Zeile schreibt erst die Transaktion
+        return {"seq": 0, "hash": "", "art": art, "daten": daten or {}}
     k = kontext_oder_none()
     if ergebnis == AUSGLEICH:  # O175: Die Ausgleichszeile schreibt nur der Kern selbst (`_luecke_ausgleichen`), nie ein Aufrufer
         raise Verweigert("ausgleich_nur_kern", art=str(art)[:64])

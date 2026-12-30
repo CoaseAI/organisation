@@ -919,8 +919,9 @@ class S590Schalter(S590Test):
 
     def test_s590_schalter_ist_weder_werkzeug_noch_konfiguration_noch_vollmacht(self):
         namen = {f.werkzeug["name"] for p in profile.PLATTFORMEN for f in importlib.import_module(p).WERKZEUGE}
-        self.assertEqual({n for n in namen if "adhoc" in n}, {"adhoc_abschliessen"}, "kein Werkzeug schaltet")
-        self.assertFalse([n for liste in profile.werkzeug_positivliste().values() for n in liste if "adhoc" in n and n != "adhoc_abschliessen"])
+        # S-1664: `adhoc_ersetzen` schaltet auch nicht; es steht erst da, wenn der Gründer es in die Positivliste einträgt
+        self.assertEqual({n for n in namen if "adhoc" in n} - {"adhoc_ersetzen"}, {"adhoc_abschliessen"}, "kein Werkzeug schaltet")
+        self.assertFalse([n for liste in profile.werkzeug_positivliste().values() for n in liste if "adhoc" in n and n not in ("adhoc_abschliessen", "adhoc_ersetzen")])
         for handlung in ("adhoc.einschalten", "adhoc.ausschalten"):
             self.assertIsNone(handlung_weg.zeile_fuer(handlung), "keine Zeile von E-16, also keine der Vollmacht")
             self.assertIn(handlung, handlung_weg.CLI_NUR_GRUENDER)

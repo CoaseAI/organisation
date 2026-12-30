@@ -9,6 +9,7 @@ import re
 import backlog
 import bus
 import controlling
+import detail
 import fachtabellen
 import gruenderbeleg
 import handlung_weg
@@ -129,6 +130,7 @@ def _gegenstand_pruefen(db, art, gegenstand, wer, m):
     "architekt {auftrag, strukturen optional} (nur Stab, erteilen nur Gruender). "
     "Alle Textfelder Pflicht. Schweigen ist keine Zustimmung."
 )
+@detail.ohne_zitat
 def freigabe_anfragen(art: str, was: str, warum: str, risiko: str, rollback: str, nachweis: str, gegenstand: dict = None):
     m = kern.modell()
     wer = kern.ich(m)
@@ -229,7 +231,7 @@ def _wirken(db, zeile, akteur):
     gegenstand = json.loads(zeile["gegenstand"])
     if art == "ziel":
         backlog.ziel_pruefen_fuer_freigabe(db, gegenstand["eintrag"])
-        zielrunden.erteilung_pruefen(db, gegenstand)  # S-544
+        zielrunden.freigabe_pruefen(db, gegenstand)  # S-544, S-1678
         zielphase.erteilung_pruefen(db, gegenstand["eintrag"], zeile["id"])  # S-545
         zielrunden.verbrauchen(db, gegenstand["eintrag"], zeile["id"])  # S-548: nach der Freigabe beginnt der Zähler neu
         backlog.ziel_status_setzen(db, gegenstand["eintrag"], "bereit")

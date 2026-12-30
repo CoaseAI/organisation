@@ -139,14 +139,16 @@ def _dateinamen(treffer):
     return namen
 
 
-def melden(grund, treffer, stand):
-    """S-1358: je eine Nachricht an Stab und Architekt. Scheitert sie, bleiben Weigerung und Protokollzeile."""
+def melden(grund, treffer, stand, zurueckgenommen=False):
+    """S-1358: je eine Nachricht an Stab und Architekt. Scheitert sie, bleiben Weigerung und Protokollzeile. S-1695: `zurueckgenommen` nennt die Rücknahme
+    der eigenen STOP-Marke nach einem Abbruch."""
     for an in EMPFAENGER:
         try:
             import bus
             namen = _dateinamen(treffer)
             text = (f"Die tägliche Sicherung ist gescheitert. Grund: {re.sub(r'[^A-Za-z0-9_]', '_', str(grund))[:80]}."
-                    + (f" Dateien: {', '.join(namen)}." if namen else "") + f" {stand}")
+                    + (f" Dateien: {', '.join(namen)}." if namen else "")
+                    + (" Die Sicherung hat ihre eigene STOP-Marke zurückgenommen." if zurueckgenommen else "") + f" {stand}")
             with kern.transaktion() as db:
                 bus.plattform_senden(db, "plattform", an, "escalation.raise", f"sicherung-{kern.jetzt():%Y-%m-%d}", text, stufe=None)
         except Exception as fehler:  # noqa: BLE001  die Meldung darf die Weigerung nie verdecken
@@ -169,7 +171,7 @@ def lauf(umgebung=None):
         stand = letzte_sicherung()
         return _lauf(treffer)
     except kern.Verweigert as fehler:
-        melden(fehler.daten.get("ursache") or fehler.grund, treffer, stand)
+        melden(fehler.daten.get("ursache") or fehler.grund, treffer, stand, fehler.daten.get("stop_zurueckgenommen") == "ja")
         raise
     except Exception as fehler:
         try:
@@ -193,7 +195,9 @@ def _lauf(treffer):
     pfad = kern.home() / "sicherung" / name
     if not ARCHIV.fullmatch(name) or not pfad.is_file():
         grund = str(antwort.get("grund") or "kein_archiv") if isinstance(antwort, dict) else "keine_antwort"
-        _weigern("sicherung_fehlgeschlagen", ursache=grund)
+        # S-1695: Nach einem Abbruch steht im Protokoll und in der Meldung, ob die eigene STOP-Marke zurückgenommen wurde.
+        ruecknahme = antwort.get("daten", {}).get("stop_zurueckgenommen") if isinstance(antwort, dict) else None
+        _weigern("sicherung_fehlgeschlagen", ursache=grund, **({"stop_zurueckgenommen": "ja"} if ruecknahme else {}))
     summe = pruefsumme_schreiben(pfad)
     protokoll("sicherung_ok", archiv=name, sha256=summe)
     return {"archiv": name, "sha256": summe}

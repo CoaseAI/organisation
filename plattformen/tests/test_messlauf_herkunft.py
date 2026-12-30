@@ -386,6 +386,20 @@ class ImContainer(ContainerTest):
         self.assertEqual(json.loads(zeile["befund"])["uebersprungene"], ["test_x.K.test_a"])
         self.assertIn("uebersprungene_tests", messlauf.OHNE_ERGEBNIS)
 
+    def befund_nach(self, **ergebnis):
+        story, _, commit = self.mit_baum()
+        self.messen(ergebnis, story, commit)
+        zeile = self.zeile("ML-1")
+        self.assertEqual(zeile["zustand"], "gruen")
+        return json.loads(zeile["befund"] or "{}")
+
+    def test_gruener_container_lauf_nennt_null_uebersprungene(self):
+        """S-1728: aus der geprüften Meldung und der Summe der Ausgabe."""
+        self.assertEqual(self.befund_nach(uebersprungen=0, ausgabe="Ran 2 tests in 0.1s\n\nOK\n")["uebersprungen"], 0)
+
+    def test_gruener_container_lauf_ohne_beleg_nennt_keine_zahl(self):
+        self.assertNotIn("uebersprungen", self.befund_nach(uebersprungen=0, ausgabe="keine Summe"))
+
     def test_stop_im_container_lauf_setzt_die_anforderung_zurueck(self):
         story, _, commit = self.mit_baum()
         self.ok(self.anfordern("a1-autor-1", story, "unittest"))

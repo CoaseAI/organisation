@@ -28,6 +28,7 @@ import ausfuehrbarkeit
 import buchung
 import bus
 import controlling
+import detail
 import fristuhr
 import handlung_weg
 import kern
@@ -745,6 +746,9 @@ def _ergebnis_lesen(stdout, stderr, rueckgabe, abgebrochen, max_usd):
         ergebnis.pop("modelUsage", None)
     if not isinstance(ergebnis.get("permission_denials"), list):
         ergebnis["permission_denials"] = []
+    # S-1501: ergebnis.json ist für Agenten lesbar, die Eingabe eines vertraulichen Werkzeugs steht darum nur als Summe darin (`detail.NUR_SUMME`).
+    ergebnis["permission_denials"] = [{**d, "tool_input": detail.eingabe_als_summe(d.get("tool_input"))} if isinstance(d, dict) and detail.nur_summe(d.get("tool_name")) else d
+                                      for d in ergebnis["permission_denials"]]
     return ergebnis
 
 
@@ -1225,11 +1229,12 @@ def agentensandbox_start(pfad):
 # --- Der Lauf -------------------------------------------------------------
 
 @kern.antwortet
-def lauf(agent, auftrag, story="", sitzung="", topf="", max_usd=None, max_turns=None, modell=None, kette="", weg="", referenz="", mensch=None, art="", ausloeser=""):
+def lauf(agent, auftrag, story="", sitzung="", topf="", max_usd=None, max_turns=None, modell=None, kette="", weg="", referenz="", mensch=None, art="", ausloeser="", noch_faellig=None):
     """Startet genau einen Agentenlauf. Antwort: id (run), is_error, kosten_usd, result.
     S-1032 (Z41-k5, K2): `ausloeser` ist der Code, der den Lauf auslöst (Takt, CLI, Sitzung); leer fällt auf `hand.<weg>` zurück, nie auf einen leeren Wert.
     0.15.0 (A3): `art` ist die Art der Arbeit aus `platforms.arbeit` (Takt, Sitzung, CLI); leer heißt Modell der Rolle. Sie steht in `laeufe.art` und im Nachweis.
-    Eintrag 052: Der Architekt braucht `weg` (gruender mit `mensch`, oder stab mit `referenz`); beim Weg stab kommt der Auftrag aus der Freigabe."""
+    Eintrag 052: Der Architekt braucht `weg` (gruender mit `mensch`, oder stab mit `referenz`); beim Weg stab kommt der Auftrag aus der Freigabe.
+    S-1664: `noch_faellig` (nur der Takt) wird unter der Sperre des Laufs gefragt; False verweigert `status_falsch` ohne Lauf, Budget und Buchung."""
     kern.pflicht(agent=agent)
     if not (kern.ist_architekt(agent) and weg == "stab"):
         kern.pflicht(auftrag=auftrag)
@@ -1325,6 +1330,8 @@ def lauf(agent, auftrag, story="", sitzung="", topf="", max_usd=None, max_turns=
         **({"boot_id": boot} if boot is not None else {}),  # U4a: nur unter Linux und WSL; auf dem Mac kein neuer Schlüssel
     }
     try:
+        if noch_faellig is not None and not noch_faellig():  # S-1664: erst unter der Sperre sicher, denn wer die Arbeit ersetzt, sieht ab hier den offenen Lauf
+            raise kern.Verweigert("status_falsch", agent=agent, gegenstand=gegenstand)
         ordner.mkdir(parents=True, exist_ok=True)
         _budget_reservieren(eintrag, daten, deckel)
         max_budget = eintrag["max_usd"]
@@ -1352,6 +1359,7 @@ def lauf(agent, auftrag, story="", sitzung="", topf="", max_usd=None, max_turns=
             ergebnis["duration_ms"] = dauer_ms
         # `ScheduleWakeup` hält den Lauf am Leben, `duration_ms` nennt aber nur den letzten Abschnitt. Für Stunden und Takt zählt die ganze Zeit.
         ergebnis["duration_ms"] = max(ergebnis["duration_ms"], dauer_ms)
+        detail.lauf_sperren(agent, ergebnis)  # S-1730: Der Laufbericht trägt keinen Wortlaut aus dem Detailprotokoll
         kern.json_schreiben(ordner / "ergebnis.json", ergebnis)
         verweigert = _werkzeuge_der_verweigerungen(ergebnis)
         ursache = _ursache(ergebnis) or ""  # Block 5: leer ohne Fehler
@@ -1518,7 +1526,10 @@ def oeffnen(mensch="gruender"):
                    "AND schluessel NOT LIKE 'arbeitsbaum%' "  # S-654: sonst meldete jeder Start jeden stehen gebliebenen Arbeitsbaum erneut
                    "AND schluessel NOT LIKE 'zielauftrag:%' "  # S-545 (`zielphase.MARKE`): sonst gälte eine verbrauchte Fertigmeldung nach dem Start wieder
                    "AND schluessel <> 'adhoc_ohne_eigner' "  # S-590 (`adhoc.OHNE_EIGNER_MARKE`): sonst meldete jeder Start dieselben Fälle erneut
-                   "AND schluessel NOT LIKE 'retro\\_%' ESCAPE '\\' AND schluessel NOT LIKE 'stichtag\\_marke:%' ESCAPE '\\'")
+                   "AND schluessel NOT LIKE 'retro\\_%' ESCAPE '\\' AND schluessel NOT LIKE 'stichtag\\_marke:%' ESCAPE '\\' "
+                   # S-1666 (k2), S-1727 (k3): sonst mahnte, eskalierte und meldete der Takt nach jedem Start neu, und die Frist ab messbar begänne von vorn
+                   "AND schluessel NOT LIKE 'mahnung:%' AND schluessel NOT LIKE 'aussen\\_messbar:%' ESCAPE '\\' "
+                   "AND schluessel NOT LIKE 'buendelvorschlag:%'")
         if stand or seit or fristuhr.offen(db, "stop"):  # S-599
             _claims_enden(db)
         if seit:  # auch ein STOP, dessen Pause `stoppen` nicht schreiben konnte, zählt ab seiner Datei

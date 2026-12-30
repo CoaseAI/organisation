@@ -5,6 +5,8 @@ S-653: Die Klassen `Verben`, `Fortsetzen`, `Verwerfen` und `VerwerfenNachLauf` s
 import contextlib
 import io
 import json
+import re
+import sqlite3
 import subprocess
 import threading
 import time
@@ -389,6 +391,78 @@ class Arbeit(LauferTest):
         self.assertEqual(len(zeilen), 1)
         self.assertIn(daten["beginn"], zeilen[0])
         self.assertIn("dauer_s", zeilen[0])
+
+    def test_s1720_k4_dauerlauf_weist_is_alive_in_abschnitten_aus(self):
+        self.story_bereit()
+        ausgabe = io.StringIO()
+        with mock.patch.object(takt, "PROFIL_AB_S", -1), mock.patch.object(takt.time, "sleep"), contextlib.redirect_stdout(ausgabe):
+            self.ok(takt.dauer(1, durchgaenge=1, abgekoppelt=False))
+        (zeile,) = [z for z in ausgabe.getvalue().splitlines() if "is_alive_lesen_s" in z]
+        treffer = re.fullmatch(r"\S+ takt durchgang beginn \S+ dauer_s ([0-9.]+)((?: [a-z_]+_s [0-9.]+)+)", zeile)
+        self.assertIsNotNone(treffer, f"nur Namen und Zahlen: {zeile}")
+        paare = re.findall(r"([a-z_]+)_s ([0-9.]+)", treffer.group(2))
+        self.assertEqual([name for name, _ in paare],
+                         ["vorbereitung", "faellige_arbeit", "auswahl", "is_alive_lesen", "is_alive_pruefen", "meldungen", "laeufe"])
+        self.assertAlmostEqual(sum(float(wert) for _, wert in paare), float(treffer.group(1)), delta=0.1)
+
+    def test_s1720_k4_dauerlauf_schreibt_die_abschnitte_nur_ueber_60_sekunden(self):
+        for dauer_s, zeilen in ((60.0, 0), (60.001, 1)):
+            daten = {"gestartet": [], "uebersprungen": [], "beginn": "2026-01-01T00:00:00+00:00", "dauer_s": dauer_s, "profil": {"is_alive_pruefen": dauer_s}}
+            antwort = {"status": "DECIDED", "grund": None, "id": None, "daten": daten}
+            ausgabe = io.StringIO()
+            with self.subTest(dauer_s=dauer_s), mock.patch.object(takt, "einmal", return_value=antwort), mock.patch.object(takt.time, "sleep"), \
+                    contextlib.redirect_stdout(ausgabe):
+                self.ok(takt.dauer(1, durchgaenge=1))
+                self.assertEqual(len([z for z in ausgabe.getvalue().splitlines() if "is_alive_pruefen_s" in z]), zeilen)
+
+    def _dauerlauf_mit_fehler(self, modul, name, ab_s, meldung="database is locked"):
+        """Ein Durchgang des Dauerlaufs, in dem `modul.name` nach 0,3 s an der Datenbank scheitert: (Antwort, [(Dauer, {Abschnitt: Sekunden})])."""
+        def scheitern(*_, **__):
+            threading.Event().wait(0.3)  # time.sleep ist ersetzt
+            raise sqlite3.OperationalError(meldung)
+
+        ausgabe = io.StringIO()
+        with mock.patch.object(takt, "PROFIL_AB_S", ab_s), mock.patch.object(takt.time, "sleep"), mock.patch.object(modul, name, scheitern), \
+                contextlib.redirect_stdout(ausgabe), contextlib.redirect_stderr(io.StringIO()):
+            antwort = takt.dauer(1, durchgaenge=1, abgekoppelt=False)
+        zeilen = [z for z in ausgabe.getvalue().splitlines() if "vorbereitung_s" in z]
+        werte = [z.partition("dauer_s ")[2] for z in zeilen]
+        return antwort, [(float(w.split()[0]), {name: float(zahl) for name, zahl in re.findall(r"([a-z_]+)_s ([0-9.]+)", w)}) for w in werte]
+
+    def test_s1720_k4_fehler_in_is_alive_behaelt_seinen_abschnitt(self):
+        self.story_bereit()
+        antwort, zeilen = self._dauerlauf_mit_fehler(takt.is_alive_wecken, "reagieren", 0.2)
+        self.ok(antwort)
+        ((dauer_s, profil),) = zeilen
+        self.assertEqual(list(profil), ["vorbereitung", "faellige_arbeit", "auswahl", "is_alive_lesen", "is_alive_pruefen", "meldungen", "laeufe"])
+        self.assertGreaterEqual(profil["is_alive_pruefen"], 0.29)
+        self.assertAlmostEqual(sum(profil.values()), dauer_s, delta=0.1)
+
+    def test_s1720_k4_fehler_beim_lesen_zaehlt_zum_lesen(self):
+        self.story_bereit()
+        antwort, ((_, profil),) = self._dauerlauf_mit_fehler(takt.is_alive, "hauptzweig_weiter", 0.2)
+        self.ok(antwort)
+        self.assertGreaterEqual(profil["is_alive_lesen"], 0.29)
+        self.assertNotIn("is_alive_pruefen", profil)
+
+    def test_s1720_k4_abgebrochener_durchgang_schreibt_die_abschnitte(self):
+        self.story_bereit()
+        for meldung, gesperrt in (("disk I/O error", False), ("database is locked", True)):  # S-1788: Eine Sperre beendet den Durchgang, nicht den Dauerlauf
+            with self.subTest(meldung=meldung):
+                antwort, zeilen = self._dauerlauf_mit_fehler(takt, "_budget_stopps_melden", 0.2, meldung)
+                self.ok(antwort) if gesperrt else self.nein(antwort, "interner_fehler:OperationalError")
+                ((dauer_s, profil),) = zeilen
+                self.assertEqual(list(profil), ["vorbereitung", "faellige_arbeit", "auswahl", "is_alive_lesen", "is_alive_pruefen", "meldungen"])
+                self.assertGreaterEqual(profil["meldungen"], 0.29)
+                self.assertAlmostEqual(sum(profil.values()), dauer_s, delta=0.1)
+
+    def test_s1720_k4_negativ_kurzer_abgebrochener_durchgang_ohne_abschnitte(self):
+        self.story_bereit()
+        for meldung, gesperrt in (("disk I/O error", False), ("database is locked", True)):
+            with self.subTest(meldung=meldung):
+                antwort, zeilen = self._dauerlauf_mit_fehler(takt, "_budget_stopps_melden", 60, meldung)
+                self.ok(antwort) if gesperrt else self.nein(antwort, "interner_fehler:OperationalError")
+                self.assertEqual(zeilen, [])
 
     AGENTEN5 = ("a1-po", "a1-autor-1", "a1-autor-2", "a1-teamcoach", "stabs-agent")
 

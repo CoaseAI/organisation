@@ -25,6 +25,9 @@ eintraege:
   - {element: plattformen/adhoc.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
   - {element: plattformen/anfrage_eingang.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "playbooks/anfragekanaele-einrichten.md", stand: "2026-12-25"}
   - {element: plattformen/anfrage_schalter.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-24"}
+  - {element: plattformen/anfrage_vertraulich.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-26"}
+  - {element: plattformen/partner_nachweis.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-28"}
+  - {element: plattformen/partner_schalter.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-28"}
   - {element: plattformen/anfrage_weiterleitung.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-26"}
   - {element: plattformen/antwort_tor.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-24"}
   - {element: plattformen/architekt_lage.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-16"}
@@ -34,6 +37,7 @@ eintraege:
   - {element: plattformen/backlog.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "playbooks/anforderungen-und-abnahme.md", stand: "2026-11-15"}
   - {element: plattformen/betriebsumgebung.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-10"}
   - {element: plattformen/buchung.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-15"}
+  - {element: plattformen/buendelvorschlag.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-29"}
   - {element: plattformen/bus.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "playbooks/zusammenarbeit-agenten.md", stand: "2026-11-15"}
   - {element: plattformen/cli.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-15"}
   - {element: plattformen/controlling.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-15"}
@@ -41,6 +45,7 @@ eintraege:
   - {element: plattformen/dauerauftrag.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-15"}
   - {element: plattformen/dauerbetrieb.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-16"}
   - {element: plattformen/detail.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-15"}
+  - {element: plattformen/dienstleister.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-26"}
   - {element: plattformen/eskalation.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
   - {element: plattformen/fristuhr.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
   - {element: plattformen/k10.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
@@ -107,6 +112,7 @@ eintraege:
   - {element: plattformen/uebergaenge.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-25"}
   - {element: plattformen/praedikate.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-11-26"}
   - {element: plattformen/konsequenzautomat.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
+  - {element: plattformen/konsequenz_auswertung.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-29"}
   - {element: plattformen/diagnosepaket.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
   - {element: plattformen/plattformprobe.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}
   - {element: plattformen/teilfreigabe.py, art: modul, fachlich_verantwortlich: architekt-kommissarisch, playbook: "", stand: "2026-12-01"}

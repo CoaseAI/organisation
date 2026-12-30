@@ -1,5 +1,10 @@
 {
-  "hinweis": "S-608, S-616: Schalter der Plattform außerhalb von model/platforms.yaml; plattformschalter.py mischt sie beim Kompilieren in `platforms`. retro_kaskade (G-58, T-51): massnahme_beleg: eine Maßnahme wird nur mit Beleg erledigt. Nicht gesetzt und damit aus: ein (Retros je Ziel statt je Planung), lehren_einheit (Recht des Einheiten-Tandems, Lehren zu buchen; setzt der Gründer), frist_wochenschnitte (Wert des Gründers). detail_leserechte (T-79, Z-40 A-k16): Agenten, die das Detailprotokoll (laufzeit/detail) lesen dürfen. Leer: kein Agent. Ein Eintrag gilt nur für einen Agenten der Kettenrolle K5 und nie für seine Subagenten; eine Liste mit einem anderen Eintrag gilt als ungültig, dann liest niemand (detail.leserechte).",
-  "retro_kaskade": {"massnahme_beleg": true},
-  "detail_leserechte": []
+  "hinweis": "S-608, S-616: Schalter der Plattform außerhalb von model/platforms.yaml; plattformschalter.py mischt sie beim Kompilieren in `platforms`. retro_kaskade (G-58, T-51): massnahme_beleg: eine Maßnahme wird nur mit Beleg erledigt. S-1644 (Freigabe A-897): ein (Retros je Ziel, zusätzlich zu denen je Etappe und Planung) und lehren_einheit (Recht des Einheiten-Tandems, Lehren zu buchen) sind ausgeliefert an. Nicht gesetzt: frist_wochenschnitte (Wert des Gründers). detail_leserechte (T-79, Z-40 A-k16): Agenten, die das Detailprotokoll (laufzeit/detail) lesen dürfen. Leer: kein Agent. Ein Eintrag gilt nur für einen Agenten der Kettenrolle K5 und nie für seine Subagenten; eine Liste mit einem anderen Eintrag gilt als ungültig, dann liest niemand (detail.leserechte). S-1199: Ein ausgeliefert: wartefrist_auswerten (S-735), wartefrist_rolle_wecken (RS-11) und vorbereitung_schwelle_b (RS-24); ohne genau {\"ein\": true} ist jeder davon aus. S-1648 (Freigabe A-972): aussen_bediener_architekt (S-472) ist ausgeliefert ein, nur genau {\"ein\": true} gilt. zahl_nur_messlauf_ab (S-528): ab diesem Zeitpunkt nehmen neue zahl-Kriterien an Stories nur ein Ergebnis mit Prüfskript; ein ungültiger Wert gilt für alle.",
+  "retro_kaskade": {"massnahme_beleg": true, "ein": true, "lehren_einheit": true},
+  "detail_leserechte": [],
+  "wartefrist_auswerten": {"ein": true},
+  "wartefrist_rolle_wecken": {"ein": true},
+  "vorbereitung_schwelle_b": {"ein": true},
+  "aussen_bediener_architekt": {"ein": true},
+  "zahl_nur_messlauf_ab": "2027-01-08T00:00:00+00:00"
 }

@@ -201,6 +201,102 @@ class MitRahmen(FirmaTest):
         self.assertEqual(self.ok(rahmen.verb("defer", "S-1", "Grund", kette="K-1", bedingung="wenn der Kunde antwortet", frist=weit))["frist"], weit)
         self.nein(rahmen.verb("defer", "S-1", "Grund", kette="K-1", bedingung="wenn der Kunde antwortet"), "text_braucht_frist")
 
+    def eintraege(self, *zeilen):
+        """Einträge (id, ebene, parent) direkt anlegen: Für die Kette zählen nur Kennung und parent."""
+        with kern.transaktion() as db:
+            for kennung, ebene, parent in zeilen:
+                db.execute("INSERT INTO eintraege (id, ebene, parent, fuer_wen, was, wozu, konsequenz, qualitaet, status, ersteller, erstellt, geaendert) "
+                           "VALUES (?, ?, ?, 'F', 'W', 'Z', 'K', 'Q', 'bereit', 'o1-po', 't', 't')", (kennung, ebene, parent))
+
+    def zwei_ketten(self):
+        self.eintraege(("Z-91", "ziel", None), ("F-91", "feature", "Z-91"), ("S-91", "story", "F-91"), ("S-92", "story", "F-91"), ("S-93", "story", "F-91"),
+                       ("Z-92", "ziel", None), ("F-92", "feature", "Z-92"), ("S-94", "story", "F-92"))
+
+    def zurueckstellen(self, gegenstand, kette="K-1"):
+        return rahmen.verb("defer", gegenstand, "Grund", kette=kette, bedingung=(kern.jetzt() + timedelta(days=1)).isoformat())
+
+    def abgewiesen(self, gegenstand, kette="K-1", abgeleitet="S-91"):
+        antwort = self.nein(self.zurueckstellen(gegenstand, kette), "grenze_defer")
+        self.assertEqual((antwort["daten"]["hoechstens"], antwort["daten"]["kette"]), (6, abgeleitet))
+
+    def test_defer_fremde_kette_angabe_verbraucht_nicht(self):
+        """S-1697 k1 (a): auch nicht im selben Feature oder Ziel und mit derselben kette-Angabe."""
+        self.zwei_ketten()
+        for _ in range(6):
+            self.ok(self.zurueckstellen("S-91"))
+        self.abgewiesen("S-91")
+        for gegenstand in ("S-92", "F-91", "Z-91", "S-94"):
+            self.ok(self.zurueckstellen(gegenstand))
+
+    def test_defer_gleicher_gegenstand_zaehlt_auch_alte_eintraege(self):
+        """S-1697 k1 (b): Bestand mit freien Kettennamen zählt, auch geschlossene Verben."""
+        self.zwei_ketten()
+        with kern.transaktion() as db:
+            for n in range(6):
+                db.execute("INSERT INTO verben VALUES (?, 'defer', 'S-91', ?, '', 'A', 'alt', '{}', 'stabs-agent', '1', 'geschlossen', 't')",
+                           (f"V-{900 + n}", f"frei-{n}"))
+        self.abgewiesen("S-91", "frei-0")
+
+    def test_defer_andere_kette_angabe_umgeht_nicht(self):
+        """S-1697 k1 (c)."""
+        self.zwei_ketten()
+        for n in range(6):
+            self.ok(self.zurueckstellen("S-91", f"K-{n}"))
+        self.abgewiesen("S-91", "K-neu")
+        self.abgewiesen(" S-91 ", "K-neu")
+
+    def fuehrende_kennungen(self, story):
+        """Verb, Adhoc, Nachricht und Lauf, die zu `story` führen; die Nachricht über das Verb."""
+        verb = self.ok(rahmen.verb("inform", story, "Grund"))["id"]
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO adhoc (id, erwartet, empfaenger, blockiert) VALUES ('AH-91', 'E', 'o1-po', ?)", (story,))
+            db.execute("INSERT INTO nachrichten (id, von, an, code, decke, vorgang, frist, fingerprint, status, erstellt) "
+                       "VALUES ('N-9901', 'o1-po', 'stabs-agent', 'info.share', 'auto', ?, '', 'f', 'offen', 't')", (verb,))
+            db.execute("INSERT INTO laeufe (run, agent, instanz, modell, org_version, story, kette, ziel, topf, einheit, team, start, ende, dauer_ms, turns, "
+                       "kosten_usd, is_error, permission_denials) VALUES ('L-9901', 'o1-po', 'I-1', 'm', 'v', ?, '', '', '', '', '', 't', 't', 0, 0, 0, 0, '[]')",
+                       (story,))
+        return (verb, "AH-91", "N-9901", "L-9901")
+
+    def test_defer_je_story_zaehlen_ihre_kennungen_zusammen(self):
+        """S-1697 k1 (d): Kennungen derselben Story zählen zusammen, zwei Stories desselben Ziels getrennt."""
+        self.zwei_ketten()
+        kennungen = self.fuehrende_kennungen("S-91")
+        for gegenstand in ("S-91", "S-91", *kennungen):
+            self.ok(self.zurueckstellen(gegenstand))
+        for gegenstand in ("S-91", *kennungen):
+            self.abgewiesen(gegenstand, "K-neu")
+        for _ in range(6):
+            self.ok(self.zurueckstellen("S-92"))
+        self.abgewiesen("S-92", abgeleitet="S-92")
+
+    def test_defer_ohne_story_zaehlt_je_auftrag(self):
+        """S-1697 k1: Feature, Ziel, Planung, Einheit, Team und Agent sind je ein eigener Auftrag, auch über ein Verb erreicht."""
+        self.zwei_ketten()
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO planungen (id, status, etappen, gestartet_von, erstellt, geaendert) VALUES ('PL-91', 'einheiten', 1, 'gruender', 't', 't')")
+        for nummer, auftrag in enumerate(("F-91", "Z-91", "PL-91", "A", "A1", "a1-po")):
+            verb = f"V-{800 + nummer}"
+            with kern.transaktion() as db:
+                db.execute("INSERT INTO verben VALUES (?, 'inform', ?, '', '', 'A', 'alt', '{}', 'stabs-agent', '1', 'geschlossen', 't')", (verb, auftrag))
+            for _ in range(5):
+                self.ok(self.zurueckstellen(auftrag))
+            self.ok(self.zurueckstellen(verb))
+            self.abgewiesen(auftrag, "K-neu", abgeleitet=auftrag)
+
+    def test_defer_topf_je_urheber(self):
+        """S-1697 k1 (e): Erfundene Kennungen und Freitext teilen je Urheber einen Topf; ein anderer Urheber hat seinen ganzen Topf, Stories bleiben frei."""
+        self.zwei_ketten()
+        ins_leere = ("S-901", "S-902", "ein Auftrag", "noch ein Auftrag", "L-99999", "BF-999")
+        for gegenstand in ins_leere:
+            self.ok(self.zurueckstellen(gegenstand))
+        self.abgewiesen("s-91", "K-neu", abgeleitet="ohne_sache:stabs-agent")
+        self.ok(self.zurueckstellen("S-91"))
+        # Heute darf nur der Stab defer. Den zweiten Urheber lässt der Test als Stab gelten, sonst wäre der Topf je Urheber nicht prüfbar.
+        with mock.patch.object(kern, "ist_stab", lambda kennung: kennung in ("stabs-agent", "a1-po")), self.als("a1-po"):
+            for gegenstand in ins_leere:
+                self.ok(self.zurueckstellen(gegenstand))
+            self.abgewiesen("ganz neu", abgeleitet="ohne_sache:a1-po")
+
     def test_bedingung_lesen(self):
         form, wert = rahmen.bedingung_lesen("2026-12-01")
         self.assertEqual((form, wert.isoformat()), ("zeitpunkt", "2026-12-01T00:00:00+00:00"))

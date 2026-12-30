@@ -176,8 +176,12 @@ class BelegLauncherEcht(LauferTest):
 NUR_GRUENDER = (frozenset(h for h in AUFRUFE if h.split(".")[0] in ("planpruefer", "p2", "ticket", "zielmittel", "zielhalt", "konsequenzimpuls",
                                                                      "story-entsperren"))  # S-467 (Nachbesserung, Befund 3)
                 | {"adhoc.einschalten", "adhoc.ausschalten"}  # S-455, S-590, S-456, S-582
+                | {"adhoc.ersetzen-einschalten", "adhoc.ersetzen-ausschalten"}  # S-1664
                 | {"anfrage.einschalten", "anfrage.ausschalten"}  # S-1554
                 | {"anfrage.zurueckgehalten", "anfrage.lesen", "anfrage.verwerfen"}  # S-1497
+                | {"anfrage.kennzeichnen"}  # S-1501
+                | {"anfrage.antwort"}  # S-1506
+                | {"partner.einschalten", "partner.ausschalten", "partner.vertrag"}  # S-1630
                 | {"vollmacht.aussen-einschalten", "vollmacht.aussen-ausschalten"}  # S-669
                 | {"vollmacht.beleg-einschalten", "vollmacht.beleg-ausschalten"}  # S-667
                 | {"stab.schalten"}  # S-725
@@ -193,7 +197,8 @@ NUR_GRUENDER = (frozenset(h for h in AUFRUFE if h.split(".")[0] in ("planpruefer
                 | {"messlauf-fernvergabe.einschalten", "messlauf-fernvergabe.ausschalten"}  # S-782
                 | {"rechner.setzen"}  # O168
                 | {"befund.schliessen"}  # S-912 (BF-481)
-                | {"sandbox.messen"})  # S-1461
+                | {"sandbox.messen"}  # S-1461
+                | {"dienstleister.kontakte"})  # S-1495
 WEIGERT_SELBST = ("nur_mensch_im_eigenen_terminal",)
 
 
@@ -220,6 +225,7 @@ class CliOhneMensch(WegTest):
                     continue
                 grund = ("als_architekt_noetig" if handlung in cli.OHNE_MENSCH else "nur_stab" if handlung in cli.NUR_STAB
                          else "nur_architekt" if handlung in cli.NUR_ARCHITEKT
+                         else "anfrage_freigabe_ohne_terminal" if handlung == "anfrage.freigeben"  # S-1506: eigene Weigerung je Weg
                          else "nur_gruender_terminal" if handlung in NUR_GRUENDER else WEIGERT_SELBST[0])
                 self.verweigert((code, text), grund)
                 self.assertEqual([e["ergebnis"] for e in neu], ["REFUSED"], neu)

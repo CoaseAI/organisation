@@ -3,7 +3,9 @@ seine Prozesse an und hält, bis der Test ihn freigibt. Die Läufe gehen über `
 Zustimmungsläufe. Jeder Test der Klasse `Budget` zu einer Teilaussage hat Läufe aus zwei Stories, eine Vollmessung beim Bericht (als Messlauf-Zeile
 nachgestellt, den echten Weg prüft S-652) und einen Zustimmungslauf. Eine Sandbox braucht der Test nicht."""
 import contextlib
+import json
 import os
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -27,6 +29,23 @@ COMMIT = "a" * 40
 def pruefung(kennung, prozesse=None, zeitlimit=600):
     eintrag = {"id": kennung, "art": "test", "befehl": ["python3", "-m", "unittest", "discover", "-s", "tests"], "zeitlimit_s": zeitlimit}
     return {**eintrag, **({"prozesse": prozesse} if prozesse else {})}
+
+
+@contextlib.contextmanager
+def alle_plaetze(zahl):
+    """S-1718: für einen Ersatz von `parallel_suite.laufen`: hält wie ein Lauf, dessen Prozesse alle rechnen, je Prozess einen Platz (`Belegung.platz`)."""
+    belegung = kernbudget.aktuell()
+    with contextlib.ExitStack() as stapel:
+        for _ in range(zahl):
+            stapel.enter_context(belegung.platz())
+        yield
+
+
+def fehlen_plaetze(ordner):
+    """Zahl der Läufe, die noch nicht laufen oder denen Plätze fehlen (S-1718)."""
+    with kernbudget._gesperrt(ordner) as db:
+        offen = kernbudget._offen(db)
+        return sum(not laeuft or nummer in offen for nummer, _, laeuft in kernbudget._staende(ordner, db))
 
 
 class Starts:
@@ -90,7 +109,8 @@ class Budget(hilfe.FirmaTest):
         def parallel(eintrag, *rest, **benannt):
             if benannt.get("auch_eine") and eintrag.get("prozesse", 1) <= 1:  # S-849 (BF-444): ein Prozess fällt auf den seriellen Lauf zurück, wie bisher
                 return None
-            return self.starts.start(threading.current_thread().name, eintrag["prozesse"])
+            with alle_plaetze(eintrag["prozesse"]):
+                return self.starts.start(threading.current_thread().name, eintrag["prozesse"])
 
         echt = kernbudget.belegen
 
@@ -126,9 +146,7 @@ class Budget(hilfe.FirmaTest):
             time.sleep(0.005)
 
     def wartende(self):
-        ordner = self.home / "laufzeit" / "kernbudget"
-        with kernbudget._gesperrt(ordner) as db:
-            return sum(not laeuft for _, _, laeuft in kernbudget._staende(ordner, db))
+        return fehlen_plaetze(self.home / "laufzeit" / "kernbudget")
 
     def starten(self, name, funktion, kennung):
         def arbeit():
@@ -206,9 +224,14 @@ class Budget(hilfe.FirmaTest):
         self.assertEqual(self.fehler, [])
 
     def test_ueber_dem_budget_startet_allein(self):
+        """Seit S-1718 gilt das für Läufe ohne `kernbudget.einzeln`; mit `einzeln`: `S1718Einzelstart.test_s1718_k4_ueber_dem_budget_nacheinander`."""
+        def gross(_):
+            with kernbudget.rang("2026-11-26T10:00:02+00:00"), kernbudget.belegen(9):
+                return self.starts.start("gross", 9)
+
         self.messung("a", "S-1", "eins", "2026-11-26T10:00:01+00:00")
         self.gestartet("a")
-        self.messung("gross", "S-2", "neun", "2026-11-26T10:00:02+00:00")
+        self.starten("gross", gross, "")
         self.bis(lambda: self.wartende() == 1, "gross wartet")
         self.zl("danach", "eins", "2026-11-26T10:00:03+00:00")
         self.bis(lambda: self.wartende() == 2, "danach wartet")
@@ -504,7 +527,8 @@ class U17oVolleKerne(hilfe.FirmaTest):
         def parallel(eintrag, *rest, **benannt):  # die Prozesszahl, die `prueflauf._einzeln` übergibt (`parallel_suite.prozesse`)
             if benannt.get("auch_eine") and rest[-1] <= 1:  # S-849 (BF-444): ein Prozess fällt auf den seriellen Lauf zurück, wie bisher
                 return None
-            return self.starts.start(threading.current_thread().name, rest[-1])
+            with alle_plaetze(rest[-1]):
+                return self.starts.start(threading.current_thread().name, rest[-1])
 
         for ziel, name, ersatz in ((kern, "modell", lambda *a, **k: m), (kern, "betriebsart", lambda: "linux"), (os, "cpu_count", lambda: self.KERNE),
                                    (prueflauf, "_Sandbox", lambda temp: sandbox), (prueflauf, "_programm", lambda eintrag: ("python3", ())),
@@ -557,6 +581,461 @@ class U17oVolleKerne(hilfe.FirmaTest):
         self.bis(lambda: len(self.ergebnisse) == 6, "alle fertig")
         self.assertEqual(self.fehler, [])
         self.assertEqual(self.starts.hoechstens, 22)
+
+
+class S1716Prozessplaetze(hilfe.FirmaTest):
+    """S-1716 (B1 zu D-8049): Ein Lauf belegt nur die Plätze seiner echten Prozesse. Echt laufen `prueflauf._einzeln` und `parallel_suite.laufen` mit dem
+    Kern-Budget; ersetzt sind Export (Dateien aus `self.baeume`) und Prozessstart. Jeder Testprozess hält, bis der Test ihn freigibt; er heißt
+    `<lauf>:<Dateien>`, der serielle Lauf `<lauf>:seriell`."""
+
+    BUDGET = 8
+    KEINE = ""  # leere Datei: parallel, ohne Erkennung
+
+    def setUp(self):
+        hilfe.FirmaTest.setUp(self)  # nicht super(): S1718Einzelstart übernimmt diese Methode, ohne von der Klasse zu erben
+        self.schloss, self.schluss = threading.Lock(), threading.Event()
+        self.baeume, self.module, self.funde, self.halte, self.laufend = {}, [], {}, {}, set()
+        self.threads, self.fehler, self.ergebnisse, self.hoechstens = {}, [], {}, 0
+        self.werfen, self.bei_erkennung = set(), []  # Prozesse, die mit einer Ausnahme enden; belegte Plätze während der Erkennung
+        self.vorgemerkt, self.zeitlimits = [], {}  # S-1718: während der Erkennung noch fehlende Plätze; Zeitlimit je Prozess
+        self.pruefungen = {f"p{n}": pruefung(f"p{n}", n) for n in (4, 6)}
+        self.modell = {**kern.modell(), "platforms": {**(kern.modell().get("platforms") or {}), "kern_budget": self.BUDGET}}
+
+        def export(ordner, commit, ziel):
+            ziel.mkdir(parents=True)
+            for pfad, text in self.baeume[commit].items():
+                (ziel / pfad).parent.mkdir(parents=True, exist_ok=True)
+                (ziel / pfad).write_text(text, encoding="utf-8")
+
+        def einzellauf(art, befehl, baum, platz, zeitlimit, lesbar=()):
+            quelle = befehl[2] if len(befehl) > 2 else ""
+            if quelle in (parallel_suite.LISTE, parallel_suite.ERKENNUNG):
+                (platz / "tmp").mkdir(exist_ok=True)
+                if quelle == parallel_suite.ERKENNUNG:
+                    self.vorgemerkt.append(self.fehlt())
+                    self.bei_erkennung.append(self.belegt())
+                if quelle == parallel_suite.LISTE:
+                    (platz / "tmp" / parallel_suite.MODULE_NAME).write_text(json.dumps(self.module), encoding="utf-8")
+                elif self.funde:  # ohne Funde fehlt das Ergebnis: der serielle Rückfall
+                    (platz / "tmp" / parallel_suite.ERKENNUNG_NAME).write_text(json.dumps(self.funde), encoding="utf-8")
+                return "gruen", "", ""
+            dateien = befehl[6:] if quelle == parallel_suite.LAEUFER_SAMMLER else befehl[5:]
+            name = f"{platz.parent.name}:{'+'.join(dateien) if quelle in (parallel_suite.LAEUFER, parallel_suite.LAEUFER_SAMMLER) else 'seriell'}"
+            with self.schloss:
+                halt = self.halte.setdefault(name, threading.Event())
+                self.laufend.add(name)
+                self.zeitlimits[name] = zeitlimit
+                self.hoechstens = max(self.hoechstens, len(self.laufend))
+            while not halt.wait(0.01) and not self.schluss.is_set():
+                pass
+            with self.schloss:
+                self.laufend.discard(name)
+            if name in self.werfen:
+                raise OSError("Platte voll")
+            if quelle in (parallel_suite.LAEUFER, parallel_suite.LAEUFER_SAMMLER):  # S-1718: Summe und JUnit wie der echte Läufer, je Prozess ein Test
+                (platz.parent / f"{platz.name}.ausgabe").write_text("Ran 1 test in 0.001s\n\nOK\n", encoding="utf-8")
+                (platz / "tmp").mkdir(exist_ok=True)
+                (platz / "tmp" / parallel_suite.JUNIT_NAME).write_text('<testsuite tests="1"><testcase id="t" name="t"/></testsuite>', encoding="utf-8")
+            return "gruen", "", "Ran 1 test in 0.001s\n\nOK\n"
+
+        for ziel, name, ersatz in ((kern, "modell", lambda *a, **k: self.modell), (prueflauf, "_programm", lambda e: ("python3", ())),
+                                   (prueflauf, "_export", export), (prueflauf, "_laufen", einzellauf), (prueflauf, "pruefungen", lambda m: self.pruefungen),
+                                   (kernbudget, "TAKT_S", 0.01)):
+            patcher = mock.patch.object(ziel, name, ersatz)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(self.beenden)
+
+    def beenden(self):
+        self.schluss.set()
+        for thread in self.threads.values():
+            thread.join(FRIST_S)
+
+    bis, wartende = Budget.bis, Budget.wartende
+
+    def fehlt(self):
+        ordner = self.home / "laufzeit" / "kernbudget"
+        with kernbudget._gesperrt(ordner) as db:
+            return sum(kernbudget._offen(db).values())
+
+    def lauf(self, name, dateien, prozesse=4, angefordert="", vorrang=None):
+        self.baeume[name] = {f"tests/{datei}": text for datei, text in dateien.items()}
+        temp = self.home / name
+        temp.mkdir()
+        kriterium = {"schluessel": "k", "version": 1, "pruefung": f"p{prozesse}", "pruefart": "test"}
+        baum = {"produkt": "probe", "ordner": self.home, "commit": name, "grund": ""}
+
+        def arbeit():
+            try:
+                with kernbudget.rang(angefordert, vorrang):
+                    self.ergebnisse[name] = prueflauf._einzeln(kriterium, self.modell, baum, mock.Mock(art="bwrap", return_value=True), temp, {})
+            except BaseException as fehler:  # im Test sichtbar machen
+                self.fehler.append(f"{name}: {fehler!r}")
+
+        self.threads[name] = threading.Thread(target=arbeit, name=name, daemon=True)
+        self.threads[name].start()
+
+    def belegt(self):
+        ordner = self.home / "laufzeit" / "kernbudget"
+        ordner.mkdir(parents=True, exist_ok=True)
+        with kernbudget._gesperrt(ordner) as db:
+            return sum(n for _, n, laeuft in kernbudget._staende(ordner, db) if laeuft)
+
+    def steht(self, plaetze, *namen):
+        self.bis(lambda: self.laufend == set(namen), f"laufend {namen}, ist {sorted(self.laufend)}")
+        self.bis(lambda: self.belegt() == plaetze, f"{plaetze} Plätze belegt")
+        self.assertEqual(self.belegt(), plaetze)
+
+    def frei(self, name):
+        self.halte[name].set()
+
+    def fertig(self, *namen):
+        self.bis(lambda: set(namen) <= set(self.ergebnisse), f"{namen} fertig")
+        self.assertEqual((self.fehler, self.belegt()), ([], 0))
+
+    def leer(self, *namen):
+        return {f"test_{n}.py": self.KEINE for n in namen}
+
+    def test_s1716_k1_das_ende_eines_prozesses_gibt_seinen_platz_frei(self):
+        self.modell["platforms"]["kern_budget"] = 4
+        self.lauf("A", self.leer("a", "b", "c", "d"))
+        alle = [f"A:test_{n}.py" for n in "abcd"]
+        self.steht(4, *alle)
+        self.lauf("B", self.leer("x"))
+        self.bis(lambda: self.wartende() == 1, "B wartet, solange alle Prozesse von A laufen")
+        self.assertEqual(self.belegt(), 4)
+        self.frei(alle[0])
+        self.steht(4, *alle[1:], "B:seriell")
+        self.frei(alle[1])
+        self.steht(3, *alle[2:], "B:seriell")
+        for name in (*alle[2:], "B:seriell"):
+            self.frei(name)
+        self.fertig("A", "B")
+
+    def test_s1716_k1_auch_ein_prozess_mit_ausnahme_gibt_seinen_platz_frei(self):
+        self.werfen = {"A:test_a.py"}
+        self.lauf("A", self.leer("a", "b", "c"))
+        self.steht(3, "A:test_a.py", "A:test_b.py", "A:test_c.py")
+        self.frei("A:test_a.py")
+        self.steht(2, "A:test_b.py", "A:test_c.py")
+
+    def test_s1716_k2_weniger_testdateien_als_prozesse(self):
+        self.lauf("A", self.leer("a", "b"))
+        self.steht(2, "A:test_a.py", "A:test_b.py")
+
+    def test_s1716_k2_eine_testdatei(self):
+        self.lauf("A", self.leer("a"))
+        self.steht(1, "A:seriell")
+
+    def test_s1716_k2_serieller_rueckfall_ohne_ergebnis_der_erkennung(self):
+        self.lauf("A", {f"test_{n}.py": "x = 1\n" for n in "abcd"})
+        self.steht(1, "A:seriell")
+        self.frei("A:seriell")
+        self.fertig("A")
+
+    def test_s1716_k2_serieller_rueckfall_bei_datei_im_unterordner(self):
+        self.lauf("A", {**self.leer("a", "b"), "unter/test_c.py": self.KEINE})
+        self.steht(1, "A:seriell")
+
+    def test_s1716_k2_serielle_restgruppe_und_zuletzt(self):
+        self.lauf("A", {**self.leer("a", "b"), "test_s.py": 'PARALLEL = "seriell"\n', "test_z.py": 'PARALLEL = "zuletzt"\n'})
+        self.steht(2, "A:test_a.py", "A:test_b.py")
+        self.frei("A:test_a.py")
+        self.steht(1, "A:test_b.py")
+        self.frei("A:test_b.py")
+        self.steht(1, "A:test_s.py")
+        self.frei("A:test_s.py")
+        self.steht(1, "A:test_z.py")
+        self.frei("A:test_z.py")
+        self.fertig("A")
+
+    def test_s1716_k2_nur_serielle_restgruppe(self):
+        self.lauf("A", {f"test_{n}.py": 'PARALLEL = "seriell"\n' for n in "st"})
+        self.steht(1, "A:test_s.py+test_t.py")
+
+    def test_s1716_k2_nur_zuletzt(self):
+        self.lauf("A", {f"test_{n}.py": 'PARALLEL = "zuletzt"\n' for n in "yz"})
+        self.steht(1, "A:test_y.py+test_z.py")
+
+    def test_s1716_k2_liste_eines_sammlers_verringert_vor_der_erkennung(self):
+        self.module = ["tests/m_a.py", "tests/m_b.py"]
+        self.lauf("A", {"test_sammler.py": 'SAMMLER = "module"\n', "m_a.py": "x = 1\n", "m_b.py": "x = 1\n"})
+        self.bis(lambda: self.bei_erkennung, "Erkennung lief")
+        self.assertEqual(self.bei_erkennung, [1])  # S-1718: während der Erkennung rechnet ein Prozess
+        self.assertEqual(self.vorgemerkt, [1], "die Liste hat die Forderung von 4 auf 2 Plätze gesenkt")
+
+    def test_s1716_k2_erkennung_schiebt_in_die_serielle_gruppe(self):
+        self.funde = {"tests/test_a.py": [], "tests/test_b.py": ["fester Port 1 (Zeile 1)"]}
+        self.lauf("A", {"test_a.py": "x = 1\n", "test_b.py": "x = 1\n"})
+        self.steht(1, "A:test_a.py")
+        self.frei("A:test_a.py")
+        self.steht(1, "A:test_b.py")
+
+    def test_s1716_k2_liste_eines_sammlers(self):
+        self.module = ["tests/m_a.py", "tests/m_b.py"]
+        self.lauf("A", {"test_sammler.py": 'SAMMLER = "module"\n', "m_a.py": self.KEINE, "m_b.py": self.KEINE})
+        self.steht(2, "A:tests/m_a.py", "A:tests/m_b.py")
+
+    def test_s1716_k3_ein_geschrumpfter_grosser_lauf_bleibt_in_der_grossen_spur(self):
+        namen = "abcdef"
+        self.lauf("A", self.leer(*namen), 6)
+        self.steht(6, *(f"A:test_{n}.py" for n in namen))
+        for n in namen[:-1]:
+            self.frei(f"A:test_{n}.py")
+        self.steht(1, "A:test_f.py")
+        self.lauf("B", self.leer(*namen), 6)  # 1 + 6 passte ins Budget 8, aber neben A bleiben der großen Spur (6) nur 5 Plätze (S-1718)
+        self.bis(lambda: len(self.laufend) == 6 and self.belegt() == 6, "A und fünf Prozesse von B")
+        self.assertEqual(self.fehlt(), 1)
+        self.lauf("C", self.leer("x"))
+        self.bis(lambda: "C:seriell" in self.laufend, "C startet")
+        self.lauf("D", self.leer("x"))  # der zweite reservierte Platz bleibt für kleine
+        self.bis(lambda: "D:seriell" in self.laufend, "D startet")
+        self.assertEqual((self.belegt(), self.fehlt()), (8, 1))
+        self.frei("A:test_f.py")
+        self.bis(lambda: len([n for n in self.laufend if n.startswith("B:")]) == 6, "alle sechs Prozesse von B")
+        self.assertEqual((self.belegt(), self.fehlt()), (8, 0))
+
+    def test_s1716_stand_db_von_vorher_bekommt_die_spalte(self):
+        ordner = self.home / "laufzeit" / "kernbudget"
+        ordner.mkdir(parents=True, exist_ok=True)
+        with contextlib.closing(sqlite3.connect(ordner / kernbudget.STAND)) as db:
+            db.execute("CREATE TABLE laeufe (nummer INTEGER PRIMARY KEY AUTOINCREMENT, rang TEXT NOT NULL, prozesse INTEGER NOT NULL, "
+                       "laeuft INTEGER NOT NULL DEFAULT 0)")
+        with kernbudget.belegen(2, self.modell):
+            kernbudget.aktuell().verringern(1)
+            self.assertEqual(self.belegt(), 1)
+            kernbudget.aktuell().verringern(5)  # nie dazunehmen
+            self.assertEqual(self.belegt(), 1)
+        self.assertEqual((kernbudget.aktuell(), self.belegt()), (None, 0))
+
+
+class S1718Einzelstart(hilfe.FirmaTest):
+    """S-1718 (B2 zu D-8049): Jeder Testprozess startet einzeln, sobald ein Platz frei ist. Echt laufen `prueflauf._einzeln`, `parallel_suite.laufen` und das
+    Kern-Budget; die Hilfen sind die von `S1716Prozessplaetze`, ohne dessen Tests."""
+
+    BUDGET, KEINE = S1716Prozessplaetze.BUDGET, S1716Prozessplaetze.KEINE
+    setUp, beenden, bis, wartende = (S1716Prozessplaetze.setUp, S1716Prozessplaetze.beenden, S1716Prozessplaetze.bis, S1716Prozessplaetze.wartende)
+    lauf, belegt, fehlt, steht, frei, fertig, leer = (S1716Prozessplaetze.lauf, S1716Prozessplaetze.belegt, S1716Prozessplaetze.fehlt,
+                                                      S1716Prozessplaetze.steht, S1716Prozessplaetze.frei, S1716Prozessplaetze.fertig,
+                                                      S1716Prozessplaetze.leer)
+
+    def von(self, lauf):
+        return sorted(n for n in self.laufend if n.startswith(f"{lauf}:"))
+
+    def laufen_bei(self, anzahl, lauf):
+        self.bis(lambda: len(self.von(lauf)) == anzahl, f"{anzahl} Prozesse von {lauf}, ist {sorted(self.laufend)}")
+
+    def test_s1718_k1_ein_prozess_startet_auf_dem_ersten_freien_platz(self):
+        self.modell["platforms"]["kern_budget"] = 4
+        self.lauf("A", self.leer("x"))  # belegt einen Platz, B braucht vier
+        self.steht(1, "A:seriell")
+        self.lauf("B", self.leer("a", "b", "c", "d"))
+        self.laufen_bei(3, "B")
+        self.assertEqual((self.belegt(), self.fehlt()), (4, 1))
+        self.frei("A:seriell")
+        self.laufen_bei(4, "B")
+        self.assertEqual(sorted(self.von("B")), [f"B:test_{n}.py" for n in "abcd"])  # die Aufteilung wie bisher
+        for name in self.von("B"):
+            self.frei(name)
+        self.fertig("A", "B")
+        self.assertEqual(self.ergebnisse["B"]["ergebnis"], "gruen")
+        self.assertIn("Ran 4 tests", self.ergebnisse["B"]["ausgabe"])
+
+    def test_s1718_k1_ohne_freien_platz_startet_kein_prozess(self):
+        with kernbudget.belegen(self.BUDGET, self.modell):
+            self.lauf("A", self.leer("a", "b"))
+            self.bis(lambda: self.wartende() == 1, "A wartet")
+            self.assertEqual(self.laufend, set())
+        self.laufen_bei(2, "A")
+
+    def test_s1718_k2_warten_mitten_im_lauf_zaehlt_nicht(self):
+        self.modell["platforms"]["kern_budget"] = 2
+        self.pruefungen["p2"] = pruefung("p2", 2, zeitlimit=30)
+        self.lauf("K", self.leer("x"))
+        self.steht(1, "K:seriell")
+        self.lauf("A", self.leer("a", "b"), 2)
+        self.laufen_bei(1, "A")
+        time.sleep(1.2)  # A rechnet mit einem Prozess, der zweite wartet
+        erster, = self.von("A")
+        self.frei(erster)
+        self.bis(lambda: len(self.von("A")) == 1 and erster not in self.von("A"), "der zweite Prozess von A")
+        zweiter, = self.von("A")
+        self.assertEqual(self.zeitlimits[zweiter], 30, "der wartende Prozess hat das volle Zeitlimit")
+        self.frei(zweiter)
+        self.frei("K:seriell")
+        self.fertig("K", "A")
+        self.assertIn("Wartezeit auf Plätze", self.ergebnisse["A"]["ausgabe"])
+
+    def test_s1718_k2_rechnende_zeit_zaehlt_weiter(self):
+        """Gegenfall: Die zweite Phase bekommt das Zeitlimit ohne die Zeit, in der die erste gerechnet hat."""
+        self.pruefungen["p2"] = pruefung("p2", 2, zeitlimit=30)
+        self.lauf("A", {**self.leer("a", "b"), "test_s.py": 'PARALLEL = "seriell"\n'}, 2)
+        self.laufen_bei(2, "A")
+        time.sleep(1.2)
+        for name in self.von("A"):
+            self.frei(name)
+        self.bis(lambda: "A:test_s.py" in self.laufend, "seriell")
+        self.assertLess(self.zeitlimits["A:test_s.py"], 29)
+
+    def test_s1718_k2_mit_wenig_plaetzen_zaehlt_der_laengste_prozess_nicht_die_summe(self):
+        """Festlegung des Architekten zu k2 (29.12.2026): Rechnen die Prozesse einer Phase mangels Plätzen nacheinander, zählt als Laufzeit ihr längster
+        Prozess, der Rest ist Wartezeit. `seriell` danach hat das Zeitlimit ohne diese Laufzeit, nicht ohne die Summe."""
+        self.modell["platforms"]["kern_budget"] = 1
+        self.pruefungen["p2"] = pruefung("p2", 2, zeitlimit=30)
+        self.lauf("A", {**self.leer("a", "b"), "test_s.py": 'PARALLEL = "seriell"\n'}, 2)
+        for _ in range(2):
+            self.bis(lambda: len(self.von("A")) == 1 and "A:test_s.py" not in self.laufend, "ein Prozess")
+            name, = self.von("A")
+            time.sleep(1.5)
+            self.frei(name)
+            self.bis(lambda name=name: name not in self.laufend, f"{name} fertig")
+        self.bis(lambda: "A:test_s.py" in self.laufend, "seriell")
+        self.assertLess(self.zeitlimits["A:test_s.py"], 28.6)  # 30 minus längster Prozess (rund 1,5 s)
+        self.assertGreater(self.zeitlimits["A:test_s.py"], 27.2)  # die Summe (3 s) ließe höchstens 27
+        self.frei("A:test_s.py")
+        self.fertig("A")
+
+    def test_s1718_k2_messlauf_weist_warten_und_laufen_getrennt_aus(self):
+        kennung, commit = "ML-1", "a" * 40
+        self.modell["platforms"]["kern_budget"] = 1
+        self.baeume[commit] = {f"tests/{datei}": text for datei, text in self.leer("a", "b").items()}
+        self.pruefungen["p2"] = pruefung("p2", 2, zeitlimit=30)
+        with kern.transaktion() as db:
+            db.execute("INSERT INTO messlaeufe (id, produkt, story, runde, team, commit_hash, pruefung, zustand, angefordert_von, angefordert) "
+                       "VALUES (?, 'probe', 'S-1', 1, 'O1', ?, 'p2', 'angefordert', 'stabs-agent', '2026-12-29T10:00:00+00:00')", (kennung, commit))
+        for ziel, name, ersatz in ((messlauf, "modell_des_commits", lambda produkt, c, modell: modell), (messlauf, "_melden", lambda *a: None),
+                                   (prueflauf, "_Sandbox", lambda temp: mock.Mock(art="bwrap", return_value=True))):
+            patcher = mock.patch.object(ziel, name, ersatz)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        def arbeit():
+            try:
+                self.ergebnisse["ML"] = messlauf.ausfuehren(kennung)
+            except BaseException as fehler:  # im Test sichtbar machen
+                self.fehler.append(repr(fehler))
+
+        self.threads["ML"] = threading.Thread(target=arbeit, daemon=True)
+        self.threads["ML"].start()
+        for _ in range(2):
+            self.bis(lambda: len(self.laufend) == 1 or "ML" in self.ergebnisse, "ein Prozess")
+            self.assertEqual(len(self.laufend), 1, (self.ergebnisse, self.fehler))
+            name, = self.laufend
+            time.sleep(1.5)
+            self.frei(name)
+            self.bis(lambda name=name: name not in self.laufend, f"{name} fertig")
+        self.threads["ML"].join(FRIST_S)
+        with kern.lesen() as db:
+            zeile = db.execute("SELECT * FROM messlaeufe WHERE id = ?", (kennung,)).fetchone()
+        self.assertEqual(zeile["zustand"], "gruen", dict(zeile))
+        self.assertTrue(1300 <= zeile["gewartet_ms"] < 2900, zeile["gewartet_ms"])
+        self.assertTrue(1300 <= zeile["dauer_ms"] < 2900, zeile["dauer_ms"])
+
+    def test_s1718_k4_ueber_dem_budget_nacheinander(self):
+        """Neun Prozesse, Budget 5: Der Lauf startet mit weniger, nie rechnen mehr als fünf, alle neun werden fertig."""
+        self.modell["platforms"]["kern_budget"] = 5
+        self.pruefungen["p9"] = pruefung("p9", 9)
+        self.lauf("K", self.leer("x"))
+        self.steht(1, "K:seriell")
+        self.lauf("A", self.leer(*"abcdefghi"), 9)
+        self.laufen_bei(4, "A")
+        self.frei("K:seriell")
+        fertig = set()
+        while len(fertig) < 9:
+            rest = min(5, 9 - len(fertig))
+            self.laufen_bei(rest, "A")
+            name = self.von("A")[0]
+            self.frei(name)
+            self.bis(lambda name=name: name not in self.laufend, f"{name} fertig")
+            fertig.add(name)
+        self.fertig("K", "A")
+        self.assertEqual((len(fertig), self.hoechstens), (9, 5))
+        self.assertIn("Ran 9 tests", self.ergebnisse["A"]["ausgabe"])
+
+    def test_s1718_k3_der_aelteste_volle_lauf_bekommt_freie_plaetze_zuerst(self):
+        self.modell["platforms"]["kern_budget"] = 4
+        self.lauf("alt", self.leer(*"abcdef"), 6, "2026-12-29T10:00:01+00:00")
+        self.laufen_bei(4, "alt")
+        self.lauf("jung", self.leer("x", "y"), 4, "2026-12-29T10:00:02+00:00")
+        self.bis(lambda: self.wartende() == 2, "jung wartet")  # alt wartet auch: Ihm fehlen zwei Plätze
+        for erwartet in (1, 2):  # die freien Plätze gehen an den älteren, solange ihm Prozesse fehlen
+            vorher = self.von("alt")
+            self.frei(vorher[0])
+            self.bis(lambda: len(self.von("alt")) == 4 and vorher[0] not in self.von("alt"), f"alt rückt nach ({erwartet})")
+            self.assertEqual(self.von("jung"), [])
+        self.frei(self.von("alt")[0])  # Gegenfall: Jetzt braucht der ältere den Platz nicht
+        self.laufen_bei(1, "jung")
+        self.assertEqual(self.hoechstens, 4, "nie über der Grenze")
+
+    def test_s1718_k3_seriell_wartet_auf_alle_parallelen_des_laufs_nicht_auf_andere(self):
+        self.lauf("B", self.leer("x"))
+        self.steht(1, "B:seriell")
+        self.lauf("A", {**self.leer("a", "b"), "test_s.py": 'PARALLEL = "seriell"\n', "test_z.py": 'PARALLEL = "zuletzt"\n'})
+        self.laufen_bei(2, "A")
+        self.frei("A:test_a.py")
+        self.steht(2, "A:test_b.py", "B:seriell")  # Gegenfall: ein paralleler läuft noch, seriell startet nicht
+        self.frei("A:test_b.py")
+        self.steht(2, "A:test_s.py", "B:seriell")  # neben einem anderen Lauf wie bisher
+        self.frei("A:test_s.py")
+        self.steht(2, "A:test_z.py", "B:seriell")
+
+    def test_s1718_k4_grosse_lassen_die_reserve_und_keiner_verhungert(self):
+        self.lauf("A", self.leer(*"abcdefgh"), 6, "2026-12-29T10:00:01+00:00")
+        self.laufen_bei(6, "A")  # Budget 8 minus Reserve 2
+        self.lauf("B", self.leer(*"ab"), 4, "2026-12-29T10:00:02+00:00")
+        self.bis(lambda: self.wartende() == 1, "B wartet")  # A hat alle sechs
+        for name in ("K1", "K2"):
+            self.lauf(name, self.leer("x"))
+            self.bis(lambda name=name: f"{name}:seriell" in self.laufend, f"{name} in der Reserve")
+        self.lauf("K3", self.leer("x"))
+        self.bis(lambda: self.wartende() == 2, "B und K3 warten")
+        self.assertEqual((self.belegt(), self.von("B")), (8, []))
+        self.frei(self.von("A")[0])  # der freie Platz geht an den wartenden großen Lauf, nicht an den dritten kleinen
+        self.laufen_bei(1, "B")
+        self.assertEqual((self.belegt(), "K3:seriell" in self.laufend), (8, False))
+        self.leeren("A", "B", "K1", "K2", "K3")  # keiner verhungert: alle werden fertig
+        self.assertEqual(self.hoechstens, 8)
+
+    def leeren(self, *namen):
+        def alles_frei():
+            for name in list(self.laufend):
+                self.frei(name)
+            return set(namen) <= set(self.ergebnisse)
+        self.bis(alles_frei, f"{namen} fertig")
+        self.fertig(*namen)
+        self.assertEqual({self.ergebnisse[n]["ergebnis"] for n in namen}, {"gruen"})
+
+    def test_s1718_k3_der_vorrang_wechselt_mitten_im_lauf(self):
+        """S-1714 im Einzelstart: Beide laufen mit einem Platz und warten auf den zweiten; der Jüngere bekommt Vorrang und damit den nächsten freien."""
+        self.modell["platforms"]["kern_budget"] = 4
+        vorrang = threading.Event()
+        with mock.patch.object(kernbudget, "VORRANG_S", 0):
+            for name in ("X1", "X2", "X3"):
+                self.lauf(name, self.leer("x"))
+                self.bis(lambda name=name: f"{name}:seriell" in self.laufend, name)
+            self.lauf("jung", self.leer("a", "b"), 4, "2026-12-29T10:00:02+00:00", vorrang.is_set)
+            self.laufen_bei(1, "jung")
+            self.lauf("alt", self.leer("a", "b"), 4, "2026-12-29T10:00:01+00:00")
+            self.bis(lambda: self.wartende() == 2, "beide warten")
+            self.frei("X1:seriell")
+            self.laufen_bei(1, "alt")
+            vorrang.set()
+            ordner = self.home / "laufzeit" / "kernbudget"
+
+            def vorne():
+                with kernbudget._gesperrt(ordner) as db:
+                    return kernbudget._schluessel("2026-12-29T10:00:02+00:00", True) in [z[0] for z in db.execute("SELECT rang FROM laeufe")]
+            self.bis(vorne, "der Vorrang steht in der Warteschlange")
+            self.frei("X2:seriell")
+            self.laufen_bei(2, "jung")
+            self.assertEqual(len(self.von("alt")), 1)
+            self.leeren("X1", "X2", "X3", "jung", "alt")
+
+    def test_s1718_k4_ein_abgeloester_lauf_wartet_nicht_weiter(self):
+        with kernbudget.belegen(2, {"platforms": {"kern_budget": 2}}):
+            belegung = kernbudget.aktuell()
+            with belegung.platz(), belegung.platz():
+                with belegung.platz(abbruch=lambda: True) as gewartet:
+                    self.assertIsNone(gewartet)
 
 
 if __name__ == "__main__":

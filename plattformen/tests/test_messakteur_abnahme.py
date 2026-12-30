@@ -23,6 +23,7 @@ from test_prueflauf import GIT_ICH, PRODUKT
 from test_zaehlbar import ZAEHLEN, ZaehlbarTest
 
 import aussen
+from test_backlog import fortsetzungen_verbrauchen  # noqa: E402
 import backlog
 import ergebnisse
 import kern
@@ -220,6 +221,7 @@ class MessakteurImEigenenSchritt(Hilfe):
         if grenze:
             with self.als("a1-autor-1"):
                 self.nein(backlog.ziehen(story), "angehalten")
+            fortsetzungen_verbrauchen(story)
             beschluss = self.beschluss(story, "a1-po", "team")  # Fall 43: die eigene, nach der Rückgabe gebuchte Entscheidung des T-PO
             with self.als("a1-po"):
                 self.nein(backlog.fortsetzen(story, beschluss), "grenze_fortsetzen")

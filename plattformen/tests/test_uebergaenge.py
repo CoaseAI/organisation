@@ -1,7 +1,7 @@
 """S-390, S-648: Übergangstabelle der Story-, Ziel- und Planungszustände. Je Zeile ein Test, ein Negativtest für nicht erlaubte Übergänge.
 Für Ziele (S-648) laufen zusätzlich die echten Wege der Plattform; ein Trigger schreibt jeden Statuswechsel eines Ziels mit.
 S-649: onhold ist in allen drei Tabellen Endzustand und etwas anderes als wartet_mensch.
-S-733 (E3, Entscheidung des Gründers 03.12.): Eingang und Rückkehr von wartet_mensch haben noch keinen Weg im Code (OHNE_WEG_IM_CODE)."""
+S-1758: Eingang und Rückkehr von wartet_mensch und der Eingang nach onhold an Ziel und Planung haben einen Weg (menschwarten.py)."""
 import copy
 import re
 import unittest
@@ -12,6 +12,7 @@ from hilfe import PLATTFORMEN_ORDNER, FirmaTest  # noqa: F401  (setzt sys.path)
 import backlog
 import freigabe
 import kern
+import menschwarten
 import planung
 import praedikate
 import uebergaenge
@@ -19,10 +20,8 @@ import uebergaenge_warten
 
 # S-648: Die einzige Zeile, die aus einem Endzustand herausführt. Der Code nutzt sie, der Befund ablauf-7 (OFFEN.md) ist offen.
 OFFEN_AUS_DEM_ENDE = {("ziel", "abgenommen", "entwurf", "ablauf-7")}
-# S-649: Für Ziel und Planung nennt noch keine Quelle, aus welchem Zustand onhold erreicht wird (OFFEN.md, onhold-eingang).
-OHNE_EINGANG = {("ziel", "onhold"), ("planung", "onhold")}
-# S-733 (E3): Zeilen der Zieltabelle ohne Weg im Code, Eingang und Rückkehr von wartet_mensch (OFFEN.md, onhold-wartet-mensch). Kein Code setzt den Zustand.
-OHNE_WEG_IM_CODE = {("ziel", "bereit", "wartet_mensch"), ("ziel", "wartet_mensch", "bereit")}
+# S-1758: Seit dem Eingang nach onhold an Ziel und Planung hat jeder Zustand eine Eingangszeile.
+OHNE_EINGANG = set()
 DREI = ("story", "ziel", "planung")
 
 
@@ -89,14 +88,6 @@ class Tabelle(unittest.TestCase):
             with self.subTest(von=von, nach=nach), self.assertRaises(kern.Verweigert) as r:
                 uebergaenge.pruefen("ziel", von, nach)
             self.assertEqual(r.exception.grund, "uebergang_nicht_erlaubt")
-
-    def test_s733_ohne_weg_im_code_ist_benannt(self):
-        """Die Ausnahmen von ZielwegeImCode sind Zeilen der Tabelle, die selbst sagen, dass sie keinen Weg im Code haben."""
-        for ebene, von, nach in OHNE_WEG_IM_CODE:
-            with self.subTest(von=von, nach=nach):
-                (zeile,) = [z for z in uebergaenge.zeilen(ebene) if (z["von"], z["nach"]) == (von, nach)]
-                self.assertIn("noch kein Weg im Code", zeile["quelle"])
-                self.assertIn("wartet_mensch", (von, nach))
 
 
 def onhold_fehler(daten, praedikat_daten):
@@ -258,15 +249,14 @@ class ZielwegeImCode(FirmaTest):
         entwurf = self.entwurf()
         bereit = self.ziel_bereit()
         wartet = self.ziel_bereit()
-        with kern.transaktion() as db:  # S-733: Kein Weg im Code setzt wartet_mensch. Der Test setzt ihn selbst; das ist kein Weg der Plattform und zählt nicht
-            db.execute("UPDATE eintraege SET status = 'wartet_mensch' WHERE id = ?", (wartet,))
-            db.execute("DELETE FROM ziel_wechsel WHERE ziel = ? AND nach = 'wartet_mensch'", (wartet,))
+        with self.als(None), kern.transaktion() as db:  # S-1758: der Weg der Plattform nach wartet_mensch
+            menschwarten.mensch_warten(db, wartet)
         for ziel in (entwurf, bereit, wartet):
             with self.als(None):
                 self.ok(backlog.verwerfen_mensch("gruender", ziel, "nicht mehr"))
         self.assertEqual(self.weg(entwurf), [(None, "entwurf"), ("entwurf", "verworfen")])
         self.assertEqual(self.weg(bereit), [(None, "bereit"), ("bereit", "verworfen")])
-        self.assertEqual(self.weg(wartet), [(None, "bereit"), ("wartet_mensch", "verworfen")])
+        self.assertEqual(self.weg(wartet), [(None, "bereit"), ("bereit", "wartet_mensch"), ("wartet_mensch", "verworfen")])
 
     def weg_impuls_und_ruecknahme_aus_entwurf(self):
         """Der Impuls setzt das Ziel auf Entwurf. Verlässt es die Planung, nimmt Gruender die alte Freigabe des Sparrings zurück: entwurf nach entwurf."""
@@ -293,7 +283,17 @@ class ZielwegeImCode(FirmaTest):
         self.ruecknahme(antraege[ziel])
         self.assertEqual(self.weg(ziel), [(None, "entwurf"), ("entwurf", "bereit"), ("bereit", "abgenommen"), ("abgenommen", "entwurf")])
 
+    def weg_warten_und_onhold(self):
+        """S-1758: bereit nach wartet_mensch und zurück, danach bereit nach onhold."""
+        ziel = self.ziel_bereit()
+        with self.als(None), kern.transaktion() as db:
+            menschwarten.mensch_warten(db, ziel)
+            menschwarten.mensch_entschieden(db, ziel, "gruender")
+            menschwarten.onhold_setzen(db, ziel, "gruender")
+        self.assertEqual(self.weg(ziel)[-3:], [("bereit", "wartet_mensch"), ("wartet_mensch", "bereit"), ("bereit", "onhold")])
+
     def alle_wege(self):
+        self.weg_warten_und_onhold()
         self.weg_ruecknahme_aus_bereit()
         self.weg_verwerfen()
         self.weg_impuls_und_ruecknahme_aus_entwurf()
@@ -301,13 +301,12 @@ class ZielwegeImCode(FirmaTest):
         return {(von, nach) for _, von, nach in self.wechsel()}
 
     def test_genutzte_uebergaenge_sind_erlaubt_und_jede_zeile_hat_einen_weg(self):
-        """Erwartung geändert mit S-733 (E3): jede Zeile außer OHNE_WEG_IM_CODE, wie OFFEN_AUS_DEM_ENDE und OHNE_EINGANG oben (OFFEN.md, onhold-wartet-mensch)."""
+        """Erwartung geändert mit S-1758: wieder jede Zeile, auch wartet_mensch und onhold (menschwarten.py)."""
         genutzt = self.alle_wege()
         for von, nach in genutzt:
             with self.subTest(von=von, nach=nach):
                 uebergaenge.pruefen("ziel", von, nach)
-        ohne_weg = {(von, nach) for ebene, von, nach in OHNE_WEG_IM_CODE if ebene == "ziel"}
-        self.assertEqual(genutzt, {(z["von"], z["nach"]) for z in uebergaenge.zeilen("ziel")} - ohne_weg)
+        self.assertEqual(genutzt, {(z["von"], z["nach"]) for z in uebergaenge.zeilen("ziel")})
 
     def test_negativ_ohne_zeile_wird_der_genutzte_uebergang_verweigert(self):
         """Fehlt bereit nach entwurf in der Tabelle, verweigert die Prüfung den Weg, den der Code wirklich geht."""

@@ -10,6 +10,7 @@ und der Auftrag nennt die Kriterien der Story und aller Ebenen darüber. Der T-U
 """
 import fnmatch
 
+import detail
 import ergebnisse
 import integration
 import kern
@@ -270,6 +271,7 @@ def meldung_nur_autoren(team, faehigkeit, story, m=None):
                "in dieser Runde. ergebnis ok oder einwand; einwand braucht befunde und gibt die Story an den T-UT zurück. "
                "befunde höchstens 12.000 Zeichen, darüber befunde_zu_lang und nichts wird gespeichert. "
                "S-505: ok verweigert, solange eine offene Kante die Story anhält.")
+@detail.ohne_zitat
 def fachreview_abgeben(eintrag_id: str, review: str, ergebnis: str, befunde: str = ""):
     m = kern.modell()
     wer = kern.ich(m)

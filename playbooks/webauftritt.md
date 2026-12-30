@@ -1,6 +1,6 @@
 # Webauftritt: Grundlagen für jede Firma aus dieser Grundstruktur
 
-**Richtung Gruender (2026-11-09):** „Weiterhin bitte den Webauftritt unter einem Ordner der Firma aufsetzen. Die Webseite ist Teil der Firma und wird später nicht als separates Repo genutzt. Daher ist der Ort für organisation für die grundsätzlichen Themen, wenn später ein weiteres Unternehmen gebaut wird bzw. das bestehende aktualisiert wird. Wichtig, hier nur die grundlegenden Sachen zum Webauftritt ablegen, da wir nicht wissen, ob weitere Firmen auch Jimbdo oder eigene Lösungen einsetzen (heir wird sich ggf. ja dann auch das Teamsetup in der Einheit Marketing und Vertrieb anders aufstellen). Die konkreten Inhalte bzw. die Webseite selbst inkl. Designs gehören in den Firmenordner.“
+**Richtung des Gründers (2026-11-09):** Der Webauftritt gehört zur Firma und liegt in ihrem Ordner. Dieses Playbook enthält nur die Grundlagen, die für jede Firma gelten, unabhängig vom Werkzeug. Inhalte, Seite und Design liegen im Firmenordner.
 
 Status: Entwurf. Eintrag 049. Geprüft durch LR26 (die Fähigkeit `aussagen_pruefen`, `../model/README.md`); alles Weitere prüfen die Plattformen in der Firma.
 

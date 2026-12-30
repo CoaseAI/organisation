@@ -27,8 +27,10 @@ import kern
 import nachweis
 import sicherung
 import vollmacht
+import zielrunden
 from test_altbestand_k4 import alt
 from test_einspielen import EinspielenTest, Launchd
+from test_sicherung import GIT_UMGEBUNG, repo_anlegen
 from test_teams import TEXTE, TeamTest
 from test_vollmacht_weg import RUECKNAHME, WURZEL, ZIEL, WegTest
 
@@ -76,6 +78,7 @@ FAELLE = {
     ("E16-11", "handlung", "nachweis.korrektur"): ("Befehle", "test_nachweis_korrektur"),
     ("E16-13", "handlung", "dauerauftrag.erteilen"): ("Befehle", "test_dauerauftrag_erteilen"),
     ("E16-13", "handlung", "dauerauftrag.widerrufen"): ("Befehle", "test_dauerauftrag_widerrufen"),
+    ("E16-21", "handlung", "buendel.uebernehmen"): ("Befehle", "test_buendel_uebernehmen"),
 }
 
 
@@ -171,7 +174,8 @@ class Freigaben(Basis):
         ziel = self.ziel_bereit()
         with kern.transaktion() as db:
             db.execute("UPDATE eintraege SET status = 'entwurf' WHERE id = ?", (ziel,))
-        self.erteilen(self.antrag("ziel", {"eintrag": ziel}))
+            gegenstand = zielrunden.antrag_ergaenzen(db, {"eintrag": ziel})  # S-1678: mit der gebundenen Fassung wie der echte Antrag
+        self.erteilen(self.antrag("ziel", gegenstand))
         self.assertEqual(self.wert("SELECT status FROM eintraege WHERE id = ?", ziel), "bereit")
 
     def test_art_planung(self):
@@ -229,6 +233,25 @@ class Freigaben(Basis):
 
 
 class Befehle(Basis):
+    def test_buendel_uebernehmen(self):
+        """S-1745 (E16-21): mit eingeschaltetem k9-Schalter; die Weigerungen stehen in tests/test_vollmacht_buendel.py."""
+        repo = self.home / "produkte" / "organisation"
+        repo_anlegen(repo, "code.py", "print(1)\n")
+
+        def git(*teile):
+            return subprocess.run(["git", "-C", str(repo), *teile], capture_output=True, text=True, check=True, env={**os.environ, **GIT_UMGEBUNG}).stdout.strip()
+
+        git("checkout", "-q", "-b", "vorarbeit")
+        git("commit", "-q", "--allow-empty", "-m", "vorarbeit")
+        kopf = git("rev-parse", "HEAD")
+        datei = self.home / "vorarbeit.bundle"
+        git("bundle", "create", "-q", str(datei), "vorarbeit", "^HEAD~1")
+        git("checkout", "-q", "-")
+        git("branch", "-q", "-D", "vorarbeit")
+        self.gruender(backlog.k9_einschalten_mensch, "buendel_uebernehmen_architekt", "Fixture: Wort des Gründers")
+        self.handeln("buendel.uebernehmen", "buendel", "uebernehmen", str(datei), kopf)
+        self.assertEqual(git("rev-parse", f"refs/buendel/{kopf}"), kopf)
+
     def test_plan(self):
         self.gruender(controlling.plan_setzen_mensch, "einheit", "A", "betrieb", 100)
         self.assertEqual(self.planwert("einheit", "A", "betrieb"), 100)

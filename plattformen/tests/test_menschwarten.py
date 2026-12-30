@@ -516,7 +516,7 @@ class Wartezustand(Grundlage):
 class BedienerArchitekt(Grundlage):
     """S-472, Nachbesserung Befund 1 (Hinweis des Architekten): Ein Schritt der Art werkzeug, review oder probe, den eine Rolle für den Architekten anlegt,
     wartet auf ihn, ohne SQL an der Zeile. Das Recht, ihn als Bediener zu nennen, ist ein Schalter des Gründers in plattformschalter.json
-    (`aussen_bediener_architekt`), ausgeliefert aus; eingeschaltet wird er hier nur in der Fixture (laufzeit/modell.json). Am Stand vor der Nachbesserung
+    (`aussen_bediener_architekt`), seit S-1648 ausgeliefert ein; das Testmodell hat ihn nicht, eingeschaltet wird er hier in der Fixture (laufzeit/modell.json). Am Stand vor der Nachbesserung
     verweigert `aussenschritt_anlegen` jeden Bediener außer gruender (`bediener_ungueltig`), und es gibt weder Schalter noch `bediener_architekt_art`."""
 
     def schalten(self, wert):
@@ -594,7 +594,7 @@ class BedienerArchitekt(Grundlage):
         self.assertEqual(self.anzahl(), vorher)
 
     def test_s472_befund_negativ_ausgeschaltet_bleibt_es_beim_gruender(self):
-        """Ausgeliefert, mit unlesbarem Wert und für jede andere Kennung: `bediener_ungueltig` wie vorher, kein Schritt. Gegenprobe: gruender geht immer."""
+        """Ohne den Schlüssel (Testmodell; in plattformschalter.json seit S-1648 ausgeliefert ein), mit unlesbarem Wert und für jede andere Kennung: `bediener_ungueltig` wie vorher, kein Schritt. Gegenprobe: gruender geht immer."""
         story = self.story_gezogen()[0]
         vorher = self.anzahl()
         self.assertEqual(self.nein(self.anlegen(story=story)[1], "bediener_ungueltig")["daten"]["erlaubt"], ["gruender"])
@@ -610,16 +610,30 @@ class BedienerArchitekt(Grundlage):
         self.assertEqual(self.anzahl(), vorher)
         self.ok(self.anlegen(story=story, bediener="gruender")[1])
 
+    def test_s1648_ausgeliefert_genau_ein_und_ein_ungueltiger_wert_ist_aus(self):
+        """S-1648 k1 (a): Die Datei liefert genau {"ein": true}; jeder andere Wert darin ist aus und lässt die übrigen Schalter gültig."""
+        schluessel = plattformschalter.AUSSEN_ARCHITEKT
+        roh = json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8"))
+        self.assertEqual(roh[schluessel], {"ein": True})
+        self.assertEqual(plattformschalter.laden(PLATTFORMEN_ORDNER)[schluessel], {"ein": True})
+        self.assertTrue(aussen.bediener_architekt_ein({"platforms": plattformschalter.mischen({}, PLATTFORMEN_ORDNER)}))
+        with tempfile.TemporaryDirectory() as ordner:
+            for wert in ({"ein": False}, {"ein": "true"}, {"ein": 1}, {"ein": True, "mehr": 1}, {}, [], True, "ein", None):
+                with self.subTest(wert=wert):
+                    (Path(ordner) / plattformschalter.NAME).write_text(json.dumps({**roh, schluessel: wert}), encoding="utf-8")
+                    geladen = plattformschalter.laden(ordner)
+                    self.assertNotIn(schluessel, geladen)
+                    self.assertEqual(geladen["wartefrist_auswerten"], {"ein": True})
+
     def test_s472_befund_negativ_kein_agentenweg_schaltet_ein(self):
-        """Ausgeliefert fehlt der Schlüssel in plattformschalter.json. Ihn setzen weder konfiguration.json noch ein Schlüssel in model/platforms.yaml (ein
-        Pull Request): `mischen` lässt ihn fallen. Kein Werkzeug hat einen Parameter dafür, kein Befehl der CLI nennt ihn."""
+        """Den Schlüssel setzt nur plattformschalter.json (seit S-1648 ausgeliefert ein). Ohne ihn dort setzen ihn weder konfiguration.json noch ein Schlüssel
+        in model/platforms.yaml (ein Pull Request): `mischen` lässt ihn fallen. Kein Werkzeug hat einen Parameter dafür, kein Befehl der CLI nennt ihn."""
         schluessel = aussen.BEDIENER_ARCHITEKT_SCHALTER
         self.assertEqual(schluessel, plattformschalter.AUSSEN_ARCHITEKT)
-        self.assertNotIn(schluessel, plattformschalter.laden(PLATTFORMEN_ORDNER))
-        self.assertNotIn(schluessel, json.loads((PLATTFORMEN_ORDNER / plattformschalter.NAME).read_text(encoding="utf-8")))
-        gemischt = plattformschalter.mischen({"a": 1, schluessel: {"ein": True}}, PLATTFORMEN_ORDNER)
-        self.assertNotIn(schluessel, gemischt)
-        self.assertFalse(aussen.bediener_architekt_ein({"platforms": gemischt}))
+        with tempfile.TemporaryDirectory() as ordner:
+            gemischt = plattformschalter.mischen({"a": 1, schluessel: {"ein": True}}, ordner)
+            self.assertNotIn(schluessel, gemischt)
+            self.assertFalse(aussen.bediener_architekt_ein({"platforms": gemischt}))
         with tempfile.TemporaryDirectory() as ordner:
             (Path(ordner) / plattformschalter.NAME).write_text(json.dumps({schluessel: {"ein": True}}), encoding="utf-8")
             self.assertTrue(aussen.bediener_architekt_ein({"platforms": plattformschalter.mischen({}, ordner)}), "Gegenprobe: nur aus der Datei des Gründers")

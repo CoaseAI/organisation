@@ -14,7 +14,7 @@ Englische Fassung: `README.md`.
 - Mandate der Rollen: `mandates/`. Die Organisation maschinenlesbar: `model/`.
 - Plattform-Code: `plattformen/`. Abläufe: `playbooks/`. Richtlinien: `policies/`.
 - Was diese Fassung nicht kann und wo ihr Schutz endet (englisch): [KNOWN-LIMITS.md](KNOWN-LIMITS.md).
-- Die Dokumente zu Mandaten und System (`mandates/`, `docs/mandates-and-roles.md`, `docs/system-description.md`) sind auf Deutsch.
+- Die Mandate (`mandates/`) sind auf Deutsch.
 
 Grundlage für Aufbau und Ablauf der Organisation ist ein Buch des Gründers.
 
